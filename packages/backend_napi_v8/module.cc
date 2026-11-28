@@ -14,12 +14,10 @@ import v8_js;
 namespace backend_napi_v8 {
 
 module_handle::module_handle(
-	agent_handle agent,
 	js::iv8::shared_remote<js::iv8::module_record> module,
 	std::optional<std::u16string> specifier,
 	std::vector<js::iv8::module_request> requests
 ) :
-		agent_{std::move(agent)},
 		module_{std::move(module)},
 		specifier_{std::move(specifier)},
 		requests_{std::move(requests)} {}
@@ -43,7 +41,6 @@ auto module_handle::compile(
 		[](
 			const agent_handle::lock& lock,
 			auto resolver,
-			agent_handle agent,
 			js::string_t source_text,
 			compile_module_options options
 		) -> void {
@@ -56,13 +53,12 @@ auto module_handle::compile(
 				return std::move(maybe_module).transform([ & ](v8::Local<js::iv8::module_record> module_record) -> auto {
 					auto shared_module = make_shared_remote(lock, module_record);
 					auto requests = module_record->requests(lock);
-					return module_handle{std::move(agent), shared_module, std::move(specifier), std::move(requests)};
+					return module_handle{shared_module, std::move(specifier), std::move(requests)};
 				});
 			});
 			resolver(std::move(maybe_module_data));
 		},
 		std::move(resolver),
-		agent,
 		std::move(source_text),
 		std::move(options)
 	);
@@ -108,7 +104,6 @@ auto module_handle::create_capability(
 		[](
 			const agent_handle::lock& lock,
 			auto resolver,
-			agent_handle agent,
 			const auto& realm,
 			create_capability_options options,
 			auto external_capability_interface
@@ -136,10 +131,9 @@ auto module_handle::create_capability(
 			auto module_record = context_scope_operation(lock, realm->deref(lock), [ & ](const realm_scope& realm) -> auto {
 				return js::iv8::module_record::create_synthetic(realm, std::move(options).origin, std::move(capability_interface));
 			});
-			resolver(module_handle{std::move(agent), make_shared_remote(lock, std::move(module_record))});
+			resolver(module_handle{make_shared_remote(lock, std::move(module_record))});
 		},
 		std::move(resolver),
-		realm.agent(),
 		realm.realm(),
 		std::move(options),
 		std::move(external_capability_interface)
@@ -152,7 +146,7 @@ auto module_handle::evaluate(const environment::lock& lock, realm_handle* realm,
 	if (realm == nullptr) {
 		return js::forward{promise};
 	}
-	agent_.schedule(
+	realm->agent().schedule(
 		[ realm = realm->realm(),
 			module_record = module_,
 			timeout = options.timeout ](
@@ -211,7 +205,7 @@ auto module_handle::link(const environment::lock& lock, realm_handle* realm, mod
 	};
 
 	// Schedule the link operation
-	agent_.schedule(
+	realm->agent().schedule(
 		[](
 			const agent_handle::lock& agent,
 			auto resolver,

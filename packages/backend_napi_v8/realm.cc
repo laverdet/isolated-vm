@@ -66,23 +66,21 @@ auto realm_handle::create_capability(const environment::lock& lock, capability_i
 auto realm_handle::instantiate_runtime(const environment::lock& lock) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(
 		lock,
-		[](const environment::lock& lock, agent_handle agent, js::iv8::shared_remote<js::iv8::module_record> module_record) -> auto {
-			return js::forward{module_handle::class_template(lock)->construct(lock, std::move(agent), std::move(module_record))};
+		[](const environment::lock& lock, js::iv8::shared_remote<js::iv8::module_record> module_record) -> auto {
+			return js::forward{module_handle::class_template(lock)->construct(lock, std::move(module_record))};
 		}
 	);
 	agent_.schedule(
 		[ realm = realm_ ](
 			const agent_handle::lock& lock,
-			auto resolver,
-			agent_handle agent
+			auto resolver
 		) -> void {
 			auto module_record = context_scope_operation(lock, realm->deref(lock), [ & ](const realm_scope& realm) -> auto {
 				return make_shared_remote(lock, lock->environment().instantiate_runtime(realm));
 			});
-			resolver(std::move(agent), module_record);
+			resolver(module_record);
 		},
-		std::move(resolver),
-		agent_
+		std::move(resolver)
 	);
 	return js::forward{promise};
 }

@@ -61,14 +61,11 @@ struct remote_module_link_record {
 export class module_handle {
 	public:
 		using transfer_type = js::tagged_external<module_handle>;
-		module_handle(
-			agent_handle agent,
+		explicit module_handle(
 			js::iv8::shared_remote<js::iv8::module_record> module,
 			std::optional<std::u16string> specifier = {},
 			std::vector<js::iv8::module_request> requests = {}
 		);
-
-		auto agent() -> auto& { return agent_; }
 
 		auto evaluate(const environment::lock& lock, realm_handle* realm, evaluate_module_options options) -> forward_promise_type;
 		auto link(const environment::lock& lock, realm_handle* realm, module_handle_link_record link_record) -> forward_promise_type;
@@ -79,7 +76,6 @@ export class module_handle {
 		static auto create_capability(const environment::lock& lock, realm_handle& realm, capability_interface_type capability_interface, create_capability_options options) -> forward_promise_type;
 
 	private:
-		agent_handle agent_;
 		js::iv8::shared_remote<js::iv8::module_record> module_;
 		std::optional<std::u16string> specifier_;
 		std::vector<js::iv8::module_request> requests_;

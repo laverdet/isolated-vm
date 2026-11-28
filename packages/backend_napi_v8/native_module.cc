@@ -30,8 +30,8 @@ native_module_handle::native_module_handle(
 auto native_module_handle::instantiate(const environment::lock& lock, realm_handle* realm) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(
 		lock,
-		[](const environment::lock& lock, agent_handle agent, js::iv8::shared_remote<js::iv8::module_record> module_record) -> auto {
-			return js::forward{module_handle::class_template(lock)->construct(lock, std::move(agent), std::move(module_record))};
+		[](const environment::lock& lock, js::iv8::shared_remote<js::iv8::module_record> module_record) -> auto {
+			return js::forward{module_handle::class_template(lock)->construct(lock, std::move(module_record))};
 		}
 	);
 	if (realm == nullptr) {
@@ -43,7 +43,6 @@ auto native_module_handle::instantiate(const environment::lock& lock, realm_hand
 			options = options_,
 			initialize = initialize_ ](
 			const agent_handle::lock& lock,
-			agent_handle agent,
 			auto resolver
 		) -> void {
 			context_scope_operation(lock, realm->deref(lock), [ & ](const realm_scope& realm) -> void {
@@ -57,10 +56,9 @@ auto native_module_handle::instantiate(const environment::lock& lock, realm_hand
 				};
 				initialize(addon_lock, make);
 				assert(module_result != v8::Local<js::iv8::module_record>{});
-				resolver(std::move(agent), make_shared_remote(lock, module_result));
+				resolver(make_shared_remote(lock, module_result));
 			});
 		},
-		realm->agent(),
 		std::move(resolver)
 	);
 	return js::forward{promise};
