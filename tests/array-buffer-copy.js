@@ -103,16 +103,28 @@ let str = '1,2,3,4,5,6,7,8';
 	} catch (err) {}
 
 	// Don't allow interceptors on transferList
-	assert.throws(() => {
-		const view = new Uint8Array(arr);
-		const { buffer } = view;
-		const transferList = [ buffer ];
-		Object.defineProperty(transferList, 0, {
-			enumerable: true,
-			get() { return buffer; },
-		});
-		const copy = new ivm.ExternalCopy({ view }, { transferList });
-	})
+	{
+		const isolate = new ivm.Isolate;
+		const context = isolate.createContextSync();
+		context.global.setSync('ivm', ivm);
+		const threw = context.evalClosureSync(`
+			const view = new Uint8Array([ ${arr.join()} ]);
+			const { buffer } = view;
+			const transferList = [ buffer ];
+			Object.defineProperty(transferList, 0, {
+				enumerable: true,
+				get() { return buffer; },
+			});
+			try {
+				new ivm.ExternalCopy({ view }, { transferList });
+				return false;
+			} catch (err) {
+				return true;
+			}
+		`);
+		assert.ok(threw, 'interceptor on transferList should throw inside an isolate');
+		isolate.dispose();
+	}
 }
 
 // Try typed array
