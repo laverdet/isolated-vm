@@ -23,7 +23,7 @@ might be interesting to you.
 ```ts
 // $ cat example.mts
 import { Agent, expect, expectComplete } from "@isolated-vm/experimental";
-import { makeDirectResolver, makeLinker, makeStaticLoader } from "@isolated-vm/experimental/utility/linker";
+import { makeStaticLinker } from "@isolated-vm/experimental/utility/linker";
 
 const agent = await Agent.create();
 const realm = expect(await agent.createRealm());
@@ -37,11 +37,8 @@ const module = expectComplete(await agent.compileModule(`
 	import { log } from "example:log";
 	log("Hello from v8!");
 `));
-const linker = makeLinker(
-	makeDirectResolver(),
-	makeStaticLoader({ "example:log": log }),
-);
-await module.link(realm, linker);
+const linker = makeStaticLinker({ "example:log": log });
+await module.link(realm, linker(agent));
 expectComplete(await module.evaluate(realm));
 
 // $ node example.mts

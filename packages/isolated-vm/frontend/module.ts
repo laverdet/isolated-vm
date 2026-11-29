@@ -8,7 +8,7 @@ export type AbstractModule = backend.Module;
 export namespace Module {
 	export type ImportAttributes = Record<string, string>;
 
-	export type Linker = (
+	export type LinkerCallback = (
 		/**
 		 * The specifier of this import: `import {} from "specifier"`
 		 */
@@ -58,7 +58,7 @@ export namespace Module {
  * Compiled `SourceTextModule`. Created with `agent.compileModule`.
  */
 export interface Module extends AbstractModule {
-	link: (realm: backend.Realm | null, linker: Module.Linker) => Promise<void>;
+	link: (realm: backend.Realm | null, linker: Module.LinkerCallback) => Promise<void>;
 }
 
 extend(backend.Module as unknown as Constructor<Module>, {

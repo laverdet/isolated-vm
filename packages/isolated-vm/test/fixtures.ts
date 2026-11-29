@@ -3,7 +3,7 @@
 import type { AbstractModule, Module, Realm, Reference, Script } from "@isolated-vm/experimental";
 import { afterEach } from "node:test";
 import { Agent, Capability, expect, expectComplete } from "@isolated-vm/experimental";
-import { makeCompositeLinker, makeDirectResolver, makeFileSystemCompilationLoader, makeLinker, makeLocalResolver, makeStaticLoader } from "@isolated-vm/experimental/utility/linker";
+import { makeCompositeLinker, makeLocalFileSystemLinker, makeStaticLinker } from "@isolated-vm/experimental/utility/linker";
 
 export { expect, expectComplete, expectThrow } from "@isolated-vm/experimental/utility/completion";
 
@@ -30,11 +30,11 @@ export interface UnsafeModuleOptions extends Agent.CompileModuleOptions, Module.
 export class TestAgent implements AsyncDisposable {
 	readonly agent: Agent;
 	readonly realm: Realm;
-	readonly linker: Module.Linker;
+	readonly linker: Module.LinkerCallback;
 	readonly #global;
 	readonly #stack;
 
-	constructor(stack: AsyncDisposableStack, agent: Agent, realm: Realm, linker: Module.Linker, global: Reference) {
+	constructor(stack: AsyncDisposableStack, agent: Agent, realm: Realm, linker: Module.LinkerCallback, global: Reference) {
 		this.agent = agent;
 		this.realm = realm;
 		this.linker = linker;
@@ -93,8 +93,8 @@ export class TestAgent implements AsyncDisposable {
 				}
 			}();
 		`, origin === undefined ? undefined : { origin }));
-		const linker = makeLinker(makeDirectResolver(), makeStaticLoader({ "test:notify": capability }));
-		await module.link(this.realm, makeCompositeLinker(linker, this.linker));
+		const linker = makeCompositeLinker(makeStaticLinker({ "test:notify": capability }), () => this.linker);
+		await module.link(this.realm, linker(this.agent));
 		const completion = await module.evaluate(this.realm, { timeout });
 		if (completion === null) {
 			// Terminated, so `notify` will never be invoked
@@ -165,11 +165,11 @@ export async function makeTestAgent(options: TestAgentOptions = {}): Promise<Tes
 		const specifier = `test:${name}`;
 		modules[specifier] = expect(await realm.createCapability(capability, { origin: specifier }));
 	}
-	const linkers = [ makeLinker(makeDirectResolver(), makeStaticLoader(modules)) ];
+	const linkers = [ makeStaticLinker(modules) ];
 	if (packages) {
-		linkers.push(makeLinker(makeLocalResolver(packages), makeFileSystemCompilationLoader(agent)));
+		linkers.push(makeLocalFileSystemLinker(packages));
 	}
-	const linker = makeCompositeLinker(...linkers);
+	const linker = makeCompositeLinker(...linkers)(agent);
 	const rt = expectComplete(await agent.compileModule(`
 		import * as rt from "isolated-vm:runtime";
 		globalThis.rt = rt;
