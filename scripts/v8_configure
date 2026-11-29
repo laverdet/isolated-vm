@@ -51,6 +51,12 @@ CONFIG=${PLATFORM_CONFIG_PAIR[1]} # debug, optdebug, release
 # The sandbox requires `SharedArrayBuffer` instances to be located in the isolate group's virtual
 # address memory region.
 
+# `v8_enable_pointer_compression_shared_cage=false`
+# One pointer compression cage per isolate group instead of one per process
+
+# `v8_enable_external_code_space=true`
+# Required for `v8_enable_pointer_compression_shared_cage` on macOS (and probably the others?)
+
 # `cppgc_enable_object_names=false`
 # TODO: Fails with the trickshot macro
 #
@@ -69,7 +75,9 @@ GN_ARGS=(
 	use_custom_libcxx=false
 	use_lld=false
 	v8_enable_direct_handle=true
+	v8_enable_external_code_space=true
 	v8_enable_partition_alloc=false
+	v8_enable_pointer_compression_shared_cage=false
 	v8_enable_sandbox=false
 	v8_enable_temporal_support=false
 	v8_use_external_startup_data=false

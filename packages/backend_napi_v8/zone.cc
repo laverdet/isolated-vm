@@ -104,7 +104,7 @@ auto zone_handle::detach(const realm_scope& lock, js::forward<v8::Local<js::iv8:
 
 auto zone_handle::try_cast(js::iv8::isolate_lock_witness lock, v8::Local<v8::Data> data) -> zone_handle* {
 	if (!data.IsEmpty() && data->IsValue() && data.As<v8::Value>()->IsObject()) {
-		return js::iv8::wrappable_of<zone_handle>::unwrap(lock, data.As<v8::Object>());
+		return js::iv8::wrappable_of<zone_handle>::unwrap(lock, data.As<v8::Value>().As<v8::Object>());
 	}
 	return nullptr;
 }

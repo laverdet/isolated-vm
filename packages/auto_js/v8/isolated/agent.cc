@@ -18,6 +18,7 @@ agent_collected_handle_lock::agent_collected_handle_lock(isolate_lock_witness lo
 // `agent_storage`
 agent_storage::agent_storage(isolated::cluster& cluster) :
 		cluster_{cluster},
+		isolate_group_{v8::IsolateGroup::Create()},
 		foreground_runner_{cluster.foreground_thread_cache()} {}
 
 // NOLINTNEXTLINE(performance-unnecessary-value-param)
@@ -88,7 +89,7 @@ agent_host::agent_host(
 		reset_handle_callback_{reset_handle_type{util::fn<&agent_host::remote_expiration_callback>, *this}},
 		random_seed_{params.random_seed},
 		on_fatal_error_{std::move(params.on_fatal_error)} {
-	executor_.initialize([ & ](v8::Isolate* isolate) noexcept -> auto {
+	executor_.initialize(storage_->isolate_group(), [ & ](v8::Isolate* isolate) noexcept -> auto {
 		isolate->SetData(0, this);
 		v8::Isolate::CreateParams params;
 		auto memory_params = memory_policy_->make_create_params();

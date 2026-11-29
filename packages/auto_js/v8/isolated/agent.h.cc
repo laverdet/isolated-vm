@@ -61,6 +61,7 @@ export class agent_storage {
 		explicit agent_storage(isolated::cluster& cluster);
 		auto cluster() -> isolated::cluster& { return cluster_; }
 		auto foreground_runner() -> platform::foreground_runner& { return foreground_runner_; }
+		[[nodiscard]] auto isolate_group() const -> const v8::IsolateGroup& { return isolate_group_; }
 		static auto release(std::shared_ptr<agent_storage> storage) -> void;
 
 	private:
@@ -69,6 +70,7 @@ export class agent_storage {
 
 		intrusive_list_hook list_hook_;
 		std::reference_wrapper<isolated::cluster> cluster_;
+		v8::IsolateGroup isolate_group_;
 		platform::foreground_runner foreground_runner_;
 
 	public:

@@ -12,7 +12,7 @@ export class executor : util::non_moveable { // "En taro adun" lmao
 		class timeout;
 		class unlock;
 		[[nodiscard]] auto abandon_for_fatal() noexcept -> bool;
-		auto initialize(std::invocable<v8::Isolate*> auto initialize) -> void;
+		auto initialize(const v8::IsolateGroup& group, std::invocable<v8::Isolate*> auto initialize) -> void;
 		auto reset() -> void;
 		[[nodiscard]] auto terminate() -> bool;
 
@@ -98,9 +98,9 @@ class executor::timeout::suspension : scope {
 
 // ---
 
-auto executor::initialize(std::invocable<v8::Isolate*> auto initialize) -> void {
+auto executor::initialize(const v8::IsolateGroup& group, std::invocable<v8::Isolate*> auto initialize) -> void {
 	static_assert(std::is_nothrow_invocable_v<decltype(initialize), v8::Isolate*>);
-	auto isolate = isolate_pointer{v8::Isolate::Allocate()};
+	auto isolate = isolate_pointer{v8::Isolate::Allocate(group)};
 	auto params = v8::Isolate::CreateParams{initialize(isolate.get())};
 	v8::Isolate::Initialize(isolate.get(), params);
 	isolate->AddBeforeCallEnteredCallback(on_before_call_entered);

@@ -30,7 +30,7 @@ auto run_microtask(const v8::FunctionCallbackInfo<v8::Value>& info) -> void {
 	auto& executor = js::iv8::isolated::agent_host::get_current(isolate).executor();
 	auto* zone = zone_handle::try_cast(util::slice(lock), isolate->GetContinuationPreservedEmbedderData());
 	auto timeout_scope = zone_handle::timeout_type::scope{executor, zone == nullptr ? nullptr : zone->timeout_timer()};
-	auto callback = info.DataV2().As<v8::Function>();
+	auto callback = info.DataV2().As<v8::Value>().As<v8::Function>();
 	std::ignore = callback->Call(lock.context(), v8::Undefined(isolate), 0, nullptr);
 }
 
