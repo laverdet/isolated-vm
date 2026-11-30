@@ -107,7 +107,10 @@ tasks:
   # cmake: clean
   - label: 'cmake: clean'
     type: shell
-    command: rm -rf build
+    command: |
+      set -eux;
+      set -a; source "$ENV_FILE";
+      rm -rf "${BUILD_DIR:?}/isolated_vm" || true
     problemMatcher: []
     presentation:
       close: true
@@ -126,7 +129,8 @@ tasks:
         -DCMAKE_BUILD_TYPE=${input:ivm_target} \
         -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
         ${ECO_STD:+"-DCMAKE_CXX_STDLIB_MODULES_JSON=${ECO_STD}"} \
-        -G Ninja -B build
+        -G Ninja -B "$BUILD_DIR/isolated_vm"
+      ln -sf "$BUILD_DIR/isolated_vm/compile_commands.json"
     dependsOn:
       - 'cmake: clean'
     problemMatcher: []
@@ -147,19 +151,19 @@ tasks:
         -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-        -G Ninja -B build
+        -G Ninja -B "$BUILD_DIR/isolated_vm"
       cmake \
         -DTEST_STDLIB=stl \
         -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \
         -DCMAKE_BUILD_TYPE=Release \
-        -G Ninja -B build/for_stl
+        -G Ninja -B "$BUILD_DIR/isolated_vm/for_stl"
       cmake \
         -DTEST_STDLIB=libc++ \
         -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \
         -DCMAKE_BUILD_TYPE=Release \
-        -G Ninja -B build/for_libcxx
+        -G Ninja -B "$BUILD_DIR/isolated_vm/for_libcxx"
       echo 'Build with:'
-      echo 'ninja -C build backend_napi_v8 && ninja -C build/for_stl backend_napi_v8 && ninja -C build/for_libcxx backend_napi_v8'
+      echo 'ninja -C isolated_vm backend_napi_v8 && ninja -C isolated_vm/for_stl backend_napi_v8 && ninja -C isolated_vm/for_libcxx backend_napi_v8'
     problemMatcher: []
     icon:
       id: wrench
@@ -167,7 +171,10 @@ tasks:
   # ninja: build
   - label: 'ninja: build'
     type: shell
-    command: set -eu; ninja -C build backend_napi_v8
+    command: |
+      set -eux;
+      set -a; source "$ENV_FILE";
+      ninja -C "$BUILD_DIR/isolated_vm" backend_napi_v8
     problemMatcher: $gcc
     presentation:
       clear: true
