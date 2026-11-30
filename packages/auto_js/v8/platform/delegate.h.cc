@@ -57,6 +57,8 @@ export class background_worker_delegate : virtual public v8::Platform {
 // Entropy source. This is used for both the page allocator, context RNG seed, maybe others.
 class entropy_delegate_initializer : util::non_copyable {
 	public:
+		// Initializer is kept separate only so that `v8::V8::SetEntropySource` isn't implemented in a
+		// template
 		explicit entropy_delegate_initializer(v8::EntropySource source);
 		~entropy_delegate_initializer();
 

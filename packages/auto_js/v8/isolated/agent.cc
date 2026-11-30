@@ -13,7 +13,7 @@ agent_remote_handle_lock::agent_remote_handle_lock(isolate_lock_witness lock, ag
 
 // `agent_collected_handle_lock`
 agent_collected_handle_lock::agent_collected_handle_lock(isolate_lock_witness lock, agent_host& agent) :
-		collected_handle_lock{lock, agent.autorelease_pool()} {};
+		collected_handle_lock{agent.make_collected_handle_lock(lock)} {}
 
 // `agent_storage`
 agent_storage::agent_storage(isolated::cluster& cluster) :
@@ -90,7 +90,7 @@ agent_host::agent_host(
 		random_seed_{params.random_seed},
 		on_fatal_error_{std::move(params.on_fatal_error)} {
 	executor_.initialize(storage_->isolate_group(), [ & ](v8::Isolate* isolate) noexcept -> auto {
-		isolate->SetData(0, this);
+		set_platform_isolate(isolate);
 		v8::Isolate::CreateParams params;
 		auto memory_params = memory_policy_->make_create_params();
 		params.constraints = memory_params.constraints;
@@ -136,18 +136,17 @@ auto agent_host::destroy_handles(util::function_ref<auto(isolate_lock_witness)->
 }
 
 auto agent_host::make_context() -> v8::Local<v8::Context> {
-	// v8 uses the same entropy source for `Math.random()` and also memory page randomization. We want
-	// to control the `Math.random()` seed without giving up memory randomness. Anyway it seems like
-	// the generator is initialized on context creation, so we just control the randomness in that one
-	// case.
-	should_give_seed_ = true;
-	auto context = v8::Context::New(executor_.isolate());
-	should_give_seed_ = false;
-	return context;
+	return with_random_seed(random_seed_, [ & ] -> auto {
+		return v8::Context::New(executor_.isolate());
+	});
+}
+
+auto agent_host::make_collected_handle_lock(isolate_lock_witness lock) -> collected_handle_lock {
+	return collected_handle_lock{lock, autorelease_pool_};
 }
 
 auto agent_host::make_remote_handle_lock(isolate_lock_witness lock) -> remote_handle_lock {
-	auto reset_handle = util::alias_weak_ptr(weak_from_this(), &reset_handle_callback_.at(0));
+	auto reset_handle = util::alias_weak_ptr(weak_from_this(), &reset_handle_callback_);
 	return remote_handle_lock{lock, remote_handle_list_, std::move(reset_handle)};
 }
 
@@ -173,15 +172,18 @@ auto agent_host::scratch_context() -> v8::Local<v8::Context> {
 }
 
 auto agent_host::begin_tick() -> void {
-	std::visit([](auto& clock) -> void { clock.begin_tick(); }, clock());
+	std::visit([](auto& clock) -> void { clock.begin_tick(); }, clock_);
 }
 
-auto agent_host::take_random_seed() -> std::optional<double> {
-	if (should_give_seed_) {
-		return std::exchange(random_seed_, std::nullopt);
-	} else {
-		return std::nullopt;
-	}
+auto agent_host::clock_time() -> std::int64_t {
+	return std::visit(
+		[](auto& clock) -> std::int64_t {
+			auto unix_time = std::chrono::system_clock::time_point{clock.clock_time()};
+			auto ms_time = duration_cast<std::chrono::milliseconds>(unix_time.time_since_epoch());
+			return static_cast<std::int64_t>(ms_time.count());
+		},
+		clock_
+	);
 }
 
 auto agent_host::task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> {

@@ -5,6 +5,7 @@ import :collected_handle;
 import :isolated.clock;
 import :isolated.executor;
 import :isolated.memory_policy;
+import :isolated.platform;
 import :lock;
 import :platform.delegate;
 import :platform.foreground_runner;
@@ -149,21 +150,21 @@ class agent_host_environment : util::non_copyable {
 // isolate is locked and entered.
 export class agent_host
 		: util::non_moveable,
+			public isolated_platform_agent,
 			public std::enable_shared_from_this<agent_host> {
 	public:
 		explicit agent_host(std::shared_ptr<agent_storage> storage, behavior_params params);
 		virtual ~agent_host();
 
-		auto autorelease_pool() -> util::autorelease_pool& { return autorelease_pool_; }
 		auto begin_tick() -> void;
-		auto clock(this auto& self) -> auto& { return self.clock_.at(0); }
+		auto clock_time() -> std::int64_t final;
 		auto executor() -> auto& { return executor_; }
+		auto make_collected_handle_lock(isolate_lock_witness lock) -> collected_handle_lock;
 		auto make_context() -> v8::Local<v8::Context>;
 		auto make_remote_handle_lock(isolate_lock_witness lock) -> remote_handle_lock;
 		auto scratch_context() -> v8::Local<v8::Context>;
 		auto storage() -> auto& { return storage_; }
-		auto take_random_seed() -> std::optional<double>;
-		auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner>;
+		auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> final;
 
 		static auto abandon_for_fatal(const std::shared_ptr<agent_host>& host, const fatal_error& error) noexcept -> void;
 		static auto get_current(v8::Isolate* isolate) -> agent_host&;
@@ -182,18 +183,11 @@ export class agent_host
 		isolated::memory_policy::covariant memory_policy_;
 
 		// Order doesn't really matter
-		bool should_give_seed_{};
-		// `std::array<T, 1>` is workaround for this gcc ICE
-		// /workspace/packages/auto_js/v8/isolated/agent.cc:69:48: internal compiler error: Segmentation fault
-		//    69 |                 random_seed_{params.random_seed} {
-		// [...]
-		// 0x8ddcd8 is_really_empty_class(tree_node*, bool)
-		//         /gcc-out/../gcc/gcc/cp/class.cc:9510
-		std::array<clock::any_clock, 1> clock_;
+		clock::any_clock clock_;
 		util::atomic_shared_ptr<agent_host> self_handle_;
 		remote_handle_list remote_handle_list_;
 		agent_handle::dispose_callback_type dispose_callback_;
-		std::array<reset_handle_type, 1> reset_handle_callback_;
+		reset_handle_type reset_handle_callback_;
 		std::atomic<unsigned> handle_count_;
 		std::optional<double> random_seed_;
 		util::autorelease_pool autorelease_pool_;

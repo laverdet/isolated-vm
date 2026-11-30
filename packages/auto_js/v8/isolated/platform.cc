@@ -1,3 +1,5 @@
+module;
+#include <cassert>
 module v8_js;
 import :isolated.agent;
 import :isolated.platform;
@@ -5,29 +7,31 @@ import std;
 
 namespace js::iv8::isolated {
 
-auto isolated_agent_delegate::GetForegroundTaskRunner(v8::Isolate* isolate, v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> {
-	return agent_host::get_current(isolate).task_runner(priority);
+// isolated_platform
+auto isolated_platform::acquire(unsigned concurrency) -> platform::platform_handle {
+	return platform::platform_handle::acquire<isolated_platform>(concurrency);
 }
 
-auto isolated_agent_delegate::CurrentClockTimeMilliseconds() -> std::int64_t {
-	return std::visit(
-		[](auto& clock) -> std::int64_t {
-			auto unix_time = std::chrono::system_clock::time_point{clock.clock_time()};
-			auto ms_time = duration_cast<milliseconds>(unix_time.time_since_epoch());
-			return static_cast<std::int64_t>(ms_time.count());
-		},
-		agent_host::get_current(v8::Isolate::GetCurrent()).clock()
-	);
+auto isolated_platform::GetForegroundTaskRunner(v8::Isolate* isolate, v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> {
+	return isolated_platform_agent::get_platform_isolate(isolate).task_runner(priority);
 }
 
-auto isolated_agent_delegate::CurrentClockTimeMillis() -> double {
+auto isolated_platform::CurrentClockTimeMilliseconds() -> std::int64_t {
+	return isolated_platform_agent::get_platform_isolate(v8::Isolate::GetCurrent()).clock_time();
+}
+
+auto isolated_platform::CurrentClockTimeMillis() -> double {
 	return static_cast<double>(CurrentClockTimeMilliseconds());
 }
 
-auto isolated_agent_delegate::fill_random_bytes_for_isolate(v8::Isolate* isolate, unsigned char* buffer, std::size_t length) -> bool {
+auto isolated_platform::fill_random_bytes_for_isolate(v8::Isolate* isolate, unsigned char* buffer, std::size_t length) -> bool {
 	if (length == sizeof(std::int64_t)) {
-		auto& host = agent_host::get_current(isolate);
-		auto seed = host.take_random_seed();
+		// v8 uses the same entropy source for `Math.random()` and also memory page randomization. We
+		// want to control the `Math.random()` seed without giving up memory randomness. Anyway it seems
+		// like the generator is initialized lazily, once per isolate, on context creation. So we just
+		// control the randomness in that one case.
+		auto& host = isolated_platform_agent::get_platform_isolate(isolate);
+		auto seed = std::exchange(host.random_seed_, std::nullopt);
 		if (seed) {
 			std::memcpy(buffer, &seed.value(), sizeof(std::int64_t));
 			return true;
@@ -36,8 +40,19 @@ auto isolated_agent_delegate::fill_random_bytes_for_isolate(v8::Isolate* isolate
 	return fill_random_bytes(buffer, length);
 }
 
-auto isolated_platform::acquire(unsigned concurrency) -> platform::platform_handle {
-	return platform::platform_handle::acquire<isolated_platform>(concurrency);
+// isolated_platform_agent
+auto isolated_platform_agent::set_platform_isolate(v8::Isolate* isolate) -> void {
+	isolate->SetData(0, this);
+}
+
+auto isolated_platform_agent::get_platform_isolate(v8::Isolate* isolate) -> isolated_platform_agent& {
+	auto* agent = try_platform_isolate(isolate);
+	assert(agent != nullptr);
+	return *agent;
+}
+
+auto isolated_platform_agent::try_platform_isolate(v8::Isolate* isolate) -> isolated_platform_agent* {
+	return static_cast<isolated_platform_agent*>(isolate->GetData(0));
 }
 
 } // namespace js::iv8::isolated

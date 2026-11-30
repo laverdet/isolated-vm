@@ -1,11 +1,15 @@
 export module v8_js:isolated.executor;
 import :lock;
-import auto_js;
 import std;
 import util;
 import v8;
 
 namespace js::iv8::isolated {
+
+// Deleter for an isolate from `v8::Isolate::Allocate()`
+struct dispose_isolate {
+		auto operator()(v8::Isolate* isolate) const noexcept -> void { isolate->Dispose(); }
+};
 
 export class executor : util::non_moveable { // "En taro adun" lmao
 	public:
@@ -22,9 +26,6 @@ export class executor : util::non_moveable { // "En taro adun" lmao
 		[[nodiscard]] auto stop_token() const -> util::inplace_stop_token { return stop_source_.get_token(); }
 
 	private:
-		struct dispose_isolate {
-				auto operator()(v8::Isolate* isolate) const noexcept -> void { isolate->Dispose(); }
-		};
 		using isolate_pointer = std::unique_ptr<v8::Isolate, dispose_isolate>;
 		static auto on_before_call_entered(v8::Isolate* isolate) -> void;
 
