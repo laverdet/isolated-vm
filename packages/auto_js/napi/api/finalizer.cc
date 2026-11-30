@@ -41,7 +41,7 @@ auto make_finalizer(std::type_identity<Env> /*type*/, std::shared_ptr<Type> shar
 
 // Apply a finalizer to the given smart pointer type
 template <class Pointer, class Apply>
-auto apply_finalizer(Pointer smart_ptr, Apply apply) -> decltype(auto) {
+auto apply_finalizer(Pointer smart_ptr, Apply apply) {
 	using element_type = Pointer::element_type;
 	constexpr auto napi_env_type = [] consteval -> auto {
 		if constexpr (std::invocable<Apply, element_type*, node_api_basic_finalize, void*>) {
@@ -53,9 +53,7 @@ auto apply_finalizer(Pointer smart_ptr, Apply apply) -> decltype(auto) {
 	}();
 	auto* pointer = smart_ptr.get();
 	auto [ finalize, hint, releasable ] = make_finalizer(napi_env_type, std::move(smart_ptr));
-	auto result = util::regular_return{[ & ] -> decltype(auto) {
-		return apply(pointer, finalize, hint);
-	}}();
+	auto result = util::invoke_regular(std::move(apply), pointer, finalize, hint);
 	releasable.release();
 	return *std::move(result);
 }

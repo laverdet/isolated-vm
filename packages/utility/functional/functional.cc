@@ -3,8 +3,8 @@ export import :functional.bind;
 export import :functional.elide;
 export import :functional.function_constant;
 export import :functional.function_ref;
+export import :functional.invoke_regular;
 export import :functional.move_only_function;
-export import :functional.regular_return;
 import std;
 
 namespace util {

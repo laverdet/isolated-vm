@@ -31,7 +31,7 @@ template <std::derived_from<context_lock_witness> Lock>
 auto invoke_internal_error_scope(const Lock& lock, auto operation) {
 	auto invoke = [ & ] -> void {
 		try {
-			operation();
+			return operation();
 		} catch (const iv8::pending_error& /*error*/) {
 			return;
 		} catch (const js::error& error) {
@@ -49,17 +49,13 @@ auto invoke_internal_error_scope(const Lock& lock, auto operation) {
 // Catch pending js errors and externalize them as `js::error_value`.
 // `std::optional<std::expected<T, js::error_value>>` is returned. The outer optional is nullopt in
 // the case of terminating execution.
-export [[nodiscard]] auto invoke_externalized_error_scope(context_lock_witness lock, auto operation) {
+export [[nodiscard]] auto invoke_externalized_error_scope(context_lock_witness lock, const auto& operation) {
 	using result_type = decltype(operation());
 	using value_type = std::optional<std::expected<result_type, js::error_value>>;
 	const auto try_catch = v8::TryCatch{lock.isolate()};
 	try {
-		if constexpr (type<result_type> == type<void>) {
-			operation();
-			return value_type{std::in_place, std::in_place};
-		} else {
-			return value_type{std::in_place, std::in_place, operation()};
-		}
+		auto [... result ] = util::invoke_elide_pack(operation);
+		return value_type{std::in_place, std::in_place, std::move(result)...};
 	} catch (const iv8::pending_error& /*error*/) {
 		assert(try_catch.HasCaught());
 		if (lock.isolate()->IsExecutionTerminating()) {
@@ -75,21 +71,19 @@ export [[nodiscard]] auto invoke_externalized_error_scope(context_lock_witness l
 // Return `std::expected` from a single throwable v8 operation
 export template <class Operation>
 auto unmaybe_one(context_lock_witness lock, Operation operation) {
-	const auto dispatch =
-		[ & ]<class Type>(std::type_identity<v8::MaybeLocal<Type>> /*tag*/)
-		-> std::expected<v8::Local<Type>, js::error_value> {
-		using value_type = std::expected<v8::Local<Type>, js::error_value>;
-		const auto try_catch = v8::TryCatch{lock.isolate()};
-		auto maybe_value = v8::MaybeLocal<Type>{operation()};
-		auto value = v8::Local<Type>{};
-		if (maybe_value.ToLocal(&value)) {
-			return value_type{std::in_place, value};
-		} else {
-			assert(try_catch.HasCaught());
-			return value_type{std::unexpect, externalize_caught_error(lock, try_catch)};
-		}
-	};
-	return dispatch(std::type_identity<std::invoke_result_t<Operation>>{});
+	constexpr auto maybe_local_type =
+		[]<class Type>(std::type_identity<v8::MaybeLocal<Type>> /*tag*/) { return type<Type>; };
+	using local_type = type_t<maybe_local_type(type<std::invoke_result_t<Operation>>)>;
+	using value_type = std::expected<v8::Local<local_type>, js::error_value>;
+	const auto try_catch = v8::TryCatch{lock.isolate()};
+	auto maybe_value = v8::MaybeLocal<local_type>{operation()};
+	auto value = v8::Local<local_type>{};
+	if (maybe_value.ToLocal(&value)) {
+		return value_type{std::in_place, value};
+	} else {
+		assert(try_catch.HasCaught());
+		return value_type{std::unexpect, externalize_caught_error(lock, try_catch)};
+	}
 }
 
 } // namespace js::iv8

@@ -35,7 +35,7 @@ reference_handle::reference_handle(
 	js::iv8::shared_remote<v8::Context> realm,
 	v8::Local<v8::Value> value
 ) :
-		reference_handle{util::elide{[ & ] -> reference_handle {
+		reference_handle{[ & ] -> reference_handle {
 			const auto type_of = js::iv8::typeof_of(lock.witness(), value);
 			switch (type_of) {
 				case js::typeof_kind::null:
@@ -45,7 +45,7 @@ reference_handle::reference_handle(
 				default:
 					return reference_handle{std::move(agent), type_of, std::move(realm), js::iv8::make_shared_remote(lock, value)};
 			}
-		}}} {}
+		}()} {}
 
 auto reference_handle::copy(const environment::lock& lock) -> forward_promise_type {
 	switch (typeof_) {

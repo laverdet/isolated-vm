@@ -1,5 +1,3 @@
-module;
-#include "auto_js/no_unique_address.h"
 export module util:functional.elide;
 import std;
 
@@ -13,26 +11,41 @@ namespace util {
 export template <class Type, class Invocable, class... Args>
 class elide {
 	public:
-		using result_type = Type;
+		elide() = delete;
+		elide(const elide&) = delete;
+		elide(elide&&) = delete;
+		~elide() = default;
+		auto operator=(const elide&) -> elide& = delete;
+		auto operator=(elide&&) -> elide& = delete;
 
-		explicit constexpr elide(Invocable invocable, Args /*&&*/... args) :
+		explicit constexpr elide(Invocable /*&&*/ invocable, Args /*&&*/... args) noexcept :
+				invocable_{std::forward<Invocable>(invocable)},
+				args_{std::forward<Args>(args)...} {
+			static_assert(std::is_reference_v<Invocable>);
+			static_assert((... && std::is_reference_v<Args>));
+		}
+
+		explicit constexpr elide(std::in_place_t /*in_place*/, Invocable invocable, Args... args) noexcept(
+			std::is_nothrow_move_constructible_v<Invocable> && (... && std::is_nothrow_move_constructible_v<Args>)
+		) :
 				invocable_{std::move(invocable)},
-				args_{std::forward<decltype(args)>(args)...} {}
+				args_{std::move(args)...} {}
 
 		// NOLINTNEXTLINE(google-explicit-constructor)
-		constexpr operator result_type() && {
-			auto [... args ] = std::move(args_);
-			// NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-			return std::move(invocable_)(std::move(args)...);
+		constexpr operator Type() && noexcept(std::is_nothrow_invocable_v<Invocable, Args...>) {
+			return std::apply(std::forward<Invocable>(invocable_), std::move(args_));
 		}
 
 	private:
-		NO_UNIQUE_ADDRESS Invocable invocable_;
-		NO_UNIQUE_ADDRESS std::tuple<Args...> args_;
+		Invocable invocable_;
+		std::tuple<Args...> args_;
 };
 
 template <class Invocable, class... Args>
-elide(Invocable, Args&&...) -> elide<std::invoke_result_t<Invocable, Args...>, Invocable, Args...>;
+elide(Invocable&&, Args&&...) -> elide<std::invoke_result_t<Invocable, Args...>, Invocable&&, Args&&...>;
+
+template <class Invocable, class... Args>
+elide(std::in_place_t, Invocable, Args...) -> elide<std::invoke_result_t<Invocable, Args...>, Invocable, Args...>;
 
 // `util::constructor<T>` adapts a constructible type into a callable object. Great for use with
 // `util::elide`.

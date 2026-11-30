@@ -16,7 +16,7 @@ constexpr auto make_free_function(auto function) {
 		using callback_type = decltype(callback);
 		auto bound_function = util::bind{
 			[](const callback_type& callback, Lock lock, callback_info info) noexcept(Nx) -> local_of<> {
-				auto run = util::regular_return{[ & ] -> decltype(auto) {
+				auto run = [ & ] -> decltype(auto) {
 					return std::apply(
 						callback,
 						std::tuple_cat(
@@ -24,8 +24,8 @@ constexpr auto make_free_function(auto function) {
 							js::transfer_out<std::tuple<js::functional::parameter_transfer_as_t<Args>...>>(info, lock)
 						)
 					);
-				}};
-				return js::transfer_in_strict<local_of<>>(run().value_or(std::monostate{}), lock);
+				};
+				return js::transfer_in_strict<local_of<>>(util::invoke_regular(run).value_or(std::monostate{}), lock);
 			},
 			std::move(callback),
 		};

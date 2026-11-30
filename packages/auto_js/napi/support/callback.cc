@@ -43,7 +43,7 @@ constexpr auto make_free_function(auto function) {
 		return util::bind{
 			[](callback_type& callback, const lock_type& lock, const callback_info& info) noexcept(Nx) -> napi_value {
 				return invoke_internal_error_scope(lock, [ & ] -> napi_value {
-					auto run = util::regular_return{[ & ] -> decltype(auto) {
+					auto run = [ & ] -> decltype(auto) {
 						return std::apply(
 							callback,
 							std::tuple_cat(
@@ -51,8 +51,8 @@ constexpr auto make_free_function(auto function) {
 								js::transfer_out<std::tuple<js::functional::parameter_transfer_as_t<Args>...>>(info.arguments(), lock)
 							)
 						);
-					}};
-					return js::transfer_in_strict<napi_value>(run().value_or(std::monostate{}), lock);
+					};
+					return js::transfer_in_strict<napi_value>(util::invoke_regular(run).value_or(std::monostate{}), lock);
 				});
 			},
 			std::move(callback),
@@ -67,10 +67,7 @@ constexpr auto make_free_function(auto function) {
 		using callback_type = decltype(callback);
 		return util::bind{
 			[](callback_type& callback, const lock_type& lock, const callback_info& /*info*/) noexcept -> napi_value {
-				auto run = util::regular_return{[ & ] -> decltype(auto) {
-					return callback(lock);
-				}};
-				return js::transfer_in_strict<napi_value>(run().value_or(std::monostate{}), lock);
+				return js::transfer_in_strict<napi_value>(util::invoke_regular(callback, lock).value_or(std::monostate{}), lock);
 			},
 			std::move(callback),
 		};
@@ -213,7 +210,7 @@ constexpr auto make_member_function(Method method) {
 					if (!maybe_that) {
 						return nullptr;
 					}
-					auto run = util::regular_return{[ & ] -> decltype(auto) {
+					auto run = [ & ] -> decltype(auto) {
 						return std::apply(
 							callback,
 							std::tuple_cat(
@@ -221,8 +218,8 @@ constexpr auto make_member_function(Method method) {
 								js::transfer_out<std::tuple<js::functional::parameter_transfer_as_t<Args>...>>(info.arguments(), lock)
 							)
 						);
-					}};
-					return js::transfer_in_strict<napi_value>(run().value_or(std::monostate{}), lock);
+					};
+					return js::transfer_in_strict<napi_value>(util::invoke_regular(run).value_or(std::monostate{}), lock);
 				});
 			},
 			std::move(callback),
@@ -241,10 +238,7 @@ constexpr auto make_member_function(Method method) {
 				if (!maybe_that) {
 					return nullptr;
 				}
-				auto run = util::regular_return{[ & ] -> decltype(auto) {
-					return callback(**maybe_that, lock);
-				}};
-				return js::transfer_in_strict<napi_value>(run().value_or(std::monostate{}), lock);
+				return js::transfer_in_strict<napi_value>(util::invoke_regular(callback, **maybe_that, lock).value_or(std::monostate{}), lock);
 			},
 			std::move(callback),
 		};

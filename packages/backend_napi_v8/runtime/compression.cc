@@ -240,8 +240,7 @@ auto compressor_handle::flush() -> output_chunk_list::range_type {
 
 auto compressor_handle::class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<compressor_handle>> {
 	auto constructor = [](compression_format format) -> auto {
-		// nb: `elide` stores a reference to an lvalue argument
-		return util::elide{util::constructor<compressor_handle>, compression_format{format}};
+		return util::elide{std::in_place, util::constructor<compressor_handle>, format};
 	};
 	return lock->environment().class_template(
 		std::type_identity<compressor_handle>{},
@@ -272,8 +271,7 @@ auto decompressor_handle::flush() const -> output_chunk_list::range_type {
 
 auto decompressor_handle::class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<decompressor_handle>> {
 	auto constructor = [](compression_format format) -> auto {
-		// nb: `elide` stores a reference to an lvalue argument
-		return util::elide{util::constructor<decompressor_handle>, compression_format{format}};
+		return util::elide{std::in_place, util::constructor<decompressor_handle>, format};
 	};
 	return lock->environment().class_template(
 		std::type_identity<decompressor_handle>{},

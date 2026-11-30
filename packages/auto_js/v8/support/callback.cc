@@ -35,7 +35,7 @@ constexpr auto make_free_function_with_try_catch =
 			auto disallow_js =
 				v8::Isolate::DisallowJavascriptExecutionScope{lock.isolate(), v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE};
 			invoke_internal_error_scope(lock, [ & ] -> void {
-				auto run = util::regular_return{[ & ] -> decltype(auto) {
+				auto run = [ & ] -> decltype(auto) {
 					return std::apply(
 						callback,
 						std::tuple_cat(
@@ -43,8 +43,8 @@ constexpr auto make_free_function_with_try_catch =
 							js::transfer_out<std::tuple<js::functional::parameter_transfer_as_t<Args>...>>(callback_info{info}, lock)
 						)
 					);
-				}};
-				return_into(lock, info.GetReturnValue(), run().value_or(std::monostate{}));
+				};
+				return_into(lock, info.GetReturnValue(), util::invoke_regular(run).value_or(std::monostate{}));
 			});
 		},
 		std::move(callback),
@@ -65,10 +65,7 @@ constexpr auto make_free_function_noexcept =
 		[](callback_type& callback, Lock lock, const v8::FunctionCallbackInfo<v8::Value>& /*info*/) noexcept -> void {
 			auto disallow_js =
 				v8::Isolate::DisallowJavascriptExecutionScope{lock.isolate(), v8::Isolate::DisallowJavascriptExecutionScope::CRASH_ON_FAILURE};
-			auto run = util::regular_return{[ & ] -> decltype(auto) {
-				return callback(lock);
-			}};
-			return js::transfer_in_strict<v8::Local<v8::Value>>(run().value_or(std::monostate{}), lock);
+			return js::transfer_in_strict<v8::Local<v8::Value>>(util::invoke_regular(callback, lock).value_or(std::monostate{}), lock);
 		},
 		std::move(callback),
 	};
@@ -186,7 +183,7 @@ constexpr auto make_member_function_with_try_catch =
 					throw js::type_error{u"Invalid object type"};
 				}
 				auto self = this_object{info.This()};
-				auto run = util::regular_return{[ & ] -> decltype(auto) {
+				auto run = [ & ] -> decltype(auto) {
 					return std::apply(
 						callback,
 						std::tuple_cat(
@@ -194,8 +191,8 @@ constexpr auto make_member_function_with_try_catch =
 							js::transfer_out<std::tuple<js::functional::parameter_transfer_as_t<Args>...>>(callback_info{info}, lock)
 						)
 					);
-				}};
-				return_into(lock, info.GetReturnValue(), run().value_or(std::monostate{}));
+				};
+				return_into(lock, info.GetReturnValue(), util::invoke_regular(run).value_or(std::monostate{}));
 			});
 		},
 		std::move(callback),

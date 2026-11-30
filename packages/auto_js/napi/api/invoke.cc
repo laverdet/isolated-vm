@@ -28,7 +28,7 @@ auto invoke0(auto(function)(Params...)->napi_status, auto&&... args) -> void
 
 // Invoke the given napi function, returning a bool indicating success
 export template <class... Params>
-auto invoke0_maybe(auto(function)(Params...)->napi_status, auto&&... args) -> bool
+[[nodiscard]] auto invoke0_maybe(auto(function)(Params...)->napi_status, auto&&... args) -> bool
 	requires std::invocable<decltype(function), decltype(args)...> {
 	switch (function(std::forward<decltype(args)>(args)...)) {
 		case napi_ok: return true;

@@ -15,7 +15,7 @@ struct platform_instance_handle {
 util::lockable<platform_instance_handle> shared_platform;
 
 platform_handle::platform_handle(util::type_tag type, make_type make) :
-		platform_{util::elide{[ & ] -> std::shared_ptr<void> {
+		platform_{[ & ] -> std::shared_ptr<void> {
 			auto lock = shared_platform.write();
 			auto acquired_platform = lock->platform.lock();
 			if (acquired_platform) {
@@ -26,7 +26,7 @@ platform_handle::platform_handle(util::type_tag type, make_type make) :
 				lock->type = type;
 			}
 			return acquired_platform;
-		}}} {}
+		}()} {}
 
 auto platform_handle::get(util::type_tag type) const -> void* {
 	auto lock = shared_platform.read();
