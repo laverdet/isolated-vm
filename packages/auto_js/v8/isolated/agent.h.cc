@@ -49,9 +49,6 @@ export using agent_lock = isolate_lock_witness_of<agent_host, agent_remote_handl
 export template <class Environment>
 using agent_lock_of = isolate_lock_witness_of<agent_host_of<Environment>, agent_remote_handle_lock, agent_collected_handle_lock>;
 
-export template <class Type>
-class agent_scoped_lock_of;
-
 export using realm_scope = context_lock_witness_of<agent_host, agent_remote_handle_lock, agent_collected_handle_lock>;
 export template <class Environment>
 using realm_scope_of = context_lock_witness_of<agent_host_of<Environment>, agent_remote_handle_lock, agent_collected_handle_lock>;
@@ -108,7 +105,6 @@ export template <class Type>
 class agent_handle_of : public agent_handle {
 	public:
 		using lock = agent_lock_of<Type>;
-		using scoped_lock = agent_scoped_lock_of<Type>;
 
 		explicit agent_handle_of(std::nullptr_t /*null*/) noexcept : agent_handle{nullptr} {}
 		agent_handle_of(agent_host_of<Type>& host, std::weak_ptr<agent_host> weak_host) :
@@ -117,10 +113,10 @@ class agent_handle_of : public agent_handle {
 		template <class... Args, std::invocable<lock, Args...> Task>
 		auto schedule(Task task, Args... args) const -> void;
 
-		// Locks the agent's isolate in the current thread, if it can be done without waiting.
+		// If the agent can be locked without blocking, then the function is invoked with that lock. Returns `std::expected<T, bool>`
 		// `std::unexpected{true}` - agent is busy
 		// `std::unexpected{false}` - agent is gone
-		auto try_lock() const -> std::expected<scoped_lock, bool>;
+		[[nodiscard]] auto try_lock(const std::invocable<lock> auto& task) const;
 };
 
 export template <class Type>
@@ -154,7 +150,7 @@ export class agent_host
 			public std::enable_shared_from_this<agent_host> {
 	public:
 		explicit agent_host(std::shared_ptr<agent_storage> storage, behavior_params params);
-		virtual ~agent_host();
+		~agent_host() override;
 
 		auto begin_tick() -> void;
 		auto clock_time() -> std::int64_t final;
@@ -197,7 +193,7 @@ export class agent_host
 
 // Host which also manages client storage
 export template <class Type>
-class agent_host_of : public agent_host {
+class agent_host_of final : public agent_host {
 	public:
 		using agent_host::agent_host;
 		agent_host_of(const agent_host_of&) = delete;
@@ -210,30 +206,6 @@ class agent_host_of : public agent_host {
 
 	private:
 		agent_host_environment<Type> environment_;
-};
-
-// Storage owned by `agent_scoped_lock_of`. It is a base class so that it is initialized before the
-// witness, which refers to it.
-struct agent_lock_storage {
-		explicit agent_lock_storage(std::shared_ptr<agent_host> host) :
-				host_{std::move(host)},
-				isolate_lock_{host_->executor().isolate()} {}
-		agent_lock_storage(std::shared_ptr<agent_host> host, v8::Locker locker) :
-				host_{std::move(host)},
-				isolate_lock_{host_->executor().isolate(), std::move(locker)} {}
-
-		// Order matters for these members
-		std::shared_ptr<agent_host> host_;
-		isolate_execution_lock isolate_lock_;
-};
-
-// An `agent_lock_of` which owns the isolate lock and holds the host alive.
-export template <class Type>
-class agent_scoped_lock_of : agent_lock_storage, public agent_lock_of<Type> {
-	public:
-		agent_scoped_lock_of(std::shared_ptr<agent_host_of<Type>> host, v8::Locker locker) :
-				agent_lock_storage{std::move(host), std::move(locker)},
-				agent_lock_of<Type>{this->isolate_lock_, static_cast<agent_host_of<Type>&>(*this->host_)} {}
 };
 
 // ---
@@ -260,17 +232,18 @@ auto agent_handle_of<Type>::schedule(Task task, Args... args) const -> void {
 }
 
 template <class Type>
-auto agent_handle_of<Type>::try_lock() const -> std::expected<scoped_lock, bool> {
+auto agent_handle_of<Type>::try_lock(const std::invocable<lock> auto& task) const {
+	using value_type = std::expected<std::invoke_result_t<decltype(task), lock>, bool>;
 	if (auto host = lock_host()) {
-		auto locker = v8::Locker{v8::Locker::TryLock{}, host->executor().isolate()};
-		if (locker.OwnsLock()) {
-			return std::expected<scoped_lock, bool>{std::in_place, std::static_pointer_cast<agent_host_of<Type>>(std::move(host)), std::move(locker)};
+		if (auto isolate_lock = isolate_execution_lock::try_lock(host->executor().isolate())) {
+			auto [... result ] = util::invoke_elide_pack(task, lock{*isolate_lock, static_cast<agent_host_of<Type>&>(*host)});
+			return value_type{std::in_place, std::move(result)...};
 		}
 		// Busy, try again from the scheduler
-		return std::unexpected{true};
+		return value_type{std::unexpect, true};
 	}
 	// Agent is gone
-	return std::unexpected{false};
+	return value_type{std::unexpect, false};
 }
 
 template <class Type>

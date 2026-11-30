@@ -59,19 +59,21 @@ auto reference_handle::copy(const environment::lock& lock) -> forward_promise_ty
 
 	// Fast path: try to immediately lock the runtime isolate and transfer directly on the nodejs
 	// thread
-	if (auto agent_lock = agent_.try_lock()) {
-		auto maybe_transferred = context_scope_operation(*agent_lock, realm_->deref(util::slice(*agent_lock)), [ & ](const realm_scope& realm_lock) -> auto {
+	auto maybe_transferred = agent_.try_lock([ & ](const agent_handle::lock& agent_lock) -> auto {
+		return context_scope_operation(agent_lock, realm_->deref(util::slice(agent_lock)), [ & ](const realm_scope& realm_lock) -> auto {
 			return iv8::invoke_externalized_error_scope(realm_lock, [ & ] -> js::forward<napi_value> {
 				return js::forward{transfer_runtime_to_host(lock, realm_lock, value_->deref(realm_lock))};
 			});
 		});
-		if (maybe_transferred) {
-			return js::forward{make_settled_promise(lock, *std::move(maybe_transferred))};
+	});
+	if (maybe_transferred) {
+		if (auto& transferred = *maybe_transferred) {
+			return js::forward{make_settled_promise(lock, *std::move(transferred))};
 		} else {
 			// Terminated
 			return js::forward{make_settled_promise(lock, nullptr)};
 		}
-	} else if (!agent_lock.error()) {
+	} else if (!maybe_transferred.error()) {
 		// Agent is gone
 		return js::forward{make_settled_promise(lock, nullptr)};
 	}
