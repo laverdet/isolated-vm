@@ -17,19 +17,20 @@ endif()
 target_sources(${auto_js}
 	PUBLIC FILE_SET CXX_MODULES FILES
 		_module.cc
-		builtin/accept.cc
-		builtin/value.cc
-		builtin/visit.cc
 		enum/accept.cc
 		enum/types.cc
 		enum/visit.cc
 		external/accept.cc
+		intrinsics/accept.cc
 		intrinsics/array_buffer.cc
 		intrinsics/bigint.cc
 		intrinsics/date.cc
 		intrinsics/error.cc
 		intrinsics/external.cc
-		intrinsics/primitive.cc
+		intrinsics/visit.cc
+		primitive/accept.cc
+		primitive/types.cc
+		primitive/visit.cc
 		reference/accept.cc
 		reference/reference_of.cc
 		reference/referential_value.cc
@@ -51,6 +52,7 @@ target_sources(${auto_js}
 		union/accept.cc
 		union/types.cc
 		union/visit.cc
+		value.cc
 		variant/accept.cc
 		variant/types.cc
 		variant/visit.cc

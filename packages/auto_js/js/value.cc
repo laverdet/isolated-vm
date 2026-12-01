@@ -2,7 +2,7 @@ export module auto_js:value;
 export import :intrinsics.array_buffer;
 export import :intrinsics.bigint;
 export import :intrinsics.date;
-export import :intrinsics.primitive;
+export import :primitive.types;
 export import :vector.vector_of;
 import :variant.types;
 import std;
@@ -23,9 +23,6 @@ export enum class typeof_kind : std::uint8_t {
 	symbol,
 	undefined,
 };
-
-// Any utf16 (canonical) or latin1 (optimized) string
-export using string_t = std::variant<std::u16string, std::string>;
 
 // Dictionary key type for `js::value_t`
 using value_key_type = std::variant<

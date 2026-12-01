@@ -1,7 +1,7 @@
 module;
 #include "auto_js/no_unique_address.h"
 export module auto_js:accept;
-import :intrinsics.primitive;
+import :primitive.types;
 import :visit;
 import std;
 import util;

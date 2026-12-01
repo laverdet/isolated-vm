@@ -150,4 +150,30 @@ struct accept<Meta, vector_of<Tag, Entry>> {
 		accept_type accept_;
 };
 
+// `std::pair` uses `first` & `second` acceptors. This corresponds to "entries" in a vector / array.
+// TODO: Revisit whether or not `first` & `second` make sense or if `operator()` should be the only
+// way to do this.
+template <class Meta, class Key, class Value>
+struct accept<Meta, std::pair<Key, Value>> {
+		explicit constexpr accept(auto* transfer) :
+				first{transfer},
+				second{transfer} {}
+
+		constexpr auto operator()(auto& visit, auto&& entry) const -> std::pair<Key, Value> {
+			return std::pair{
+				// NOLINTNEXTLINE(bugprone-use-after-move)
+				visit.first(std::forward<decltype(entry)>(entry).first, first),
+				// NOLINTNEXTLINE(bugprone-use-after-move)
+				visit.second(std::forward<decltype(entry)>(entry).second, second),
+			};
+		}
+
+		consteval static auto types(auto recursive) -> auto {
+			return accept<Meta, Key>::types(recursive) + accept<Meta, Value>::types(recursive);
+		}
+
+		accept_value<Meta, Key> first;
+		accept_value<Meta, Value> second;
+};
+
 } // namespace js

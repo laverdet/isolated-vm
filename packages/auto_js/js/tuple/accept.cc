@@ -1,5 +1,5 @@
 export module auto_js:tuple.accept;
-import :intrinsics.primitive;
+import :primitive.types;
 import :transfer;
 import std;
 import util;
