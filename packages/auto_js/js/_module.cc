@@ -11,6 +11,7 @@ export import :functional;
 export import :intrinsics.array_buffer;
 export import :intrinsics.error;
 export import :intrinsics.external;
+export import :intrinsics.primitive;
 export import :property;
 export import :reference_of;
 export import :reference.accept;

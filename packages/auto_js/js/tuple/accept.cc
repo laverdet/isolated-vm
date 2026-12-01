@@ -1,4 +1,5 @@
 export module auto_js:tuple.accept;
+import :intrinsics.primitive;
 import :transfer;
 import std;
 import util;
@@ -17,7 +18,7 @@ struct accept_tuple_param : accept_value<Meta, Type> {
 
 		constexpr auto visit_and_advance(auto& visit, auto& iterator, auto& end) const -> accept_target_t<accept_type> {
 			if (iterator == end) {
-				return (*this)(undefined_in_tag{}, visit, std::monostate{});
+				return (*this)(undefined_in_tag{}, visit, undefined{});
 			} else {
 				return visit(*iterator++, *this);
 			}

@@ -4,11 +4,11 @@ import std;
 namespace js::napi {
 
 // undefined & null
-auto accept_basic_napi_value::operator()(undefined_tag /*tag*/, visit_holder /*visit*/, std::monostate /*subject*/) const -> local_of<undefined_tag> {
+auto accept_basic_napi_value::operator()(undefined_tag /*tag*/, visit_holder /*visit*/, undefined /*subject*/) const -> local_of<undefined_tag> {
 	return local_of<undefined_tag>::from(napi::invoke(napi_get_undefined, napi_env{*this}));
 }
 
-auto accept_basic_napi_value::operator()(null_tag /*tag*/, visit_holder /*visit*/, std::nullptr_t /*subject*/) const -> local_of<null_tag> {
+auto accept_basic_napi_value::operator()(null_tag /*tag*/, visit_holder /*visit*/, null /*subject*/) const -> local_of<null_tag> {
 	return local_of<null_tag>::from(napi::invoke(napi_get_null, napi_env{*this}));
 }
 

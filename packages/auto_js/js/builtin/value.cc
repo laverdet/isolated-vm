@@ -2,6 +2,7 @@ export module auto_js:value;
 export import :intrinsics.array_buffer;
 export import :intrinsics.bigint;
 export import :intrinsics.date;
+export import :intrinsics.primitive;
 export import :vector.vector_of;
 import :variant.types;
 import std;
@@ -36,9 +37,9 @@ using value_key_type = std::variant<
 template <class Value>
 using variant_value = std::variant<
 	// `undefined`
-	std::monostate,
+	undefined,
 	// `null`
-	std::nullptr_t,
+	null,
 	// boolean
 	bool,
 	// number

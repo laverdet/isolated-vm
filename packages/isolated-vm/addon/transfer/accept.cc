@@ -13,21 +13,21 @@ struct accept_vm_primitive {
 		explicit accept_vm_primitive(const basic_lock& lock) : lock_{lock} {}
 
 		// undefined
-		auto operator()(undefined_tag /*tag*/, visit_holder /*visit*/, std::monostate /*subject*/) const -> local_of<undefined_tag> {
+		auto operator()(undefined_tag /*tag*/, visit_holder /*visit*/, undefined /*subject*/) const -> local_of<undefined_tag> {
 			return local_of<undefined_tag>::make(lock());
 		}
 
 		auto operator()(undefined_tag tag, visit_holder visit, const auto& /*subject*/) const -> local_of<undefined_tag> {
-			return (*this)(tag, visit, std::monostate{});
+			return (*this)(tag, visit, undefined{});
 		}
 
 		// null
-		auto operator()(null_tag /*tag*/, visit_holder /*visit*/, std::nullptr_t /*subject*/) const -> local_of<null_tag> {
+		auto operator()(null_tag /*tag*/, visit_holder /*visit*/, null /*subject*/) const -> local_of<null_tag> {
 			return local_of<null_tag>::make(lock());
 		}
 
 		auto operator()(null_tag tag, visit_holder visit, const auto& /*subject*/) const -> local_of<null_tag> {
-			return (*this)(tag, visit, nullptr);
+			return (*this)(tag, visit, null{});
 		}
 
 		// boolean
@@ -290,7 +290,7 @@ struct accept_vm_property_value {
 			if (auto local = first(std::type_identity<void>{}, visit.first); subject.has(local)) {
 				return visit.second(subject.get(local), second);
 			} else {
-				return second(undefined_in_tag{}, visit.second, std::monostate{});
+				return second(undefined_in_tag{}, visit.second, undefined{});
 			}
 		}
 

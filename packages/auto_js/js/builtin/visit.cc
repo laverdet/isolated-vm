@@ -2,6 +2,7 @@ export module auto_js:builtin.visit;
 import :intrinsics.array_buffer;
 import :intrinsics.bigint;
 import :intrinsics.date;
+import :intrinsics.primitive;
 import :variant.visit;
 import std;
 import util;
@@ -21,10 +22,10 @@ struct visit_value_tagged {
 
 // `undefined` & `null`
 template <>
-struct visit<void, std::monostate> : visit_value_tagged<undefined_tag> {};
+struct visit<void, undefined> : visit_value_tagged<undefined_tag> {};
 
 template <>
-struct visit<void, std::nullptr_t> : visit_value_tagged<null_tag> {};
+struct visit<void, null> : visit_value_tagged<null_tag> {};
 
 // `boolean`
 template <>
@@ -175,7 +176,7 @@ struct visit<Meta, std::optional<Type>> : visit<Meta, Type> {
 			if (subject) {
 				return util::invoke_as<visit_type>(*this, *std::forward<decltype(subject)>(subject), accept);
 			} else {
-				return accept(undefined_tag{}, *this, std::monostate{});
+				return accept(undefined_tag{}, *this, undefined{});
 			}
 		}
 };

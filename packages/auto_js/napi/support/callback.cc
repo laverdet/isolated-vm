@@ -52,7 +52,7 @@ constexpr auto make_free_function(auto function) {
 							)
 						);
 					};
-					return js::transfer_in_strict<napi_value>(util::invoke_regular(run).value_or(std::monostate{}), lock);
+					return js::transfer_in_strict<napi_value>(util::invoke_regular(run).value_or(undefined{}), lock);
 				});
 			},
 			std::move(callback),
@@ -67,7 +67,7 @@ constexpr auto make_free_function(auto function) {
 		using callback_type = decltype(callback);
 		return util::bind{
 			[](callback_type& callback, const lock_type& lock, const callback_info& /*info*/) noexcept -> napi_value {
-				return js::transfer_in_strict<napi_value>(util::invoke_regular(callback, lock).value_or(std::monostate{}), lock);
+				return js::transfer_in_strict<napi_value>(util::invoke_regular(callback, lock).value_or(undefined{}), lock);
 			},
 			std::move(callback),
 		};
@@ -219,7 +219,7 @@ constexpr auto make_member_function(Method method) {
 							)
 						);
 					};
-					return js::transfer_in_strict<napi_value>(util::invoke_regular(run).value_or(std::monostate{}), lock);
+					return js::transfer_in_strict<napi_value>(util::invoke_regular(run).value_or(undefined{}), lock);
 				});
 			},
 			std::move(callback),
@@ -238,7 +238,7 @@ constexpr auto make_member_function(Method method) {
 				if (!maybe_that) {
 					return nullptr;
 				}
-				return js::transfer_in_strict<napi_value>(util::invoke_regular(callback, **maybe_that, lock).value_or(std::monostate{}), lock);
+				return js::transfer_in_strict<napi_value>(util::invoke_regular(callback, **maybe_that, lock).value_or(undefined{}), lock);
 			},
 			std::move(callback),
 		};

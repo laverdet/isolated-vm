@@ -1,6 +1,7 @@
 module;
 #include "auto_js/no_unique_address.h"
 export module auto_js:accept;
+import :intrinsics.primitive;
 import :visit;
 import std;
 import util;
@@ -260,7 +261,7 @@ struct accept_property_value<Meta, Key, Type, void> {
 				return visit.first(entry.first, first) == util::make_consteval_string_view(Key);
 			});
 			if (it == subject.end()) {
-				return second(undefined_in_tag{}, visit, std::monostate{});
+				return second(undefined_in_tag{}, visit, undefined{});
 			} else {
 				return visit.second(it->second, second);
 			}

@@ -25,7 +25,7 @@ constexpr auto make_free_function(auto function) {
 						)
 					);
 				};
-				return js::transfer_in_strict<local_of<>>(util::invoke_regular(run).value_or(std::monostate{}), lock);
+				return js::transfer_in_strict<local_of<>>(util::invoke_regular(run).value_or(js::undefined{}), lock);
 			},
 			std::move(callback),
 		};

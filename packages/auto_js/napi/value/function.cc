@@ -24,7 +24,7 @@ auto local_for_function::invoke_async(const environment_lock_witness_of<Environm
 }
 
 auto local_for_function::invoke(environment_lock_witness lock, std::span<napi_value> args) -> napi_value {
-	return napi::invoke(napi_call_function, napi_env{lock}, js::transfer_in_strict<napi_value>(std::monostate{}, lock), napi_value{*this}, args.size(), args.data());
+	return napi::invoke(napi_call_function, napi_env{lock}, js::transfer_in_strict<napi_value>(undefined{}, lock), napi_value{*this}, args.size(), args.data());
 }
 
 template <class Environment>

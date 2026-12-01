@@ -6,6 +6,7 @@ import :intrinsics.array_buffer;
 import :intrinsics.bigint;
 import :intrinsics.date;
 import :intrinsics.external;
+import :intrinsics.primitive;
 import :reference.accept;
 import std;
 import util;
@@ -86,10 +87,10 @@ struct accept_with_cast {
 
 // `undefined` & `null`
 template <>
-struct accept<void, std::monostate> : accept_as_constant<undefined_tag, std::monostate{}> {};
+struct accept<void, undefined> : accept_as_constant<undefined_tag, undefined{}> {};
 
 template <>
-struct accept<void, std::nullptr_t> : accept_as_constant<null_tag, nullptr> {};
+struct accept<void, null> : accept_as_constant<null_tag, null{}> {};
 
 // `bool`
 template <>

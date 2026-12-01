@@ -7,10 +7,10 @@ namespace js::napi {
 
 class local_for_function : public local_next<function_tag> {
 	public:
-		template <class Result = std::monostate>
+		template <class Result = undefined>
 		auto apply(const auto& lock, auto&& args) -> Result;
 
-		template <class Result = std::monostate>
+		template <class Result = undefined>
 		auto call(const auto& lock, auto&&... args) -> Result;
 
 		// Invoke with arguments which were already transferred

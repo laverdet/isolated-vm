@@ -69,10 +69,10 @@ auto snapshot_handle_value::dispose_async(const environment::lock& lock) -> forw
 	auto [ promise, resolver ] = make_promise(lock);
 	if (auto snapshot = std::exchange(storage_, nullptr)) {
 		snapshot->close([ resolver = std::move(resolver) ] mutable -> void {
-			resolver.resolve(std::monostate{});
+			resolver.resolve(js::undefined{});
 		});
 	} else {
-		resolver.resolve(std::monostate{});
+		resolver.resolve(js::undefined{});
 	}
 	return js::forward{promise};
 }

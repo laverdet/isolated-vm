@@ -8,9 +8,9 @@ using namespace js;
 template <class Result>
 auto local_for_function::apply(const runtime_lock& lock, auto&& args) -> Result {
 	using args_type = std::vector<local_of<>>;
-	auto undefined = js::transfer_in_strict<local_of<>>(std::monostate{}, lock);
+	auto receiver = js::transfer_in_strict<local_of<>>(undefined{}, lock);
 	auto argv = js::transfer_in_strict<args_type>(std::forward<decltype(args)>(args), lock);
-	auto result = invoke(lock, undefined, argv);
+	auto result = invoke(lock, receiver, argv);
 	return js::transfer_out<Result>(result, lock);
 }
 
@@ -19,7 +19,7 @@ auto local_for_function::call(const runtime_lock& lock, auto&&... args) -> Resul
 	using args_type = std::array<local_of<>, sizeof...(args) + 1>;
 	auto argv = js::transfer_in_strict<args_type>(
 		std::tuple_cat(
-			std::tuple{std::monostate{}},
+			std::tuple{undefined{}},
 			std::forward_as_tuple(std::forward<decltype(args)>(args)...)
 		),
 		lock

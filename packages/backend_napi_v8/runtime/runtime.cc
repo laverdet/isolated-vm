@@ -47,7 +47,7 @@ auto get_promise_internal(js::iv8::context_lock_witness lock, js::forward<v8::Lo
 		return js::forward{js::transfer_in<v8::Local<v8::Value>>(std::tuple{fulfilled, js::forward{(*promise)->Result()}}, lock)};
 	};
 	switch ((*promise)->State()) {
-		case v8::Promise::kPending: return js::forward{js::transfer_in<v8::Local<v8::Value>>(std::monostate{}, lock)};
+		case v8::Promise::kPending: return js::forward{js::transfer_in<v8::Local<v8::Value>>(js::undefined{}, lock)};
 		case v8::Promise::kFulfilled: return settled(true);
 		case v8::Promise::kRejected: return settled(false);
 	}

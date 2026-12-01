@@ -56,7 +56,7 @@ auto should_externalize(const std::basic_string<Char>& subject) -> bool {
 }
 
 // null
-auto accept_v8_primitive::operator()(null_tag /*tag*/, visit_holder /*visit*/, std::nullptr_t /*subject*/) const -> v8::Local<iv8::Null> {
+auto accept_v8_primitive::operator()(null_tag /*tag*/, visit_holder /*visit*/, null /*subject*/) const -> v8::Local<iv8::Null> {
 	return v8::Null(isolate()).As<iv8::Null>();
 }
 

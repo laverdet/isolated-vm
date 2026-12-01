@@ -29,6 +29,7 @@ target_sources(${auto_js}
 		intrinsics/date.cc
 		intrinsics/error.cc
 		intrinsics/external.cc
+		intrinsics/primitive.cc
 		reference/accept.cc
 		reference/reference_of.cc
 		reference/referential_value.cc

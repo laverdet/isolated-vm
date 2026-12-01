@@ -44,7 +44,7 @@ constexpr auto make_free_function_with_try_catch =
 						)
 					);
 				};
-				return_into(lock, info.GetReturnValue(), util::invoke_regular(run).value_or(std::monostate{}));
+				return_into(lock, info.GetReturnValue(), util::invoke_regular(run).value_or(undefined{}));
 			});
 		},
 		std::move(callback),
@@ -65,7 +65,7 @@ constexpr auto make_free_function_noexcept =
 		[](callback_type& callback, Lock lock, const v8::FunctionCallbackInfo<v8::Value>& /*info*/) noexcept -> void {
 			auto disallow_js =
 				v8::Isolate::DisallowJavascriptExecutionScope{lock.isolate(), v8::Isolate::DisallowJavascriptExecutionScope::CRASH_ON_FAILURE};
-			return js::transfer_in_strict<v8::Local<v8::Value>>(util::invoke_regular(callback, lock).value_or(std::monostate{}), lock);
+			return js::transfer_in_strict<v8::Local<v8::Value>>(util::invoke_regular(callback, lock).value_or(undefined{}), lock);
 		},
 		std::move(callback),
 	};
@@ -192,7 +192,7 @@ constexpr auto make_member_function_with_try_catch =
 						)
 					);
 				};
-				return_into(lock, info.GetReturnValue(), util::invoke_regular(run).value_or(std::monostate{}));
+				return_into(lock, info.GetReturnValue(), util::invoke_regular(run).value_or(undefined{}));
 			});
 		},
 		std::move(callback),

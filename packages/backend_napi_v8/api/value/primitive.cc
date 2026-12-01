@@ -75,11 +75,11 @@ auto local_for_primitive::inspect() const -> value_typeof {
 
 // null & undefined
 auto local_for_undefined::make(const basic_lock& lock) -> local_of<undefined_tag> {
-	return cast_out(js::transfer_in<v8::Local<iv8::Undefined>>(std::monostate{}, unwrap_lock_witness(lock)));
+	return cast_out(js::transfer_in<v8::Local<iv8::Undefined>>(js::undefined{}, unwrap_lock_witness(lock)));
 }
 
 auto local_for_null::make(const basic_lock& lock) -> local_of<null_tag> {
-	return cast_out(js::transfer_in<v8::Local<iv8::Null>>(nullptr, unwrap_lock_witness(lock)));
+	return cast_out(js::transfer_in<v8::Local<iv8::Null>>(js::null{}, unwrap_lock_witness(lock)));
 }
 
 // boolean

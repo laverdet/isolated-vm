@@ -22,7 +22,7 @@ class resolver {
 		resolver(resolver&&) = default;
 		~resolver() {
 			if (scheduler_) {
-				resolve(nullptr);
+				resolve(null{});
 			}
 		}
 
@@ -58,7 +58,7 @@ class resolver {
 
 		// Fulfill using thrown error.
 		auto reject(js::error_value error) noexcept -> void {
-			using expected_type = std::expected<std::monostate, js::error_value>;
+			using expected_type = std::expected<undefined, js::error_value>;
 			schedule(
 				[](const lock_type& /*lock*/, js::error_value error) -> expected_type {
 					return expected_type{std::unexpect, std::move(error)};

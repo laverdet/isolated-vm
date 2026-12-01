@@ -32,7 +32,7 @@ class capability_handle::sync_instance::result::promise : util::non_copyable {
 		promise(promise&&) = default;
 		~promise() {
 			if (state_) {
-				set_value(value_type{std::in_place, nullptr});
+				set_value(value_type{std::in_place, js::null{}});
 			}
 		}
 		auto operator=(const promise&) -> promise& = delete;
@@ -146,7 +146,7 @@ auto capability_handle::sync_instance::instantiate(const agent_lock& lock) && ->
 			}
 		} else {
 			// Abandoned
-			return js::forward{js::transfer_in_strict<v8::Local<v8::Value>>(nullptr, lock)};
+			return js::forward{js::transfer_in_strict<v8::Local<v8::Value>>(js::null{}, lock)};
 		}
 	};
 	return js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{std::move(capability)}, lock);

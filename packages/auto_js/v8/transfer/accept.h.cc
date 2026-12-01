@@ -45,10 +45,10 @@ struct accept_v8_primitive {
 		}
 
 		// null
-		auto operator()(null_tag tag, visit_holder visit, std::nullptr_t subject) const -> v8::Local<iv8::Null>;
+		auto operator()(null_tag tag, visit_holder visit, null subject) const -> v8::Local<iv8::Null>;
 
 		auto operator()(null_tag tag, visit_holder visit, const auto& /*subject*/) const -> v8::Local<iv8::Null> {
-			return (*this)(tag, visit, nullptr);
+			return (*this)(tag, visit, null{});
 		}
 
 		// boolean
@@ -434,7 +434,7 @@ struct accept_v8_property_value {
 			if (auto local = first(std::type_identity<void>{}, visit.first); subject.has(local)) {
 				return visit.second(subject.get(local), second);
 			} else {
-				return second(undefined_in_tag{}, visit.second, std::monostate{});
+				return second(undefined_in_tag{}, visit.second, undefined{});
 			}
 		}
 

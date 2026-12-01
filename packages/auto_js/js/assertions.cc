@@ -38,7 +38,7 @@ constexpr auto variant_is_equal_to(const auto& variant, const Type& value) {
 static_assert(variant_is_equal_to(transfer_strict<std::variant<int, double>>(1.1), 1.1));
 static_assert(transfer<double>(std::variant<int, double>{1.1}) == 1.1);
 constexpr auto string_variant = std::variant<std::string>{"hello"};
-constexpr auto visited_string = transfer<std::variant<std::monostate, std::string>>(string_variant);
+constexpr auto visited_string = transfer<std::variant<undefined, std::string>>(string_variant);
 static_assert(variant_is_equal_to(visited_string, "hello"s));
 // TODO(?) fails: I might wait for reflection for the variant holes
 // static_assert(variant_is_equal_to(transfer<std::variant<std::u16string>>("hello"s), u"hello"s));
@@ -51,7 +51,7 @@ static_assert(variant_is_equal_to(transfer_strict<value_t>(value_t{bigint{1'234}
 static_assert(transfer<bigint>(value_t{bigint{1'234}}) == bigint{1'234});
 
 // Optional
-constexpr auto optional_value = transfer<std::optional<int>>(std::monostate{});
+constexpr auto optional_value = transfer<std::optional<int>>(undefined{});
 static_assert(optional_value == std::nullopt);
 constexpr auto just_optional_value = transfer<std::optional<int>>(1);
 static_assert(just_optional_value == 1);

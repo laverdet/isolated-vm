@@ -50,9 +50,9 @@ reference_handle::reference_handle(
 auto reference_handle::copy(const environment::lock& lock) -> forward_promise_type {
 	switch (typeof_) {
 		case js::typeof_kind::null:
-			return js::forward{make_settled_promise(lock, nullptr)};
+			return js::forward{make_settled_promise(lock, js::null{})};
 		case js::typeof_kind::undefined:
-			return js::forward{make_settled_promise(lock, std::monostate{})};
+			return js::forward{make_settled_promise(lock, js::undefined{})};
 		default:
 			break;
 	}
@@ -71,11 +71,11 @@ auto reference_handle::copy(const environment::lock& lock) -> forward_promise_ty
 			return js::forward{make_settled_promise(lock, *std::move(transferred))};
 		} else {
 			// Terminated
-			return js::forward{make_settled_promise(lock, nullptr)};
+			return js::forward{make_settled_promise(lock, js::null{})};
 		}
 	} else if (!maybe_transferred.error()) {
 		// Agent is gone
-		return js::forward{make_settled_promise(lock, nullptr)};
+		return js::forward{make_settled_promise(lock, js::null{})};
 	}
 
 	// Slow path: the isolate is busy, so dispatch from the scheduler

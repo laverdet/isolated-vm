@@ -131,7 +131,7 @@ auto agent_handle_value::dispose_async(const environment::lock& lock) -> forward
 	auto [ promise, resolver ] = make_promise(lock);
 	disposed_.reset(lock, promise);
 	agent_.dispose([ resolver = std::move(resolver) ] mutable noexcept -> auto {
-		resolver.resolve(std::monostate{});
+		resolver.resolve(js::undefined{});
 	});
 	return js::forward{promise};
 }

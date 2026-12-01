@@ -47,7 +47,7 @@ export struct module_link_record {
 // `v8::Module` utilities
 export class module_record : public v8::Module {
 	public:
-		using expected_value_type = std::expected<std::monostate, js::error_value>;
+		using expected_value_type = std::expected<undefined, js::error_value>;
 
 		auto evaluate(context_lock_witness lock) -> expected_value_type;
 		auto link(context_lock_witness lock, module_link_record link_record) -> void;
