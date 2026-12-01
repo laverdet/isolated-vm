@@ -17,7 +17,7 @@ environment::environment(napi_env env) :
 	// nb: Closing the scheduler needs to be the first thing we do, and deleting it needs to be the
 	// last thing we do. Otherwise we get deadlocks or use-after-free problems.
 	auto release_scheduler = [](napi_async_cleanup_hook_handle handle, void* data) -> void {
-		auto finalizer = util::fn<[](napi_async_cleanup_hook_handle handle) -> void {
+		auto finalizer = util::fn<[](napi_async_cleanup_hook_handle handle) noexcept -> void {
 			napi::invoke0_noexcept(napi_remove_async_cleanup_hook, handle);
 		}>;
 		auto& env = *static_cast<environment*>(data);

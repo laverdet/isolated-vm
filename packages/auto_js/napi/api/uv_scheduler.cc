@@ -5,7 +5,7 @@ import std;
 
 namespace js::napi {
 
-auto uv_scheduler::close(util::function_ref<auto()->void> close_hook) -> void {
+auto uv_scheduler::close(util::function_ref<auto() noexcept -> void> close_hook) -> void {
 	auto& async = *async_;
 	assert(async->thread_id == std::this_thread::get_id());
 	std::ignore = [ & ] -> auto {
@@ -38,7 +38,7 @@ auto uv_scheduler::open(uv_loop_t* loop) -> void {
 	assert(async->thread_id == std::this_thread::get_id());
 	async->shared.write()->is_open = true;
 	async.open(uv_async_init, loop, [](uv_async_t* async_handle) -> void {
-		auto& async = *handle_type::unwrap(async_handle);
+		auto& async = handle_type::unwrap(async_handle);
 		auto tasks = std::exchange(async->shared.write()->tasks, {});
 		for (auto& task : tasks) {
 			task();

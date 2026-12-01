@@ -9,7 +9,7 @@ namespace js::napi {
 // API.
 template <class Handle, class Type>
 	requires std::is_trivial_v<Type> && (sizeof(Type) == sizeof(Handle::data))
-class uv_typed_handle {
+class uv_typed_handle : util::non_moveable {
 	public:
 		// NOLINTNEXTLINE(google-explicit-constructor)
 		operator Handle*() { return static_cast<Handle*>(&handle_); }
@@ -32,82 +32,70 @@ class uv_typed_handle {
 // `uv_handle_t` subtype wrapper with uv-owned shared memory. An open handle must be closed before
 // the handle is destroyed or it is UB.
 template <class Handle, class Type>
-class uv_handle_of : public util::pointer_facade {
+class uv_handle_of
+		: public util::pointer_facade,
+			public std::enable_shared_from_this<uv_handle_of<Handle, Type>> {
 	private:
 		struct private_constructor {
 				explicit private_constructor() = default;
 		};
 		using shared_ptr_type = std::shared_ptr<uv_handle_of>;
-		using weak_ptr_type = std::weak_ptr<uv_handle_of>;
-		// An open handle's `data` pointer refers to a `shared_ptr` of itself. A closed handle refers to
-		// a `weak_ptr`, which will be deleted in the destructor.
-		union shared_or_weak_ptr {
-				shared_ptr_type* shared;
-				weak_ptr_type* weak;
-		};
+		using close_callback = util::function_ref<auto() noexcept -> void>;
 
 	public:
 		explicit uv_handle_of(const private_constructor& /*private*/, auto&&... args) :
 				value_{std::forward<decltype(args)>(args)...} {}
-		~uv_handle_of();
+		~uv_handle_of() = default;
 		uv_handle_of() = delete;
 		uv_handle_of(const uv_handle_of&) = delete;
 		auto operator=(const uv_handle_of&) -> uv_handle_of& = delete;
 
 		auto operator*() -> auto& { return value_; }
-		auto close(util::function_ref<auto()->void> close_hook) -> void;
+		auto close(close_callback close_hook) -> void;
 		auto handle() -> auto& { return handle_; }
 		auto open(const auto& init, uv_loop_t* loop, auto&&... args) -> void;
 
 		static auto make(auto&&... args) -> shared_ptr_type;
-		static auto unwrap(const Handle* handle) -> const shared_ptr_type&;
+		static auto unwrap(const Handle* handle) -> uv_handle_of&;
 
 	private:
-		uv_typed_handle<Handle, shared_or_weak_ptr> handle_;
-		util::function_ref<auto()->void> close_hook_{[] -> void {}};
+		uv_typed_handle<Handle, uv_handle_of*> handle_;
+		close_callback close_hook_{[] noexcept -> void {}};
+		void* self_ = nullptr;
 		Type value_;
 };
 
 // ---
 
 template <class Handle, class Type>
-uv_handle_of<Handle, Type>::~uv_handle_of() {
-	delete handle_.data().weak;
-}
-
-template <class Handle, class Type>
-auto uv_handle_of<Handle, Type>::close(util::function_ref<auto()->void> close_hook) -> void {
+auto uv_handle_of<Handle, Type>::close(close_callback close_hook) -> void {
 	close_hook_ = close_hook;
 	uv_close(handle(), [](uv_handle_t* handle) -> void {
-		auto self = std::unique_ptr<shared_ptr_type>(static_cast<shared_ptr_type*>(std::exchange(handle->data, nullptr)));
-		auto& handle_of = **self;
+		auto& handle_of = *static_cast<uv_handle_of*>(std::exchange(handle->data, nullptr));
+		auto* self = std::exchange(handle_of.self_, nullptr);
 		handle_of.close_hook_();
+		// nb: May destroy `handle_of`
+		util::destroy_shared_ptr_control_block(self);
 	});
 }
 
 template <class Handle, class Type>
 auto uv_handle_of<Handle, Type>::open(const auto& init, uv_loop_t* loop, auto&&... args) -> void {
-	auto weak_ptr_ptr = std::unique_ptr<weak_ptr_type>{std::exchange(handle_.data().weak, nullptr)};
-	auto shared_ptr_ptr = std::make_unique<shared_ptr_type>(*weak_ptr_ptr);
-	if (init(loop, handle(), std::forward<decltype(args)>(args)...) == 0) {
-		handle_.data().shared = shared_ptr_ptr.release();
-	} else {
-		handle_.data().weak = weak_ptr_ptr.release();
+	if (init(loop, handle(), std::forward<decltype(args)>(args)...) != 0) {
 		throw std::runtime_error{"Failed to open async handle"};
 	}
+	handle_.data() = this;
+	self_ = util::release_shared_ptr_control_block(this->shared_from_this());
 }
 
 template <class Handle, class Type>
 auto uv_handle_of<Handle, Type>::make(auto&&... args) -> shared_ptr_type {
-	auto shared_with_block = std::make_shared<uv_handle_of>(private_constructor{}, std::forward<decltype(args)>(args)...);
-	auto weak_ptr_ptr = std::make_unique<weak_ptr_type>(shared_with_block);
-	shared_with_block->handle_.data().weak = weak_ptr_ptr.release();
-	return shared_with_block;
+	return std::make_shared<uv_handle_of>(private_constructor{}, std::forward<decltype(args)>(args)...);
 }
 
 template <class Handle, class Type>
-auto uv_handle_of<Handle, Type>::unwrap(const Handle* handle) -> const shared_ptr_type& {
-	return *static_cast<shared_ptr_type*>(handle->data);
+auto uv_handle_of<Handle, Type>::unwrap(const Handle* handle) -> uv_handle_of& {
+	return *static_cast<uv_handle_of*>(handle->data);
 }
 
 } // namespace js::napi

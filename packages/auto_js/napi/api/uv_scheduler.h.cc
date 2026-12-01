@@ -11,7 +11,7 @@ export class uv_scheduler {
 		using task_type = util::move_only_function<auto()->void>;
 
 	public:
-		auto close(util::function_ref<auto()->void> close_hook) -> void;
+		auto close(util::function_ref<auto() noexcept -> void> close_hook) -> void;
 		auto decrement_ref() -> void;
 		auto increment_ref() -> void;
 		auto open(uv_loop_t* loop) -> void;
