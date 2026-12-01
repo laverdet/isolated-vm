@@ -1,10 +1,23 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
+/**
+ * Public types of `@isolated-vm/experimental`. The backend exports plain classes. This file narrows
+ * their types; `agent.ts` and `module.ts` attach the few methods which are implemented in JavaScript.
+ *
+ * Two conventions apply throughout:
+ *
+ * - Methods which run user code resolve a *completion record* instead of throwing. `complete: true`
+ *   carries the result, `complete: false` carries the thrown value. Your own mistakes still throw.
+ * - `null` means the agent was gone, or execution was terminated, before the operation could finish:
+ *   a timeout, the memory limit, or `disposeAsync`. Methods which accept `Realm | null` take the
+ *   result of `createRealm` directly and resolve `null` in turn.
+ */
 import type { MaybeCompletionOf } from "../utility/completion.js";
 import * as backend from "#backend";
 
 type AbstractConstructor<Type> = abstract new (...args: never) => Type;
 
 export namespace Compiler {
+	/** Zero-based offsets. `{ line: 0, column: 0 }` is the start of the document. */
 	export interface Location extends backend.Compiler.Location {
 		line: number;
 		column: number;
@@ -12,15 +25,14 @@ export namespace Compiler {
 
 	export interface SourceOrigin extends backend.Compiler.SourceOrigin {
 		/**
-		 * The name of this source. This is displayed in stack traces, and also guides module resolution
-		 * of `import` statements and expressions. This does not *need* to be a URL, but it really
-		 * should be.
+		 * Name of this source. It is shown in stack traces, becomes `module.specifier`, and is passed
+		 * to linkers as the `referrer` of the module's imports. Any string works, but devtools expect a
+		 * URL.
 		 */
 		name?: string;
 
 		/**
-		 * The location of this source within its document. You would use this to reproduce a `<script
-		 * />` tag in an HTML file. The script is actually located at an offset within another document.
+		 * Position of this source within a larger document, like a `<script>` tag inside an HTML file.
 		 */
 		location?: Location;
 	}
@@ -35,23 +47,37 @@ export namespace Compiler {
 }
 
 export namespace Agent {
+	// TODO(docs): Clocks deserve an article: why `Date.now()` is a side channel, reproducible runs,
+	// and which clock to pick for tests, replays, and production.
 	export namespace Clock {
+		/**
+		 * Starts at `epoch`. Every read of the clock advances it by `interval` milliseconds, so time
+		 * depends only on the code which runs.
+		 */
 		export interface Deterministic extends backend.Agent.Clock.Deterministic {
 			type: "deterministic";
 			epoch: Date;
 			interval: number;
 		}
 
+		/**
+		 * Time stands still for the duration of each run started from the host, and catches up to real
+		 * time before the next one. Starts at `epoch`, or at the current time.
+		 * TODO: I'll probably remove this since while loops checking on `Date.now()` are probably
+		 * common.
+		 */
 		export interface Microtask extends backend.Agent.Clock.Microtask {
 			type: "microtask";
 			epoch?: Date | undefined;
 		}
 
+		/** Advances in real time, starting from `epoch`. */
 		export interface Realtime extends backend.Agent.Clock.Realtime {
 			type: "realtime";
 			epoch: Date;
 		}
 
+		/** The host's clock, unmodified. This is the default. */
 		export interface System extends backend.Agent.Clock.System {
 			type: "system";
 		}
@@ -62,83 +88,124 @@ export namespace Agent {
 	}
 
 	export interface CreateOptions extends backend.Agent.CreateOptions {
+		/** Source of time for `Date` and friends. See `Agent.Clock`. */
 		clock?: CreateOptions.Clock | undefined;
+
+		/**
+		 * Heap size the agent may reach before it is terminated. This is a guideline, not a hard wall:
+		 * v8 grows the heap in steps. A terminated agent is finished for good. Default is no limit.
+		 *
+		 * For sizes less than 1GB try: `sizeInKb << 10` or `sizeInMb << 20` for shorthand.
+		 */
 		memoryLimitBytes?: number | undefined;
 
 		/**
-		 * Callback to be invoked when a *very bad* error occurs. If this is invoked it means that v8
-		 * has lost all control over the isolate, and all resources in use are totally unrecoverable.
-		 * If you receive this error you should log the error, stop serving requests, finish
-		 * outstanding work, and stop the process.
+		 * Called when v8 has lost control of the agent and nothing in it can be recovered. Log the
+		 * message, stop taking requests, and exit the process.
 		 */
 		onCatastrophicError?: ((message: string) => void) | undefined;
+
+		/** Seeds `Math.random`. Agents with the same seed produce the same sequence. */
 		randomSeed?: number | undefined;
 
 		/**
-		 * Startup snapshot created by `Agent.createSnapshot`. The buffer must not be modified after
-		 * you pass it to isolated-vm. Also, obviously, untrusted input should not be supplied.
+		 * Heap created by `Agent.createSnapshot`. The buffer must not be modified afterwards, and it
+		 * must not come from untrusted input.
 		 */
 		snapshot?: Uint8Array | undefined;
 	}
 
+	// TODO(docs): Snapshots need a guide: what is captured, how `snapshotModules` hands the
+	// entrypoints back, and the restrictions (no top-level `await`, no capabilities at build time).
 	export interface CreateSnapshotOptions {
-		/** Modules available to the snapshot realm, by specifier */
+		/**
+		 * Specifiers to compile, link, and evaluate into the snapshot. `realm.snapshotModules` returns
+		 * them in this order.
+		 */
 		entrypoints: readonly string[];
 
-		/** Linker for `entrypoints` */
+		/** Resolves `entrypoints` and their imports. It is given the snapshot's compiler, not an `Agent`. */
 		linker: Module.Linker;
 	}
 }
 
+/** The part of `Agent` a `Module.Linker` needs. `Agent.createSnapshot` supplies its own. */
 export interface CompilerAgent {
 	compileModule: (code: string, options?: Compiler.CompileModuleOptions) => Promise<MaybeCompletionOf<Module>>;
 }
 
+/**
+ * A v8 isolate. Everything created from an agent belongs to it and is invalid once the agent is
+ * disposed. Dispose agents when you are done with them; `await using` does this for you.
+ */
 export interface Agent extends backend.Agent, CompilerAgent {
+	/** Same as `disposeAsync`, for `await using`. */
 	[Symbol.asyncDispose]: () => Promise<void>;
+
+	/** Compiles a module from source text. Syntax errors arrive as a throw completion. */
 	compileModule: (code: string, options?: Compiler.CompileModuleOptions) => Promise<MaybeCompletionOf<Module>>;
+
+	/** Compiles a classic script. Syntax errors arrive as a throw completion. */
 	compileScript: (code: string, options?: Compiler.CompileScriptOptions) => Promise<MaybeCompletionOf<Script>>;
+
+	/** Creates a realm with a fresh global object and built-ins. */
 	createRealm: () => Promise<Realm | null>;
+
+	/**
+	 * Terminates running code and releases the isolate. Outstanding operations settle with `null`.
+	 */
 	disposeAsync: () => Promise<void>;
 }
 
 export interface AgentConstructor extends AbstractConstructor<Agent> {
 	readonly name: string;
 	readonly prototype: Agent;
+
+	/** Creates an agent and starts its thread. */
 	create: (this: void, options?: Agent.CreateOptions) => Promise<Agent>;
+
+	/**
+	 * Compiles, links, and evaluates `entrypoints` in a throwaway agent, then serializes its heap.
+	 * Pass the result as `snapshot` to `Agent.create`. Rejects with the first compile, link, or
+	 * evaluation error.
+	 */
 	createSnapshot: (this: void, options: Agent.CreateSnapshotOptions) => Promise<Uint8Array<ArrayBuffer>>;
 }
 
 export const Agent: AgentConstructor = backend.Agent as never;
 
+/**
+ * A host function which code in a realm can import. Create one with `Capability.sync` or
+ * `Capability.void`, then hand it to `realm.createCapability`. Each capability may be used once.
+ */
 export interface Capability extends backend.Capability {}
 
+// TODO(docs): Capabilities are the whole host API story and deserve a tutorial: sync vs void,
+// sending references back, and the timers implementation in `test/fixtures.ts` as a worked example.
 export interface CapabilityConstructor extends AbstractConstructor<Capability> {
 	readonly name: string;
 	readonly prototype: Capability;
 
 	/**
-	 * Creates a synchronous capability from the given callback. When invoked from an isolate the
-	 * calling task is suspended until the value, or promise, returned by `callback` settles. The
-	 * settled value is returned, or thrown, synchronously inside the isolate.
-	 *
-	 * Capabilities are one-shot objects. They are consumed by `realm.createCapability`.
+	 * Calls `callback` on the host and suspends the calling task until its result, or promise,
+	 * settles. The value is returned, or thrown, inside the realm. Time spent waiting does not count
+	 * against a `timeout`. If the host drops the promise, the call returns `null`.
 	 */
 	sync: (this: void, callback: (...args: never[]) => unknown) => Capability;
 
 	/**
-	 * Creates a fire-and-forget capability from the given callback. When invoked from an isolate
-	 * the call returns `undefined` immediately and `callback` is scheduled on the nodejs thread.
-	 * Its return value is ignored, and it is expected not to throw. A thrown error is raised as an
-	 * `uncaughtException`.
-	 *
-	 * Capabilities are one-shot objects. They are consumed by `realm.createCapability`.
+	 * Schedules `callback` on the host and returns `undefined` immediately. The return value is
+	 * ignored. A throw is raised as an `uncaughtException`.
 	 */
 	void: (this: void, callback: (...args: never[]) => void) => Capability;
 }
 
 export const Capability: CapabilityConstructor = backend.Capability;
 
+/**
+ * Any module which can satisfy an import: compiled source, a capability module, the runtime, or a
+ * native module. Linkers return these. Only compiled source modules are `Module`.
+ */
 export interface AbstractModule extends backend.Module {}
 
 export interface AbstractModuleConstructor extends AbstractConstructor<Module> {
@@ -149,90 +216,134 @@ export interface AbstractModuleConstructor extends AbstractConstructor<Module> {
 export const AbstractModule: AbstractModuleConstructor = backend.Module as never;
 
 export namespace Module {
+	/** The `with { type: "json" }` clause of an import, as a plain object. */
 	export type ImportAttributes = Record<string, string>;
 
+	// TODO(docs): Linking needs a tutorial. Cover `utility/linker.ts`, the resolver/loader split,
+	// caching so the same specifier yields the same module, and why the linker is a factory.
+	/**
+	 * Makes a `LinkerCallback` for a compiler. It is a factory because the same linker serves agents
+	 * and `Agent.createSnapshot`, which compiles with something other than an `Agent`.
+	 */
 	export type Linker = (agent: CompilerAgent) => LinkerCallback;
 
+	/**
+	 * Returns the module which satisfies an import, or `undefined` if there is none. It is called for
+	 * every import of every module reached, so return the same instance for the same module or the
+	 * graph will contain duplicates. The module must belong to the same agent.
+	 */
 	export type LinkerCallback = (
-		/**
-		 * The specifier of this import: `import {} from "specifier"`
-		 */
+		/** The specifier as written: `import {} from "specifier"` */
 		specifier: string,
 
-		/**
-		 * The fully-resolved name of the importing module
-		 */
+		/** `specifier` of the importing module, or `undefined` if it was compiled without a name */
 		referrer: string | undefined,
 
-		/**
-		 * Import attributes of this import: `import {} from "specifier" with { type: 'json' }`
-		 */
+		/** Import attributes, if the import has any */
 		attributes?: ImportAttributes,
 	) => AbstractModule | undefined | Promise<AbstractModule | undefined>;
 
 	export interface EvaluateOptions extends backend.Module.EvaluateOptions {
-		/**
-		 * Maximum amount of time in milliseconds the module body is allowed to run before execution
-		 * is canceled. Default is no timeout. See `Script.RunScriptOptions.timeout`.
-		 */
+		/** Same as `Script.RunScriptOptions.timeout`. */
 		timeout?: number | undefined;
 	}
 
+	/** One static import of a module. */
 	export interface Request extends backend.Module.Request {
-		/**
-		 * The specifier of this import: `import {} from "specifier"`
-		 */
 		specifier: string;
-
-		/**
-		 * Import attributes of this import: `import {} from "specifier" with { type: 'json' }`
-		 */
 		attributes?: ImportAttributes;
 	}
 }
 
 /**
- * Compiled `SourceTextModule`. Created with `agent.compileModule`.
+ * Compiled source text module, from `agent.compileModule`. `link` it to a realm, then `evaluate` it.
  */
 export interface Module extends AbstractModule {
+	/** Static imports of this module, in source order. */
 	readonly requests: readonly Module.Request[];
+
+	/** The `origin.name` this module was compiled with. Linkers see it as `referrer`. */
 	readonly specifier: string | undefined;
+
+	/**
+	 * Runs the module body, and the bodies of any dependencies which have not run yet. A normal
+	 * completion carries no result. Top-level `await` is not supported.
+	 */
 	evaluate: (realm: Realm | null, options?: Module.EvaluateOptions) => Promise<MaybeCompletionOf<unknown>>;
+
+	/**
+	 * Resolves this module's imports, and theirs, through `linker` and instantiates the graph in
+	 * `realm`. Rejects if a module is missing or an imported name is not exported.
+	 */
 	link: (realm: Realm | null, linker: Module.LinkerCallback) => Promise<void>;
 }
 
 export namespace NativeModule {
 	export interface CreateOptions extends backend.NativeModule.CreateOptions {
+		/** Name of the module, shown in stack traces. */
 		origin: string;
+
+		/** Appended to `filename`. Defaults to the platform's shared library extension. */
 		suffix?: string;
 	}
 }
 
+// TODO(docs): Writing an addon is its own tutorial. `packages/addon_example` is the starting point.
+/**
+ * A C++ addon loaded from a shared library. One `NativeModule` serves any number of realms.
+ */
 export interface NativeModule extends backend.NativeModule {
+	/** Runs the addon's initializer in `realm` and returns the resulting module. */
 	instantiate: (realm: Realm | null) => Promise<AbstractModule | null>;
 }
 
 export interface NativeModuleConstructor extends AbstractConstructor<NativeModule> {
 	readonly name: string;
 	readonly prototype: NativeModule;
+
+	/** Loads the library at `filename` plus `suffix`. */
 	create: (this: void, filename: string, options: NativeModule.CreateOptions) => Promise<NativeModule>;
 }
 
 export const NativeModule: NativeModuleConstructor = backend.NativeModule as never;
 
 export namespace Realm {
+	/** Exports of a capability module, by name. A `Capability` becomes a function, a string a constant. */
 	export type CapabilityInterface = Record<string, CapabilitySignature>;
 	export type CapabilitySignature = Capability | string;
 
 	export interface CreateCapabilityOptions extends backend.Realm.CreateCapabilityOptions {
+		/** Name of the module, shown in stack traces. */
 		origin: string;
 	}
 }
 
+/**
+ * A global object and a set of built-ins. The `Agent` is the security and resource boundary;
+ * realms within one agent share its thread, heap, and limits.
+ */
 export interface Realm extends backend.Realm {
+	/** Reference to this realm's `globalThis`. */
 	acquireGlobalObject: () => Promise<Reference<Record<string, unknown>>>;
+
+	/**
+	 * Creates a module which exports `capability`. Every `Capability` in it is consumed and cannot be
+	 * used again.
+	 */
 	createCapability: (capability: Realm.CapabilityInterface, options: Realm.CreateCapabilityOptions) => Promise<AbstractModule | null>;
+
+	// TODO(docs): The runtime module is an article of its own. `backend/runtime.d.ts` has the types.
+	/**
+	 * Creates the `isolated-vm:runtime` module for this realm: `Reference`, `Zone`, `transfer`, and
+	 * the natives behind the web APIs.
+	 */
 	instantiateRuntime: () => Promise<AbstractModule | null>;
+
+	/**
+	 * Modules evaluated into the agent's snapshot, as `[ specifier, module ]` pairs in `entrypoints`
+	 * order. Each realm hands them out once. Rejects if there is no snapshot, or they were already
+	 * claimed.
+	 */
 	snapshotModules: () => Promise<[ specifier: string, module: Module ][] | null>;
 }
 
@@ -245,14 +356,15 @@ export const Realm: RealmConstructor = backend.Realm as never;
 
 export namespace Reference {
 	export interface TransferOptions extends backend.Reference.TransferOptions {
+		/**
+		 * `ArrayBuffer`s to move instead of copy. Each must be reachable from the value being sent,
+		 * and is detached afterwards.
+		 */
 		transfer?: readonly unknown[];
 	}
 
 	export interface InvokeOptions extends backend.Reference.InvokeOptions, TransferOptions {
-		/**
-		 * Maximum amount of time in milliseconds the function is allowed to run before execution is
-		 * canceled. Default is no timeout. See `Script.RunScriptOptions.timeout`.
-		 */
+		/** Same as `Script.RunScriptOptions.timeout`. */
 		timeout?: number | undefined;
 	}
 
@@ -260,11 +372,30 @@ export namespace Reference {
 	export type InvokeResult<Value> = Value extends (...args: never[]) => infer Result ? Result : never;
 }
 
+// TODO(docs): Transfer semantics want an article: what crosses the boundary and how, `rt.Reference`
+// arriving as a host `Reference`, transfer lists, `rt.transfer`, and what "illegal access" means.
+/**
+ * Handle to a value which lives in a realm. The host never touches the value directly; it copies it,
+ * reads properties, or invokes it. References come from `acquireGlobalObject`, from `get`, and from
+ * `rt.Reference` instances sent out of the realm.
+ */
 export interface Reference<Type = unknown> extends backend.Reference {
+	/**
+	 * Copies the value to the host, structured-clone style. Anything which would run realm code,
+	 * like a getter or a proxy trap, rejects with "illegal access".
+	 */
 	copy: () => Promise<Type>;
+
+	/**
+	 * Calls the referenced function with `args` copied into the realm, and copies the result back.
+	 * Rejects if the value is not a function.
+	 */
 	invoke: (args: Reference.InvokeArguments<Type>, options?: Reference.InvokeOptions) => Promise<MaybeCompletionOf<Reference.InvokeResult<Type>>>;
+
+	/** Defines `property` as an own data property. Setters and proxy traps are not run. */
 	set: (property: string, value: unknown) => Promise<true | null>;
 
+	/** Reads `property` as a new reference. Proxy traps are not run. */
 	// eslint-disable-next-line @typescript-eslint/method-signature-style
 	get<Key extends keyof Type>(property: Key): Promise<Reference<Type[Key]> | null>;
 	// eslint-disable-next-line @typescript-eslint/method-signature-style
@@ -274,14 +405,20 @@ export interface Reference<Type = unknown> extends backend.Reference {
 export namespace Script {
 	export interface RunScriptOptions extends backend.Script.RunScriptOptions {
 		/**
-		 * Maximum amount of time in milliseconds this script is allowed to run before execution is
-		 * canceled. Default is no timeout.
+		 * Milliseconds of execution allowed before the run is terminated and resolves `null`. Time
+		 * spent suspended in a sync capability does not count. Only this run is terminated, the agent
+		 * is unaffected. Default is no timeout.
 		 */
 		timeout?: number | undefined;
 	}
 }
 
+/**
+ * Compiled classic script, from `agent.compileScript`. It belongs to its agent and can run in any
+ * of the agent's realms, as many times as you like.
+ */
 export interface Script extends backend.Script {
+	/** Runs the script in `realm` and copies the value of its last statement back. */
 	run: (realm: Realm | null, options?: Script.RunScriptOptions) => Promise<MaybeCompletionOf<unknown>>;
 }
 

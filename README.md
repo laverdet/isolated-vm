@@ -13,6 +13,8 @@ repository. Periodic releases are published on npm at
 explanation of the reasoning is dumped at [docs/LEGACY.md](./docs/LEGACY.md). There are still a
 bunch of missing features but the foundation is solid.
 
+Documentation exists in: [frontend.ts](./packages/isolated-vm/frontend/frontend.ts)
+
 See also
 [@auto_js/napi](https://github.com/laverdet/isolated-vm/tree/experimental/packages/auto_js/napi),
 which lives in this branch in `packages`. It's an abstraction of the JavaScript to C++ marshalling I
