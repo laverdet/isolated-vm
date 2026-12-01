@@ -298,7 +298,8 @@ jobs:
         run: |
           set -ux
           pnpm install --frozen-lockfile
-          npx tsc -b
+          # TODO: remove workaround for windows nodejs 26.14.0
+          node node_modules/typescript/bin/tsc -b
       - name: Configure
         env:
           V8_REF: ${{ env.V8_REF }}
@@ -511,7 +512,8 @@ jobs:
         run: |
           set -ux
           pnpm install --frozen-lockfile
-          npx tsc -b
+          # TODO: remove workaround for windows nodejs 26.14.0
+          node node_modules/typescript/bin/tsc -b
           mkdir -p node_modules/@isolated-vm
           mv build/packages/backend_napi_v8/artifacts/$PLATFORM node_modules/@isolated-vm/experimental-$PLATFORM
           node -e "require('@isolated-vm/experimental-$PLATFORM')"
@@ -548,7 +550,8 @@ jobs:
           set -ux
           npm config set --location user access=public
           pnpm install --frozen-lockfile
-          npx tsc -b
+          # TODO: remove workaround for windows nodejs 26.14.0
+          node node_modules/typescript/bin/tsc -b
 
       # Receive artifacts
       - uses: actions/download-artifact@v8
