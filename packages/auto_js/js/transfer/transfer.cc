@@ -44,15 +44,15 @@ template <class Accept>
 constexpr auto expected_tag_message() {
 	// `std::get` (instead of `std::tuple_element_t`) fails in gcc
 	using accept_tag_type = decltype(accept_tags_of_v<Accept>);
-	if constexpr (std::tuple_size_v<accept_tag_type> == 0) {
+	constexpr auto size = std::tuple_size_v<accept_tag_type>;
+	if constexpr (size == 0) {
 		return util::cw<u"unknown">;
-	} else if constexpr (std::tuple_size_v<accept_tag_type> == 1) {
-		return message_for_tag(std::tuple_element_t<0, accept_tag_type>{});
-	} else if constexpr (std::tuple_size_v<accept_tag_type> == 2) {
+	} else {
+		// "a", "a or b", "a or b or c", ...
+		constexpr auto [... ii ] = util::sequence<size - 1>;
 		return util::consteval_strcat(
 			message_for_tag(std::tuple_element_t<0, accept_tag_type>{}),
-			util::cw<u" or ">,
-			message_for_tag(std::tuple_element_t<1, accept_tag_type>{})
+			util::consteval_strcat(util::cw<u" or ">, message_for_tag(std::tuple_element_t<ii + 1, accept_tag_type>{}))...
 		);
 	}
 }

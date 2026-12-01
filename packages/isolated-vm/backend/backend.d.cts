@@ -1,23 +1,25 @@
-type CapabilityInterface = import("@isolated-vm/experimental/frontend/realm", { with: { "resolution-mode": "import" }}).Realm.CapabilityInterface;
-type _Agent = import("@isolated-vm/experimental/frontend/agent", { with: { "resolution-mode": "import" }}).Agent;
-type _Module = import("@isolated-vm/experimental/frontend/module", { with: { "resolution-mode": "import" }}).Module;
-type _Reference<T> = import("@isolated-vm/experimental/frontend/reference", { with: { "resolution-mode": "import" }}).Reference<T>;
-type CompileModuleOptions = import("@isolated-vm/experimental/frontend/agent", { with: { "resolution-mode": "import" }}).Agent.CompileModuleOptions;
-type CompileScriptOptions = import("@isolated-vm/experimental/frontend/agent", { with: { "resolution-mode": "import" }}).Agent.CompileScriptOptions;
-type CreateAgentOptions = import("@isolated-vm/experimental/frontend/agent", { with: { "resolution-mode": "import" }}).Agent.CreateOptions;
-type CreateCapabilityOptions = import("@isolated-vm/experimental/frontend/realm", { with: { "resolution-mode": "import" }}).Realm.CreateCapabilityOptions;
-type CreateNativeModuleOptions = import("@isolated-vm/experimental/frontend/native_module", { with: { "resolution-mode": "import" }}).NativeModule.CreateOptions;
-type EvaluateModuleOptions = import("@isolated-vm/experimental/frontend/module", { with: { "resolution-mode": "import" }}).Module.EvaluateOptions;
-type MaybeCompletionOf<T> = import("@isolated-vm/experimental/utility/completion", { with: { "resolution-mode": "import" }}).MaybeCompletionOf<T>;
-type ModuleLinkRecord = import("@isolated-vm/experimental/frontend/module", { with: { "resolution-mode": "import" }}).Module.LinkRecord;
-type ModuleRequest = import("@isolated-vm/experimental/frontend/module", { with: { "resolution-mode": "import" }}).Module.Request;
-type RunScriptOptions = import("@isolated-vm/experimental/frontend/script", { with: { "resolution-mode": "import" }}).Script.RunScriptOptions;
+type CapabilityInterface = import("@isolated-vm/experimental/frontend/realm", { with: { "resolution-mode": "import" } }).Realm.CapabilityInterface;
+type _Agent = import("@isolated-vm/experimental/frontend/agent", { with: { "resolution-mode": "import" } }).Agent;
+type _Module = import("@isolated-vm/experimental/frontend/module", { with: { "resolution-mode": "import" } }).Module;
+type _Reference<T> = import("@isolated-vm/experimental/frontend/reference", { with: { "resolution-mode": "import" } }).Reference<T>;
+type CompilerAgent = import("@isolated-vm/experimental/frontend/agent", { with: { "resolution-mode": "import" } }).CompilerAgent;
+type CompileModuleOptions = import("@isolated-vm/experimental/frontend/agent", { with: { "resolution-mode": "import" } }).Agent.CompileModuleOptions;
+type CompileScriptOptions = import("@isolated-vm/experimental/frontend/agent", { with: { "resolution-mode": "import" } }).Agent.CompileScriptOptions;
+type CreateAgentOptions = import("@isolated-vm/experimental/frontend/agent", { with: { "resolution-mode": "import" } }).Agent.CreateOptions;
+type CreateCapabilityOptions = import("@isolated-vm/experimental/frontend/realm", { with: { "resolution-mode": "import" } }).Realm.CreateCapabilityOptions;
+type CreateNativeModuleOptions = import("@isolated-vm/experimental/frontend/native_module", { with: { "resolution-mode": "import" } }).NativeModule.CreateOptions;
+type EvaluateModuleOptions = import("@isolated-vm/experimental/frontend/module", { with: { "resolution-mode": "import" } }).Module.EvaluateOptions;
+type MaybeCompletionOf<T> = import("@isolated-vm/experimental/utility/completion", { with: { "resolution-mode": "import" } }).MaybeCompletionOf<T>;
+type ModuleLinkRecord = import("@isolated-vm/experimental/frontend/module", { with: { "resolution-mode": "import" } }).Module.LinkRecord;
+type ModuleRequest = import("@isolated-vm/experimental/frontend/module", { with: { "resolution-mode": "import" } }).Module.Request;
+type ModuleSnapshotRecord = import("@isolated-vm/experimental/frontend/module", { with: { "resolution-mode": "import" } }).Module.SnapshotRecord;
+type RunScriptOptions = import("@isolated-vm/experimental/frontend/script", { with: { "resolution-mode": "import" } }).Script.RunScriptOptions;
 
 declare const Secret: unique symbol;
 /** @internal */
 export type Secret = typeof Secret;
 
-export class Agent {
+export class Agent implements CompilerAgent {
 	readonly #private;
 	protected constructor(secret: Secret, ...args: unknown[]);
 	disposeAsync(): Promise<void>;
@@ -71,6 +73,7 @@ export class Realm {
 	acquireGlobalObject(): Promise<_Reference<Record<string, unknown>>>;
 	createCapability(capability: CapabilityInterface, options: CreateCapabilityOptions): Promise<Module | null>;
 	instantiateRuntime(): Promise<Module | null>;
+	snapshotModules(): Promise<[ specifier: string, module: _Module ][] | null>;
 }
 
 export interface TransferOptions {
@@ -100,6 +103,15 @@ export class Script {
 	run(realm: Realm | null, options?: RunScriptOptions): Promise<MaybeCompletionOf<unknown>>;
 }
 
+export class SnapshotCreator implements CompilerAgent {
+	readonly #private;
+	protected constructor(secret: Secret, ...args: unknown[]);
+	compileModule(code: string, options?: CompileModuleOptions): Promise<MaybeCompletionOf<_Module>>;
+	createSnapshot(record: ModuleSnapshotRecord): Promise<Uint8Array<ArrayBuffer>>;
+	disposeAsync(): Promise<void>;
+	static create(): Promise<SnapshotCreator>;
+}
+
 /** @internal */
 declare const exports: {
 	Agent: typeof Agent;
@@ -108,5 +120,6 @@ declare const exports: {
 	NativeModule: typeof NativeModule;
 	Realm: typeof Realm;
 	Script: typeof Script;
+	SnapshotCreator: typeof SnapshotCreator;
 };
 export default exports;

@@ -44,7 +44,7 @@ class isolated_platform final
 		static auto fill_random_bytes_for_isolate(v8::Isolate* isolate, unsigned char* buffer, std::size_t length) -> bool;
 };
 
-class isolated_platform_agent {
+export class isolated_platform_agent {
 	public:
 		friend isolated_platform;
 		virtual ~isolated_platform_agent() = default;

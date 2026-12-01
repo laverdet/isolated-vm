@@ -5,11 +5,7 @@ import :realm;
 import :reference;
 import :utility;
 import :zone;
-import auto_js;
-import napi_js;
 import std;
-import util;
-import v8_js;
 
 namespace backend_napi_v8 {
 
@@ -22,47 +18,17 @@ module_handle::module_handle(
 		specifier_{std::move(specifier)},
 		requests_{std::move(requests)} {}
 
-auto module_handle::compile(
-	const environment::lock& lock,
-	agent_handle& agent,
-	js::string_t source_text,
-	compile_module_options options
-) -> forward_promise_type {
-	using expected_type = std::expected<module_handle, js::error_value>;
-	auto [ promise, resolver ] = make_promise(
-		lock,
-		[](const environment::lock& lock, expected_type result) -> auto {
-			return make_completion_record(result.transform([ & ](module_handle& module_) -> auto {
-				return js::forward{class_template(lock)->construct(lock, std::move(module_))};
-			}));
-		}
-	);
-	agent.schedule(
-		[](
-			const agent_handle::lock& lock,
-			auto resolver,
-			js::string_t source_text,
-			compile_module_options options
-		) -> void {
-			auto origin = std::move(options).origin.value_or(js::iv8::source_origin{});
-			auto specifier = origin.name;
-			auto maybe_module_data = context_scope_operation(lock, lock->scratch_context(), [ & ](const realm_scope& lock) -> auto {
-				auto maybe_module = iv8::unmaybe_one(lock, [ & ] -> v8::MaybeLocal<js::iv8::module_record> {
-					return js::iv8::module_record::compile(lock, std::move(source_text), std::move(origin));
-				});
-				return std::move(maybe_module).transform([ & ](v8::Local<js::iv8::module_record> module_record) -> auto {
-					auto shared_module = make_shared_remote(lock, module_record);
-					auto requests = module_record->requests(lock);
-					return module_handle{shared_module, std::move(specifier), std::move(requests)};
-				});
-			});
-			resolver(std::move(maybe_module_data));
-		},
-		std::move(resolver),
-		std::move(source_text),
-		std::move(options)
-	);
-	return js::forward{promise};
+auto module_handle::compile_source(const remote_scope& lock, js::string_t source_text, compile_module_options options) -> std::expected<module_handle, js::error_value> {
+	auto origin = std::move(options).origin.value_or(js::iv8::source_origin{});
+	auto specifier = origin.name;
+	auto maybe_module = iv8::unmaybe_one(lock, [ & ] -> v8::MaybeLocal<js::iv8::module_record> {
+		return js::iv8::module_record::compile(lock, std::move(source_text), std::move(origin));
+	});
+	return std::move(maybe_module).transform([ & ](v8::Local<js::iv8::module_record> module_record) -> auto {
+		auto shared_module = make_shared_remote(lock, module_record);
+		auto requests = module_record->requests(lock);
+		return module_handle{shared_module, std::move(specifier), std::move(requests)};
+	});
 }
 
 auto module_handle::create_capability(

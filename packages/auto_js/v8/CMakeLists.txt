@@ -77,6 +77,7 @@ if(v8_js STREQUAL isolated_v8_js)
 			isolated/executor.cc
 			isolated/memory_policy.cc
 			isolated/platform.cc
+			isolated/snapshot.cc
 			platform/delegate.cc
 			platform/foreground_runner.cc
 			platform/thread_cache.cc
@@ -91,6 +92,7 @@ if(v8_js STREQUAL isolated_v8_js)
 			isolated/executor.h.cc
 			isolated/memory_policy.h.cc
 			isolated/platform.h.cc
+			isolated/snapshot.h.cc
 			platform/delegate.h.cc
 			platform/foreground_runner.h.cc
 			platform/foreground_scheduler.cc

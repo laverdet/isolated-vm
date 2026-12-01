@@ -34,6 +34,7 @@ export import :isolated.cluster;
 export import :isolated.executor;
 export import :isolated.memory_policy;
 export import :isolated.platform;
+export import :isolated.snapshot;
 export import :platform.delegate;
 export import :platform.foreground_runner;
 export import :platform.foreground_scheduler;

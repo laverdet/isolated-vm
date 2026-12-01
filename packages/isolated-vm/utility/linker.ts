@@ -1,17 +1,17 @@
-import type { AbstractModule, Agent, Module } from "@isolated-vm/experimental";
+import type { AbstractModule, CompilerAgent, Module } from "@isolated-vm/experimental";
 import * as fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { mappedComparator, selectKey, stringComparator } from "./comparator.js";
 
-/** Produces the `module.link` callback for a given agent. */
-export type Linker = (agent: Agent) => Module.LinkerCallback;
+/** Produces the `module.link` callback for a given agent, or snapshot compiler. */
+export type Linker = Module.Linker;
 
 /** Maps an import specifier to a fully-resolved module name. */
-export type Resolver = (agent: Agent) =>
+export type Resolver = (agent: CompilerAgent) =>
 	(specifier: string, referrer: string | undefined, attributes?: Module.ImportAttributes) => string | undefined | Promise<string | undefined>;
 
 /** Loads a module from its fully-resolved name. */
-export type Loader = (agent: Agent) =>
+export type Loader = (agent: CompilerAgent) =>
 	(name: string, attributes?: Module.ImportAttributes) => AbstractModule | undefined | Promise<AbstractModule | undefined>;
 
 /** Links by resolving the specifier to a name, then loading that name. */
@@ -54,6 +54,24 @@ export function makeStaticLinker(specifiersToModules: Record<string, AbstractMod
 	return () => specifier => modules.get(specifier);
 }
 
+/** Compile modules once per specifier */
+export function makeCachedLoader(loader: Loader): Loader {
+	return agent => {
+		const load = loader(agent);
+		const modules = new Map<string, Promise<AbstractModule | undefined>>();
+		return (name, attributes) => {
+			const cacheKey = cacheKeyFor(name, attributes);
+			const cached = modules.get(cacheKey);
+			if (cached !== undefined) {
+				return cached;
+			}
+			const module = Promise.try(load, name, attributes);
+			modules.set(cacheKey, module);
+			return module;
+		};
+	};
+}
+
 /** Compiles a module from the source text at a `file:` URL. The URL is the module's origin. */
 const fileSystemLoader: Loader = agent => async name => {
 	const sourceText = await fs.readFile(fileURLToPath(name), "utf8");
@@ -72,21 +90,4 @@ function cacheKeyFor(name: string, attributes: Module.ImportAttributes | undefin
 
 function makeLocalResolver(meta: ImportMeta): Resolver {
 	return () => specifier => meta.resolve(specifier);
-}
-
-function makeCachedLoader(loader: Loader): Loader {
-	return agent => {
-		const load = loader(agent);
-		const modules = new Map<string, Promise<AbstractModule | undefined>>();
-		return (name, attributes) => {
-			const cacheKey = cacheKeyFor(name, attributes);
-			const cached = modules.get(cacheKey);
-			if (cached !== undefined) {
-				return cached;
-			}
-			const module = Promise.try(load, name, attributes);
-			modules.set(cacheKey, module);
-			return module;
-		};
-	};
 }

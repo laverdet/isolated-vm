@@ -35,6 +35,7 @@ js::napi::napi_js_module module_namespace{
 			std::pair{util::cw<"NativeModule">, js::forward{native_module_handle::class_template(lock)}},
 			std::pair{util::cw<"Realm">, js::forward{realm_handle::class_template(lock)}},
 			std::pair{util::cw<"Script">, js::forward{script_handle::class_template(lock)}},
+			std::pair{util::cw<"SnapshotCreator">, js::forward{snapshot_handle_value::class_template(lock)}},
 		};
 	}
 };

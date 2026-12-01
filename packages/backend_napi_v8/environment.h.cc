@@ -15,11 +15,13 @@ constexpr auto string_literals = std::tuple{
 	"column"sv,
 	"complete"sv,
 	"copy"sv,
+	"entrypoints"sv,
 	"epoch"sv,
 	"error"sv,
 	"get"sv,
 	"interval"sv,
 	"line"sv,
+	"linkRecord"sv,
 	"location"sv,
 	"memoryLimitBytes"sv,
 	"message"sv,
@@ -30,7 +32,9 @@ constexpr auto string_literals = std::tuple{
 	"payload"sv,
 	"randomSeed"sv,
 	"result"sv,
+	"snapshot"sv,
 	"specifier"sv,
+	"specifiers"sv,
 	"stack"sv,
 	"suffix"sv,
 	"timeout"sv,
@@ -47,6 +51,7 @@ constexpr auto class_names = std::tuple{
 	"Realm"sv,
 	"Reference"sv,
 	"Script"sv,
+	"SnapshotCreator"sv,
 };
 
 // Instance of the `isolated-vm` module, once per nodejs environment.

@@ -84,6 +84,7 @@ agent_host::agent_host(
 	behavior_params params
 ) :
 		storage_{std::move(storage)},
+		snapshot_{std::move(params.snapshot)},
 		memory_policy_{std::move(params.memory_policy)},
 		clock_{params.clock},
 		reset_handle_callback_{reset_handle_type{util::fn<&agent_host::remote_expiration_callback>, *this}},
@@ -95,6 +96,9 @@ agent_host::agent_host(
 		auto memory_params = memory_policy_->make_create_params();
 		params.constraints = memory_params.constraints;
 		params.array_buffer_allocator_shared = std::move(memory_params.allocator);
+		if (snapshot_) {
+			params.snapshot_blob = &snapshot_->startup_data();
+		}
 		return params;
 	});
 	auto* isolate = executor_.isolate();
@@ -216,7 +220,8 @@ auto agent_host::abandon_for_fatal(const std::shared_ptr<agent_host>& host, cons
 }
 
 auto agent_host::get_current(v8::Isolate* isolate) -> agent_host& {
-	return *static_cast<agent_host*>(isolate->GetData(0));
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+	return static_cast<agent_host&>(isolated_platform_agent::get_platform_isolate(isolate));
 }
 
 } // namespace js::iv8::isolated

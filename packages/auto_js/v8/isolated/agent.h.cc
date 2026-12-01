@@ -6,6 +6,7 @@ import :isolated.clock;
 import :isolated.executor;
 import :isolated.memory_policy;
 import :isolated.platform;
+import :isolated.snapshot;
 import :lock;
 import :platform.delegate;
 import :platform.foreground_runner;
@@ -30,6 +31,7 @@ export struct behavior_params {
 		clock::any_clock clock;
 		std::optional<double> random_seed;
 		fatal_error_callback_type on_fatal_error;
+		std::optional<snapshot_blob> snapshot;
 };
 
 // `isolate_lock_witness_of` adapters
@@ -175,6 +177,7 @@ export class agent_host
 
 		// Order matters for these members
 		std::shared_ptr<agent_storage> storage_;
+		std::optional<snapshot_blob> snapshot_;
 		isolated::executor executor_;
 		isolated::memory_policy::covariant memory_policy_;
 

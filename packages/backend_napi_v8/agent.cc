@@ -78,6 +78,19 @@ auto agent_handle_value::create(const environment::lock& lock, std::optional<cre
 		return on_error;
 	};
 
+	// `snapshot`
+	auto snapshot_ = [ & ] -> std::optional<snapshot_blob> {
+		return options.snapshot.transform([](auto view) -> auto {
+			// Shares the data block with the caller's `Uint8Array`
+			auto block = js::data_block{view.buffer()};
+			auto bytes = std::as_bytes(std::span<std::uint8_t>{view});
+			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+			auto* data = block.data() + view.byte_offset();
+			auto slice = js::data_block{bytes.size(), {std::move(block).acquire_ownership(), data}};
+			return snapshot_blob{js::array_buffer{js::share_block, std::move(slice)}};
+		});
+	};
+
 	cluster.make_agent(
 		std::type_identity<agent_environment>{},
 		{
@@ -85,6 +98,7 @@ auto agent_handle_value::create(const environment::lock& lock, std::optional<cre
 			.clock = clock_(),
 			.random_seed = options.random_seed,
 			.on_fatal_error = on_fatal_error_(),
+			.snapshot = snapshot_(),
 		},
 		[ dispatch = std::move(resolver) ](
 			const agent_handle::lock& lock,

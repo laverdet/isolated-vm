@@ -1,7 +1,10 @@
+import type { Module } from "./module.js";
 import type { SourceOrigin } from "./script.js";
+import type { MaybeCompletionOf } from "@isolated-vm/experimental/utility/completion";
 import type { Constructor } from "@isolated-vm/experimental/utility/object";
 import { extend } from "@isolated-vm/experimental/utility/object";
 import * as backend from "#backend";
+import { makeLinkRecord } from "./module.js";
 
 export namespace Agent {
 	export namespace Clock {
@@ -43,6 +46,20 @@ export namespace Agent {
 		 */
 		onCatastrophicError?: ((message: string) => void) | undefined;
 		randomSeed?: number | undefined;
+
+		/**
+		 * Startup snapshot created by `Agent.createSnapshot`. The buffer must not be modified after you
+		 * pass it to isolated-vm. Also, obviously, untrusted input should not be supplied.
+		 */
+		snapshot?: Uint8Array | undefined;
+	}
+
+	export interface CreateSnapshotOptions {
+		/** Modules available to the snapshot realm, by specifier */
+		entrypoints: readonly string[];
+
+		/** Linker for `entrypoints` */
+		linker: Module.Linker;
 	}
 
 	export interface CompileModuleOptions {
@@ -54,14 +71,42 @@ export namespace Agent {
 	}
 }
 
+export interface CompilerAgent {
+	compileModule: (code: string, options?: Agent.CompileModuleOptions) => Promise<MaybeCompletionOf<Module>>;
+}
+
 export interface Agent extends backend.Agent {
 	[Symbol.asyncDispose]: () => Promise<void>;
 }
 
-export const Agent: typeof backend.Agent = backend.Agent;
+interface AgentConstructor {
+	createSnapshot: (this: void, options: Agent.CreateSnapshotOptions) => Promise<Uint8Array<ArrayBuffer>>;
+}
 
-extend(Agent as unknown as Constructor<Agent>, {
+export const Agent: typeof backend.Agent & AgentConstructor = backend.Agent as typeof backend.Agent & AgentConstructor;
+
+extend(Agent as unknown as Constructor<Agent> & AgentConstructor, {
 	async [Symbol.asyncDispose](this: Agent) {
 		await this.disposeAsync();
+	},
+}, {
+	async createSnapshot(options) {
+		const creator = await backend.SnapshotCreator.create();
+		try {
+			const specifiers = options.entrypoints;
+			const linker = options.linker(creator);
+			const resolve = async (specifier: string) => {
+				const module = await linker(specifier, undefined);
+				if (module === undefined) {
+					throw new Error(`Cannot find module '${specifier}'`);
+				}
+				return module;
+			};
+			const entrypoints = await Promise.all(specifiers.map(resolve));
+			const linkRecord = await makeLinkRecord(entrypoints, linker);
+			return await creator.createSnapshot({ entrypoints, linkRecord, specifiers });
+		} finally {
+			await creator.disposeAsync();
+		}
 	},
 });

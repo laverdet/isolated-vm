@@ -1,6 +1,7 @@
 export module v8_js:isolated.cluster;
 import :isolated.agent;
 import :isolated.platform;
+import :isolated.snapshot;
 import :platform.thread_cache;
 import boost;
 import std;
@@ -22,6 +23,7 @@ export class cluster {
 
 		template <class Environment>
 		auto make_agent(std::type_identity<Environment> environment, behavior_params params, auto callback) -> void;
+		auto make_snapshot_agent(std::invocable<std::shared_ptr<snapshot_agent_storage>> auto callback) -> void;
 		auto release_agent_storage(std::shared_ptr<agent_storage> storage) -> void;
 		auto retain_for_fatal() -> void;
 
@@ -57,6 +59,22 @@ auto cluster::make_agent(std::type_identity<Environment> /*environment*/, behavi
 		std::move(storage),
 		std::move(params),
 		std::move(callback)
+	);
+}
+
+auto cluster::make_snapshot_agent(std::invocable<std::shared_ptr<snapshot_agent_storage>> auto callback) -> void {
+	foreground_thread_cache().request(
+		platform::thread_cache::request_kind::hard,
+		[ callback = std::move(callback) ](platform::runner_thread& /*thread*/) mutable -> void {
+			auto completion = [ & ] -> auto {
+				auto agent = snapshot_agent{};
+				callback(agent.queue());
+				return agent.run();
+			}();
+			if (completion) {
+				completion();
+			}
+		}
 	);
 }
 

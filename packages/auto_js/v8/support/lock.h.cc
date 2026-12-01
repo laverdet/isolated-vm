@@ -138,6 +138,22 @@ class context_lock_witness_of
 		context_lock_witness_of(context_lock_witness& witness, const isolate_lock_witness_of<Agent, Implements...>& lock) :
 				context_lock_witness_of{witness, *lock} {}
 
+		template <std::derived_from<Agent> Derived, class... More>
+			requires(... && std::derived_from<context_lock_witness_of<Derived, More...>, Implements>)
+		// NOLINTNEXTLINE(google-explicit-constructor)
+		context_lock_witness_of(const context_lock_witness_of<Derived, More...>& lock) :
+				context_lock_witness{lock},
+				Implements{lock}...,
+				agent_{*lock} {}
+
+		template <std::derived_from<Agent> Derived, class... More>
+			requires(... && std::derived_from<context_lock_witness_of<Derived, More...>, Implements>)
+		// NOLINTNEXTLINE(google-explicit-constructor)
+		context_lock_witness_of(context_lock_witness_of<Derived, More...>&& lock) :
+				context_lock_witness{lock},
+				Implements{std::move(lock)}...,
+				agent_{*lock} {}
+
 		[[nodiscard]] auto operator*() const -> Agent& { return agent_; }
 
 	private:

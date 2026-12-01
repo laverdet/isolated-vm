@@ -223,6 +223,10 @@ using v8::ScriptType;
 using v8::UnboundModuleScript;
 using v8::UnboundScript;
 
+// v8-snapshot.h
+using v8::SnapshotCreator;
+using v8::StartupData;
+
 // v8-source-location.h
 using v8::SourceLocation;
 
