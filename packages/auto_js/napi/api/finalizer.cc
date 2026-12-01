@@ -29,14 +29,13 @@ auto make_finalizer(std::type_identity<Env> /*type*/, std::unique_ptr<Type, Dele
 // Generic finalizer for `std::shared_ptr<T>`
 template <class Env, class Type>
 auto make_finalizer(std::type_identity<Env> /*type*/, std::shared_ptr<Type> shared) {
-	// `shared_ptr<T>*` is passed as the finalizer hint
-	using shared_ptr_type = std::shared_ptr<Type>;
-	auto* ptr = shared.get();
-	auto ptr_ptr = std::make_unique<shared_ptr_type>(std::move(shared));
+	// The `shared_ptr` control block is passed as the finalizer hint
+	using releasable_type = std::unique_ptr<void, util::function_constant<&util::destroy_shared_ptr_control_block>>;
+	auto releasable = releasable_type{util::release_shared_ptr_control_block(std::move(shared))};
 	auto finalize = [](Env /*env*/, void* /*data*/, void* hint) -> void {
-		delete static_cast<shared_ptr_type*>(hint);
+		util::destroy_shared_ptr_control_block(hint);
 	};
-	return std::tuple{finalize, ptr_ptr.get(), std::move(ptr_ptr)};
+	return std::tuple{finalize, releasable.get(), std::move(releasable)};
 }
 
 // Apply a finalizer to the given smart pointer type

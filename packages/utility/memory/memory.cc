@@ -81,6 +81,23 @@ auto alias_weak_ptr(std::weak_ptr<Owner> owner, Type* pointer) noexcept -> std::
 	return std::move(alias);
 }
 
+// Releases a `std::shared_ptr` control block as a `void*` which can be destroyed later with
+// `destroy_shared_ptr_control_block`
+export auto release_shared_ptr_control_block(std::shared_ptr<void> shared) noexcept -> void* {
+	using words_type = std::array<void*, 2>;
+	static_assert(sizeof(std::shared_ptr<void>) == sizeof(words_type));
+	auto* control = reinterpret_cast<words_type&>(shared).at(1);
+	ub_leak(std::move(shared));
+	return control;
+}
+
+// Drops the reference held by a control block from `release_shared_ptr_control_block`
+export auto destroy_shared_ptr_control_block(void* control) noexcept -> void {
+	using words_type = std::array<void*, 2>;
+	auto words = words_type{nullptr, control};
+	std::destroy_at(&reinterpret_cast<std::shared_ptr<void>&>(words));
+}
+
 // `std::atomic<std::shared_ptr<T>>` replacement when not available (macOS)
 #if __cpp_lib_atomic_shared_ptr
 

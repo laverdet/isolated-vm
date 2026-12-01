@@ -193,17 +193,15 @@ auto accept_v8_value::operator()(array_buffer_tag /*tag*/, visit_holder /*visit*
 		if (byte_length == 0) {
 			return v8::ArrayBuffer::NewBackingStore(nullptr, 0, nullptr, nullptr);
 		} else {
-			auto holder = std::make_unique<js::array_buffer>(std::move(subject));
-			auto backing_store = v8::ArrayBuffer::NewBackingStore(
-				holder->data(),
+			auto* data = subject.data();
+			return v8::ArrayBuffer::NewBackingStore(
+				data,
 				byte_length,
-				[](void* /*data*/, std::size_t /*length*/, void* param) -> void {
-					delete static_cast<js::array_buffer*>(param);
+				[](void* /*data*/, std::size_t /*length*/, void* control) -> void {
+					util::destroy_shared_ptr_control_block(control);
 				},
-				holder.get()
+				util::release_shared_ptr_control_block(std::move(subject).acquire_ownership())
 			);
-			std::ignore = holder.release();
-			return backing_store;
 		}
 	}();
 	auto value = v8::ArrayBuffer::New(isolate(), std::move(backing_store));
@@ -214,22 +212,19 @@ auto accept_v8_value::operator()(shared_array_buffer_tag /*tag*/, visit_holder /
 	-> js::referenceable_value<v8::Local<v8::SharedArrayBuffer>> {
 	auto byte_length = subject.byte_length();
 	auto backing_store = [ & ] -> auto {
+		// nb: v8 does not call the deleter when `byte_length` is zero.
 		if (byte_length == 0) {
-			// v8 does not call the deleter if `byte_length` is zero. So the heap-allocated shared_ptr
-			// trick does not work in that case.
 			return v8::SharedArrayBuffer::NewBackingStore(nullptr, 0, nullptr, nullptr);
 		} else {
-			auto holder = std::make_unique<js::shared_array_buffer::shared_pointer_type>(std::move(subject).acquire_ownership());
-			auto backing_store = v8::SharedArrayBuffer::NewBackingStore(
-				holder->get(),
+			auto* data = subject.data();
+			return v8::SharedArrayBuffer::NewBackingStore(
+				data,
 				byte_length,
-				[](void* /*data*/, std::size_t /*length*/, void* param) -> void {
-					delete static_cast<js::shared_array_buffer::shared_pointer_type*>(param);
+				[](void* /*data*/, std::size_t /*length*/, void* control) -> void {
+					util::destroy_shared_ptr_control_block(control);
 				},
-				holder.get()
+				util::release_shared_ptr_control_block(std::move(subject).acquire_ownership())
 			);
-			std::ignore = holder.release();
-			return backing_store;
 		}
 	}();
 	auto value = v8::SharedArrayBuffer::New(isolate(), std::move(backing_store));

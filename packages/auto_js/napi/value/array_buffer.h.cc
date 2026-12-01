@@ -13,6 +13,7 @@ class value_for_data_block : public value_next<data_block_tag> {
 		[[nodiscard]] constexpr auto byte_length() const -> std::size_t { return std::span<std::byte>{*this}.size(); }
 		[[nodiscard]] constexpr auto data() const -> const std::byte* { return std::span<std::byte>{*this}.data(); }
 		auto detach() const -> void;
+		explicit operator js::data_block() const;
 		explicit operator std::span<std::byte>() const;
 };
 
@@ -21,6 +22,8 @@ class value_for_array_buffer : public value_next<array_buffer_tag> {
 	public:
 		using value_next<array_buffer_tag>::value_next;
 		explicit operator js::array_buffer() const;
+		// NOLINTNEXTLINE(bugprone-derived-method-shadowing-base-method)
+		explicit operator js::data_block() const;
 };
 
 // `SharedArrayBuffer`
@@ -28,6 +31,8 @@ class value_for_shared_array_buffer : public value_next<shared_array_buffer_tag>
 	public:
 		using value_next<shared_array_buffer_tag>::value_next;
 		explicit operator js::shared_array_buffer() const;
+		// NOLINTNEXTLINE(bugprone-derived-method-shadowing-base-method)
+		explicit operator js::data_block() const;
 };
 
 // `ArrayBufferView` (hidden superclass of `TypedArray` and `DataView`)
@@ -44,7 +49,7 @@ class value_for_array_buffer_view : public value_next<array_buffer_view_tag> {
 				length_{std::get<2>(array_buffer_info)} {}
 
 	public:
-		[[nodiscard]] auto buffer() const -> local_of<data_block_tag> { return array_buffer_; }
+		[[nodiscard]] auto buffer() const -> value_of<data_block_tag> { return napi::value_of{lock(), array_buffer_}; }
 		[[nodiscard]] auto byte_offset() const -> std::size_t { return byte_offset_; }
 		[[nodiscard]] auto size() const -> std::size_t { return length_; }
 
@@ -122,6 +127,11 @@ template <class Type>
 class value_for_typed_array_of : public value_next<typed_array_tag_of<Type>> {
 	public:
 		using value_next<typed_array_tag_of<Type>>::value_next;
+
+		explicit operator std::span<Type>() const {
+			auto bytes = std::span<std::byte>{this->buffer()}.subspan(this->byte_offset(), this->size() * sizeof(Type));
+			return {reinterpret_cast<Type*>(bytes.data()), this->size()};
+		}
 };
 
 // `DataView`

@@ -140,6 +140,8 @@ struct accept_basic_napi_value {
 		}
 
 		// data blocks (array buffer, shared array buffer)
+		auto operator()(array_buffer_tag tag, visit_holder visit, js::array_buffer&& subject) const
+			-> js::referenceable_value<local_of<array_buffer_tag>>;
 		auto operator()(array_buffer_tag tag, visit_holder visit, const js::array_buffer& subject) const
 			-> js::referenceable_value<local_of<array_buffer_tag>>;
 		auto operator()(shared_array_buffer_tag tag, visit_holder visit, js::shared_array_buffer&& subject) const

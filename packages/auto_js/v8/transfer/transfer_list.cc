@@ -39,22 +39,12 @@ export class array_buffer_transfer {
 					auto buffer = js::transferred_value{
 						v8::Local<v8::Data>{handle},
 						[ & ] -> js::array_buffer {
-							if (handle->ByteLength() == 0) {
-								return js::array_buffer{std::span<std::byte>{}};
-							} else {
-								// Steal the backing store, avoiding a copy of the contents
-								auto backing_store = std::make_unique<std::shared_ptr<v8::BackingStore>>(handle->GetBackingStore());
-								auto data = std::span{static_cast<std::byte*>((*backing_store)->Data()), (*backing_store)->ByteLength()};
-								return js::array_buffer{
-									data,
-									js::array_buffer::deleter{
-										[](std::shared_ptr<v8::BackingStore>* backing_store, std::byte* /*data*/) -> void {
-											delete backing_store;
-										},
-										backing_store.release()
-									}
-								};
-							}
+							// Steal the backing store, avoiding a copy of the contents
+							auto backing_store = handle->GetBackingStore();
+							auto byte_length = backing_store->ByteLength();
+							auto* data = static_cast<std::byte*>(backing_store->Data());
+							auto block = js::data_block{byte_length, {std::move(backing_store), data}};
+							return js::array_buffer{std::move(block)};
 						}(),
 					};
 					return buffer;

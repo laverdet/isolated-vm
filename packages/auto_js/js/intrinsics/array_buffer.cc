@@ -1,7 +1,6 @@
 export module auto_js:intrinsics.array_buffer;
 import :reference_of;
 import std;
-import util;
 
 namespace js {
 
@@ -10,82 +9,24 @@ export class data_block {
 	public:
 		// NOLINTNEXTLINE(modernize-avoid-c-arrays)
 		using array_type = std::byte[];
+		using shared_pointer_type = std::shared_ptr<array_type>;
 		constexpr static auto max_align_v = 8;
 
 		data_block() = default;
-		explicit data_block(std::size_t byte_length) : byte_length_{byte_length} {}
-		[[nodiscard]] constexpr auto byte_length() const -> std::size_t { return byte_length_; }
 
-	private:
-		std::size_t byte_length_{};
-};
-
-// `ArrayBuffer`
-export class array_buffer : public data_block {
-	public:
-		using deleter = util::function_ref<auto(std::byte* data)->void>;
-		using unique_pointer_type = std::unique_ptr<array_type, deleter>;
-
-		array_buffer() = default;
-		~array_buffer() = default;
-
-		// from view
-		explicit constexpr array_buffer(std::span<const std::byte> data) :
-				data_block{data.size()},
-				data_{unique_pointer_type{new (std::align_val_t{max_align_v}) std::byte[ byte_length() ], deleter{delete_as_array}}} {
-			std::ranges::copy(data, data_.get());
+		// copy from view
+		explicit constexpr data_block(std::span<const std::byte> data) :
+				data_block{data.size(), {new (std::align_val_t{max_align_v}) std::byte[ data.size() ], delete_as_array}} {
+			std::ranges::copy(data, this->data());
 		}
 
-		// externally-owned data block
-		constexpr array_buffer(std::span<std::byte> data, deleter deleter) :
-				data_block{data.size()},
-				data_{unique_pointer_type{data.data(), deleter}} {}
-
-		// copyable
-		constexpr array_buffer(const array_buffer& right) :
-				array_buffer{std::span<const std::byte>{right}} {}
-
-		auto operator=(const array_buffer& right) -> array_buffer& {
-			if (this != &right) {
-				data_block::operator=(right);
-				data_ = array_buffer{right}.data_;
-			}
-			return *this;
-		}
-
-		// moveable
-		constexpr array_buffer(array_buffer&& right) = default;
-		auto operator=(array_buffer&& right) -> array_buffer& = default;
-
-		// getters
-		[[nodiscard]] constexpr auto data() const -> const std::byte* { return data_.get(); }
-		[[nodiscard]] constexpr auto data() -> std::byte* { return data_.get(); }
-		explicit constexpr operator std::span<std::byte>() { return {data(), byte_length()}; }
-		explicit constexpr operator std::span<const std::byte>() const { return {data(), byte_length()}; }
-
-		// take ownership of this data block, leaving a moved-from value
-		constexpr auto acquire_ownership() && -> unique_pointer_type { return std::move(data_); }
-
-	private:
-		static auto delete_as_array(std::byte* data) -> void {
-			operator delete[](data, std::align_val_t{max_align_v});
-		}
-
-		unique_pointer_type data_{nullptr, deleter{delete_as_array}};
-};
-
-// `SharedArrayBuffer`
-export class shared_array_buffer : public data_block {
-	public:
-		using shared_pointer_type = std::shared_ptr<array_type>;
-		shared_array_buffer() = default;
-
-		// from existing data block
-		explicit constexpr shared_array_buffer(std::size_t byte_length, shared_pointer_type data) :
-				data_block{byte_length},
+		// acquire memory block
+		constexpr data_block(std::size_t byte_length, shared_pointer_type data) :
+				byte_length_{byte_length},
 				data_{std::move(data)} {}
 
 		// getters
+		[[nodiscard]] constexpr auto byte_length() const -> std::size_t { return byte_length_; }
 		[[nodiscard]] constexpr auto data() const -> const std::byte* { return data_.get(); }
 		[[nodiscard]] constexpr auto data() -> std::byte* { return data_.get(); }
 		explicit constexpr operator std::span<std::byte>() { return {data(), byte_length()}; }
@@ -95,7 +36,61 @@ export class shared_array_buffer : public data_block {
 		constexpr auto acquire_ownership() && -> shared_pointer_type { return std::move(data_); }
 
 	private:
+		static auto delete_as_array(std::byte* data) -> void {
+			operator delete[](data, std::align_val_t{max_align_v});
+		}
+
+		std::size_t byte_length_ = 0;
 		shared_pointer_type data_;
+};
+
+// Explicit tag to share an underlying `data_block` in an `array_buffer`
+export struct share_block_t {
+		explicit share_block_t() = default;
+};
+export constexpr auto share_block = share_block_t{};
+
+// `ArrayBuffer`
+export class array_buffer : public data_block {
+	public:
+		array_buffer() = default;
+		~array_buffer() = default;
+
+		// copy from view
+		explicit constexpr array_buffer(std::span<const std::byte> data) : data_block{data} {}
+
+		// copyable
+		constexpr array_buffer(const array_buffer& right) : array_buffer{std::span<const std::byte>{right}} {}
+		explicit constexpr array_buffer(const data_block& block) : data_block{std::span<const std::byte>{block}} {}
+
+		auto operator=(const array_buffer& right) -> array_buffer& {
+			if (this != &right) {
+				*this = array_buffer{right};
+			}
+			return *this;
+		}
+
+		// moveable
+		array_buffer(array_buffer&& right) = default;
+		explicit constexpr array_buffer(data_block&& block) : data_block{std::move(block)} {}
+		auto operator=(array_buffer&& right) -> array_buffer& = default;
+
+		// shareable
+		constexpr array_buffer(share_block_t /*share*/, const data_block& block) : data_block{block} {}
+		constexpr array_buffer(share_block_t /*share*/, data_block&& block) : data_block{std::move(block)} {}
+		constexpr array_buffer(share_block_t /*share*/, std::size_t byte_length, shared_pointer_type data) :
+				data_block{byte_length, std::move(data)} {}
+};
+
+// `SharedArrayBuffer`
+export class shared_array_buffer : public data_block {
+	public:
+		using data_block::data_block;
+		shared_array_buffer() = default;
+
+		// from existing data block
+		explicit constexpr shared_array_buffer(const data_block& block) : data_block{block} {}
+		explicit constexpr shared_array_buffer(data_block&& block) : data_block{std::move(block)} {}
 };
 
 // Any data block type

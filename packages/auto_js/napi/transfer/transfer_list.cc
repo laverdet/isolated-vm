@@ -33,20 +33,12 @@ export class array_buffer_transfer {
 					auto buffer = js::transferred_value{
 						napi_value{handle},
 						[ & ] -> js::array_buffer {
-							if (array_buffer_get_backing_store == nullptr || value.byte_length() == 0) {
-								return js::array_buffer{std::span<std::byte>{value}};
+							// Steal the backing store when the host exposes it, otherwise copy the contents
+							if (auto backing_store = maybe_array_buffer_get_backing_store(local_of{value})) {
+								auto block = js::data_block{value.byte_length(), *std::move(backing_store)};
+								return js::array_buffer{std::move(block)};
 							} else {
-								// Steal the backing store, avoiding a copy of the contents
-								auto backing_store = std::make_unique<std::shared_ptr<data_block::array_type>>(array_buffer_get_backing_store(local_of{value}));
-								return js::array_buffer{
-									std::span<std::byte>{value},
-									js::array_buffer::deleter{
-										[](std::shared_ptr<data_block::array_type>* backing_store, std::byte* /*data*/) -> void {
-											delete backing_store;
-										},
-										backing_store.release()
-									}
-								};
+								return js::array_buffer{std::span<std::byte>{value}};
 							}
 						}(),
 					};

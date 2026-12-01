@@ -109,6 +109,12 @@ struct visit_value : reference_map_t<Reference, reference_map_type> {
 			});
 		}
 
+		// Narrow `value_of` to its `local_of` before visiting
+		template <class Tag, class Accept>
+		auto operator()(this auto& self, value_of<Tag> subject, const Accept& accept) -> accept_target_t<Accept> {
+			return self(local_of{subject}, accept);
+		}
+
 		// Visit operations for non-refable types.
 		template <class Accept>
 		auto operator()(this auto& self, local_of<null_tag> subject, const Accept& accept) -> accept_target_t<Accept> {

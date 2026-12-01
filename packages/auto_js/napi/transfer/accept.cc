@@ -103,11 +103,18 @@ auto accept_basic_napi_value::operator()(error_tag /*tag*/, visit_holder visit, 
 }
 
 // data blocks (array buffer, shared array buffer)
+auto accept_basic_napi_value::operator()(array_buffer_tag tag, visit_holder visit, js::array_buffer&& subject) const
+	-> js::referenceable_value<local_of<array_buffer_tag>> {
+	if (auto value = maybe_make_array_buffer(std::move(subject))) {
+		return js::referenceable_value{*value};
+	} else {
+		return (*this)(tag, visit, std::as_const(subject));
+	}
+}
+
 auto accept_basic_napi_value::operator()(array_buffer_tag /*tag*/, visit_holder /*visit*/, const js::array_buffer& subject) const
 	-> js::referenceable_value<local_of<array_buffer_tag>> {
 	auto view = std::span<const std::byte>{subject};
-	// You could avoid the extra copy for `js::data_block&&` here w/ v8 API. Napi requires the copy
-	// though.
 	// NOLINTNEXTLINE(cppcoreguidelines-init-variables)
 	void* bytes;
 	auto* result = napi::invoke(napi_create_arraybuffer, napi_env{*this}, view.size(), &bytes);
@@ -121,7 +128,7 @@ auto accept_basic_napi_value::operator()(array_buffer_tag /*tag*/, visit_holder 
 
 auto accept_basic_napi_value::operator()(shared_array_buffer_tag /*tag*/, visit_holder /*visit*/, js::shared_array_buffer&& subject) const
 	-> js::referenceable_value<local_of<shared_array_buffer_tag>> {
-	auto value = make_shared_array_buffer(std::move(subject).acquire_ownership(), subject.byte_length());
+	auto value = make_shared_array_buffer(std::move(subject));
 	return js::referenceable_value{value};
 }
 

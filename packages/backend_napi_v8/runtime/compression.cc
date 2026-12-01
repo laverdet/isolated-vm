@@ -31,17 +31,14 @@ constexpr auto default_memory_level = 8;
 
 // output_chunk
 auto output_chunk::release(std::unique_ptr<node_type> chunk) -> js::array_buffer {
-	// TODO: Pointer to pointer. `js::array_buffer` probably needs classic C-style callback w/ data
-	auto deleter = [](node_type* chunk, std::byte* /*data*/) -> void {
-		delete chunk;
-	};
 	const auto written = chunk->header().written;
 	if (written != chunk->size()) {
 		assert(!chunk->header().next);
 		node_type::resize(chunk, written);
 	}
-	auto* raw = chunk.release();
-	return js::array_buffer{raw->elements(), js::array_buffer::deleter{deleter, raw}};
+	auto elements = chunk->elements();
+	auto block = js::data_block{elements.size(), {std::shared_ptr<node_type>{std::move(chunk)}, elements.data()}};
+	return js::array_buffer{std::move(block)};
 }
 
 // output_chunk_list

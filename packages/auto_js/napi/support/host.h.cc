@@ -49,10 +49,11 @@ auto (*maybe_is_string_latin1)(local_of<string_tag> value) -> std::optional<bool
 auto (*maybe_is_shared_array_buffer)(napi_env env, local_of<object_tag> value) -> std::optional<bool> = nullptr;
 
 // 'ArrayBuffer' functions
-auto (*array_buffer_get_backing_store)(local_of<array_buffer_tag> buffer) -> std::shared_ptr<data_block::array_type> = nullptr;
+auto (*maybe_array_buffer_get_backing_store)(local_of<array_buffer_tag> buffer) -> std::optional<std::shared_ptr<data_block::array_type>> = nullptr;
+auto (*maybe_make_array_buffer)(js::array_buffer&& subject) -> std::optional<local_of<array_buffer_tag>> = nullptr;
 
 // 'SharedArrayBuffer' functions
-auto (*make_shared_array_buffer)(js::shared_array_buffer::shared_pointer_type data, std::size_t byte_length) -> local_of<shared_array_buffer_tag> = nullptr;
+auto (*make_shared_array_buffer)(js::shared_array_buffer&& subject) -> local_of<shared_array_buffer_tag> = nullptr;
 auto (*shared_array_buffer_get_byte_length)(local_of<shared_array_buffer_tag> buffer) -> std::size_t = nullptr;
 auto (*shared_array_buffer_get_backing_store)(local_of<shared_array_buffer_tag> buffer) -> std::shared_ptr<data_block::array_type> = nullptr;
 

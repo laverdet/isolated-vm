@@ -11,19 +11,19 @@ constexpr auto indirect_handle_address = [](napi_value value) noexcept -> void* 
 
 // Fast functions which are supported on all platforms
 // nb: Bun exports these v8 functions, but they crash with the `std::bit_cast<v8::Local<T>>` trick.
-auto v8_is_false(napi_env /*env*/, napi_value value) -> bool {
+auto v8_fast_is_false(napi_env /*env*/, napi_value value) -> bool {
 	return std::bit_cast<v8::Local<v8::Value>>(value)->IsFalse();
 }
 
-auto v8_is_null(napi_env /*env*/, napi_value value) -> bool {
+auto v8_fast_is_null(napi_env /*env*/, napi_value value) -> bool {
 	return std::bit_cast<v8::Local<v8::Value>>(value)->IsNull();
 }
 
-auto v8_is_true(napi_env /*env*/, napi_value value) -> bool {
+auto v8_fast_is_true(napi_env /*env*/, napi_value value) -> bool {
 	return std::bit_cast<v8::Local<v8::Value>>(value)->IsTrue();
 }
 
-auto v8_is_undefined(napi_env /*env*/, napi_value value) -> bool {
+auto v8_fast_is_undefined(napi_env /*env*/, napi_value value) -> bool {
 	return std::bit_cast<v8::Local<v8::Value>>(value)->IsUndefined();
 }
 
@@ -61,11 +61,11 @@ auto available_parallelism() -> unsigned {
 }
 
 // Element access
-auto v8_has_element(environment_lock_witness lock, napi_value array, std::uint32_t index) -> bool {
+auto v8_fast_has_element(environment_lock_witness lock, napi_value array, std::uint32_t index) -> bool {
 	return napi::unmaybe(std::bit_cast<v8::Local<v8::Object>>(array)->Has(lock.context(), index));
 }
 
-auto v8_get_element(environment_lock_witness lock, napi_value array, std::uint32_t index) -> napi_value {
+auto v8_fast_get_element(environment_lock_witness lock, napi_value array, std::uint32_t index) -> napi_value {
 	return std::bit_cast<napi_value>(napi::unmaybe(std::bit_cast<v8::Local<v8::Object>>(array)->Get(lock.context(), index)));
 }
 
@@ -156,31 +156,60 @@ auto bun_maybe_is_shared_array_buffer(napi_env env, local_of<object_tag> value) 
 constexpr auto unknown_maybe_is = [](auto...) -> std::optional<bool> { return std::nullopt; };
 
 // 'ArrayBuffer' functions
-auto v8_array_buffer_get_backing_store(local_of<array_buffer_tag> buffer) -> std::shared_ptr<data_block::array_type> {
+auto v8_maybe_array_buffer_get_backing_store(local_of<array_buffer_tag> buffer) -> std::optional<std::shared_ptr<data_block::array_type>> {
 	auto backing_store = std::bit_cast<v8::Local<v8::ArrayBuffer>>(buffer)->GetBackingStore();
 	auto* data = reinterpret_cast<std::byte*>(backing_store->Data());
 	return std::shared_ptr<data_block::array_type>{std::move(backing_store), data};
 };
 
-// 'SharedArrayBuffer' functions
-auto v8_make_shared_array_buffer(js::shared_array_buffer::shared_pointer_type data, std::size_t byte_length) -> local_of<shared_array_buffer_tag> {
+auto v8_maybe_make_array_buffer(js::array_buffer&& subject) -> std::optional<local_of<array_buffer_tag>> {
+	auto byte_length = subject.byte_length();
 	auto backing_store = [ & ] -> auto {
-		// v8 does not call the deleter `byte_length` is zero. So the heap-allocated shared_ptr trick
-		// does not work in that case.
+		// nb: v8 does not call the deleter when `byte_length` is zero.
+		if (byte_length == 0) {
+			return v8::ArrayBuffer::NewBackingStore(nullptr, 0, nullptr, nullptr);
+		} else {
+			auto* data = subject.data();
+			return v8::ArrayBuffer::NewBackingStore(
+				data,
+				byte_length,
+				[](void* /*data*/, std::size_t /*length*/, void* control) -> void {
+					util::destroy_shared_ptr_control_block(control);
+				},
+				util::release_shared_ptr_control_block(std::move(subject).acquire_ownership())
+			);
+		}
+	}();
+	auto array_buffer = v8::ArrayBuffer::New(v8::Isolate::GetCurrent(), std::move(backing_store));
+	return local_of<array_buffer_tag>::from(std::bit_cast<napi_value>(array_buffer));
+};
+
+constexpr auto unknown_maybe_array_buffer_get_backing_store = [](local_of<array_buffer_tag> /*buffer*/) -> std::optional<std::shared_ptr<data_block::array_type>> {
+	return std::nullopt;
+};
+
+// NOLINTNEXTLINE(cppcoreguidelines-rvalue-reference-param-not-moved)
+constexpr auto unknown_maybe_make_array_buffer = [](js::array_buffer&& /*subject*/) -> std::optional<local_of<array_buffer_tag>> {
+	return std::nullopt;
+};
+
+// 'SharedArrayBuffer' functions
+auto v8_make_shared_array_buffer(js::shared_array_buffer&& subject) -> local_of<shared_array_buffer_tag> {
+	auto byte_length = subject.byte_length();
+	auto backing_store = [ & ] -> auto {
+		// nb: v8 does not call the deleter when `byte_length` is zero.
 		if (byte_length == 0) {
 			return v8::SharedArrayBuffer::NewBackingStore(nullptr, 0, nullptr, nullptr);
 		} else {
-			auto holder = std::make_unique<js::shared_array_buffer::shared_pointer_type>(std::move(data));
-			auto backing_store = v8::SharedArrayBuffer::NewBackingStore(
-				holder->get(),
+			auto* data = subject.data();
+			return v8::SharedArrayBuffer::NewBackingStore(
+				data,
 				byte_length,
-				[](void* /*data*/, std::size_t /*length*/, void* param) -> void {
-					delete static_cast<js::shared_array_buffer::shared_pointer_type*>(param);
+				[](void* /*data*/, std::size_t /*length*/, void* control) -> void {
+					util::destroy_shared_ptr_control_block(control);
 				},
-				holder.get()
+				util::release_shared_ptr_control_block(std::move(subject).acquire_ownership())
 			);
-			std::ignore = holder.release();
-			return backing_store;
 		}
 	}();
 	auto shared_array_buffer = v8::SharedArrayBuffer::New(v8::Isolate::GetCurrent(), std::move(backing_store));
@@ -299,12 +328,12 @@ auto initialize_host_environment(napi_env env) -> void {
 				has_extended_fast_is_functions = true;
 				host_available_parallelism = node_available_parallelism;
 				host_current_isolate = v8_current_isolate;
-				fast_get_element = v8_get_element;
-				fast_has_element = v8_has_element;
-				fast_is_false = v8_is_false;
-				fast_is_null = v8_is_null;
-				fast_is_true = v8_is_true;
-				fast_is_undefined = v8_is_undefined;
+				fast_get_element = v8_fast_get_element;
+				fast_has_element = v8_fast_has_element;
+				fast_is_false = v8_fast_is_false;
+				fast_is_null = v8_fast_is_null;
+				fast_is_true = v8_fast_is_true;
+				fast_is_undefined = v8_fast_is_undefined;
 				host_throw_uncaught_exception = napi_fatal_exception;
 				host_uv_dlclose = node_uv_dlclose;
 				host_uv_dlerror = node_uv_dlerror;
@@ -322,8 +351,9 @@ auto initialize_host_environment(napi_env env) -> void {
 				make_sab_typed_array_of<std::uint32_t> = v8_make_sab_typed_array_of<std::uint32_t>;
 				make_sab_typed_array_of<std::uint64_t> = v8_make_sab_typed_array_of<std::uint64_t>;
 				make_sab_typed_array_of<std::uint8_t> = v8_make_sab_typed_array_of<std::uint8_t>;
-				array_buffer_get_backing_store = v8_array_buffer_get_backing_store;
 				make_shared_array_buffer = v8_make_shared_array_buffer;
+				maybe_array_buffer_get_backing_store = v8_maybe_array_buffer_get_backing_store;
+				maybe_make_array_buffer = v8_maybe_make_array_buffer;
 				maybe_is_number_int32 = v8_is_number_int32;
 				maybe_is_shared_array_buffer = node_api_maybe_is_shared_array_buffer;
 				maybe_is_string_latin1 = v8_is_string_one_byte;
@@ -356,8 +386,9 @@ auto initialize_host_environment(napi_env env) -> void {
 				make_sab_typed_array_of<std::uint32_t> = unknown_sab_throw<local_of<typed_array_tag_of<std::uint32_t>>>;
 				make_sab_typed_array_of<std::uint64_t> = unknown_sab_throw<local_of<typed_array_tag_of<std::uint64_t>>>;
 				make_sab_typed_array_of<std::uint8_t> = unknown_sab_throw<local_of<typed_array_tag_of<std::uint8_t>>>;
-				array_buffer_get_backing_store = nullptr;
 				make_shared_array_buffer = unknown_sab_throw<local_of<shared_array_buffer_tag>>;
+				maybe_array_buffer_get_backing_store = unknown_maybe_array_buffer_get_backing_store;
+				maybe_make_array_buffer = unknown_maybe_make_array_buffer;
 				maybe_is_number_int32 = unknown_maybe_is;
 				maybe_is_shared_array_buffer = unknown_maybe_is;
 				maybe_is_string_latin1 = unknown_maybe_is;

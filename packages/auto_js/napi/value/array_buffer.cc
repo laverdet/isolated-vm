@@ -9,6 +9,16 @@ auto value_for_data_block::detach() const -> void {
 	napi::invoke0(napi_detach_arraybuffer, env(), napi_value{*this});
 }
 
+value_for_data_block::operator js::data_block() const {
+	// nb: Unqualified `value_of` here is the injected-class-name of the `value_of<object_tag>` base,
+	// not the template, so the deduction guide never runs.
+	if (is_data_block_array_buffer(env(), local_of{*this})) {
+		return js::data_block{napi::value_of{lock(), local_of{*this}.cast(array_buffer_tag{})}};
+	} else {
+		return js::data_block{napi::value_of{lock(), local_of{*this}.cast(shared_array_buffer_tag{})}};
+	}
+}
+
 value_for_data_block::operator std::span<std::byte>() const {
 	// NOLINTNEXTLINE(cppcoreguidelines-init-variables)
 	void* bytes;
@@ -23,11 +33,22 @@ value_for_array_buffer::operator js::array_buffer() const {
 	return js::array_buffer{std::span<std::byte>{*this}};
 }
 
+value_for_array_buffer::operator js::data_block() const {
+	auto bytes = std::span<std::byte>{*this};
+	if (auto backing_store = maybe_array_buffer_get_backing_store(local_of{*this})) {
+		return js::data_block{bytes.size(), *std::move(backing_store)};
+	} else {
+		return js::data_block{bytes};
+	}
+}
+
 // `value_for_shared_array_buffer`
 value_for_shared_array_buffer::operator js::shared_array_buffer() const {
-	auto byte_length = shared_array_buffer_get_byte_length(local_of{*this});
-	auto backing_store = shared_array_buffer_get_backing_store(local_of{*this});
-	return js::shared_array_buffer{byte_length, std::move(backing_store)};
+	return js::shared_array_buffer{js::data_block{*this}};
+}
+
+value_for_shared_array_buffer::operator js::data_block() const {
+	return js::data_block{shared_array_buffer_get_byte_length(local_of{*this}), shared_array_buffer_get_backing_store(local_of{*this})};
 }
 
 // `local_for_typed_array`
@@ -68,7 +89,7 @@ auto value_for_typed_array::make_bound(environment_lock_witness lock, local_of<t
 
 // `local_for_data_view`
 auto local_for_data_view::make(environment_lock_witness lock, local_of<data_block_tag> buffer, std::size_t byte_offset, std::size_t length) -> local_of<data_view_tag> {
-	if (napi::invoke(napi_is_arraybuffer, napi_env{lock}, buffer)) {
+	if (is_data_block_array_buffer(napi_env{lock}, buffer)) {
 		return make(lock, local_of<array_buffer_tag>::from(buffer), byte_offset, length);
 	} else {
 		return make(lock, local_of<shared_array_buffer_tag>::from(buffer), byte_offset, length);
