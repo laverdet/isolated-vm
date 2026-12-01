@@ -1,6 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference -- For `@isolated/runtime` tests
 /// <reference path="./rt.d.ts" preserve="true" />
-import type { AbstractModule, Module, Realm, Reference, Script } from "@isolated-vm/experimental";
+import type { AbstractModule, Compiler, Module, Realm, Reference, Script } from "@isolated-vm/experimental";
 import { afterEach } from "node:test";
 import { Agent, Capability, expect, expectComplete } from "@isolated-vm/experimental";
 import { makeCompositeLinker, makeLocalFileSystemLinker, makeStaticLinker } from "@isolated-vm/experimental/utility/linker";
@@ -19,7 +19,7 @@ export interface TestAgentOptions extends Agent.CreateOptions {
 	packages?: ImportMeta;
 }
 
-export interface UnsafeModuleOptions extends Agent.CompileModuleOptions, Module.EvaluateOptions {
+export interface UnsafeModuleOptions extends Compiler.CompileModuleOptions, Module.EvaluateOptions {
 	/** Module source placed before the function, for its imports */
 	prelude?: string;
 }

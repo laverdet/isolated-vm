@@ -12,7 +12,7 @@ const ObjectDefineGetter = makeFreeFunction(Object.prototype.__defineGetter__ as
 // @ts-expect-error
 const ObjectDefineSetter = makeFreeFunction(Object.prototype.__defineSetter__ as DefineSetter);
 
-function set(target: object, key: string, value: (...args: any[]) => unknown) {
+function set(target: object, key: string, value: (...args: never[]) => unknown) {
 	ObjectDefineProperty(value, "name", { value: key, configurable: true });
 	ObjectDefineProperty(target, key, { value, writable: true, configurable: true });
 }
