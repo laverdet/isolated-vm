@@ -365,6 +365,15 @@ jobs:
           ls -lah "$SO_PATH"
           ldd "$SO_PATH" 2>&1 | grep -v 'Error relocating'
           nm -guC "$SO_PATH"
+      - if: runner.os == 'macOS'
+        name: Symbols [macOS]
+        run: |
+          set -ux
+          DYLIB_PATH="build/packages/backend_napi_v8/backend_napi_v8.$(triplet_util -t "$TRIPLET" %p).node"
+          ls -la "$DYLIB_PATH"
+          ls -lah "$DYLIB_PATH"
+          otool -L "$DYLIB_PATH"
+          nm -guC "$DYLIB_PATH"
       - if: runner.os == 'Windows'
         name: Symbols [Windows]
         run: |
