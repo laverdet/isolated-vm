@@ -24,14 +24,14 @@ might be interesting to you.
 
 ```ts
 // $ cat example.mts
-import { Agent, expect, expectComplete } from "@isolated-vm/experimental";
+import { Agent, Capability, expect, expectComplete } from "@isolated-vm/experimental";
 import { makeStaticLinker } from "@isolated-vm/experimental/utility/linker";
 
-const agent = await Agent.create();
+await using agent = await Agent.create();
 const realm = expect(await agent.createRealm());
 const log = expect(await realm.createCapability(
 	{
-		log(...args: unknown[]) { console.log(">", ...args); },
+		log: Capability.void((...args: unknown[]) => { console.log(">", ...args); }),
 	},
 	{ origin: "example:log" },
 ));
