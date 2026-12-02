@@ -177,6 +177,11 @@ if(WIN32)
 		set(NODE_ARCH x64)
 	endif()
 	target_link_directories(${backend_napi_v8} PUBLIC ${NODE_DIST_DIR}/win-${NODE_ARCH})
+	# Windows `.pdb` file for debug symbols. CMake's link rule appends its own `/pdb:` after these
+	# flags, so the PDB takes the default name. `/DEBUG` disables `/OPT:REF` & `/OPT:ICF` by default,
+	# so they're turned back on.
+	set(LOCAL_BACKEND_PDB "${CMAKE_CURRENT_BINARY_DIR}/backend_napi_v8.${HOST_PLATFORM}.pdb")
+	target_link_options(${backend_napi_v8} PRIVATE LINKER:/DEBUG LINKER:/OPT:REF LINKER:/OPT:ICF)
 endif()
 
 # Install
@@ -187,15 +192,30 @@ if(IVM_INSTALL STREQUAL artifacts)
 	# Copy to `artifacts`; `auto_js prepublish` will generate the real `package.json` at release time.
 	# We still need the placeholder `package.json` for testing.
 	set(LOCAL_BACKEND_PACKAGE "${CMAKE_CURRENT_BINARY_DIR}/artifacts/${HOST_PLATFORM}")
-	add_custom_command(
-		TARGET backend_napi_v8 POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
-		"${CMAKE_CURRENT_BINARY_DIR}/backend_napi_v8.${HOST_PLATFORM}.node"
-		"${LOCAL_BACKEND_PACKAGE}/")
-	if(WIN32)
+	set(LOCAL_BACKEND_BINARY "${CMAKE_CURRENT_BINARY_DIR}/backend_napi_v8.${HOST_PLATFORM}.node")
+	if(APPLE)
+		# macOS `.dSYM` bundle for debug symbols
+		find_program(DSYMUTIL dsymutil REQUIRED)
+		add_custom_command(
+			TARGET backend_napi_v8 POST_BUILD
+			COMMAND ${DSYMUTIL} "${LOCAL_BACKEND_BINARY}" -o "${LOCAL_BACKEND_PACKAGE}/backend_napi_v8.${HOST_PLATFORM}.node.dSYM"
+			COMMAND ${CMAKE_STRIP} -x -o "${LOCAL_BACKEND_PACKAGE}/backend_napi_v8.${HOST_PLATFORM}.node" "${LOCAL_BACKEND_BINARY}")
+	elseif(LINUX)
+		# Linux `.debug` file for debug symbols
+		set(LOCAL_BACKEND_DEBUG "${LOCAL_BACKEND_PACKAGE}/backend_napi_v8.${HOST_PLATFORM}.node.debug")
+		add_custom_command(
+			TARGET backend_napi_v8 POST_BUILD
+			COMMAND ${CMAKE_OBJCOPY} --only-keep-debug "${LOCAL_BACKEND_BINARY}" "${LOCAL_BACKEND_DEBUG}"
+			COMMAND ${CMAKE_OBJCOPY} --strip-all "--add-gnu-debuglink=${LOCAL_BACKEND_DEBUG}" "${LOCAL_BACKEND_BINARY}" "${LOCAL_BACKEND_PACKAGE}/backend_napi_v8.${HOST_PLATFORM}.node")
+	elseif(WIN32)
 		add_custom_command(
 			TARGET backend_napi_v8 POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
+			"${LOCAL_BACKEND_BINARY}"
 			"${CMAKE_CURRENT_BINARY_DIR}/backend_napi_v8.${HOST_PLATFORM}.lib"
+			"${LOCAL_BACKEND_PDB}"
 			"${LOCAL_BACKEND_PACKAGE}/")
+	else()
+		message(FATAL_ERROR "Unsupported platform")
 	endif()
 elseif(IVM_INSTALL STREQUAL link)
 	# Setup development package

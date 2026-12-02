@@ -146,9 +146,11 @@ case "$CONFIG" in
 		fi
 		;;
 	release)
+		# gn defaults `symbol_level` to 2 on macOS & Windows
 		GN_ARGS+=(
 			dcheck_always_on=false
 			is_debug=false
+			symbol_level=0
 		)
 		;;
 esac

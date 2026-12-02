@@ -360,27 +360,33 @@ jobs:
         name: Symbols [Linux]
         run: |
           set -ux
-          SO_PATH="build/packages/backend_napi_v8/backend_napi_v8.$(triplet_util -t "$TRIPLET" %p).node"
+          PLATFORM=$(triplet_util -t "$TRIPLET" %p)
+          SO_PATH="build/packages/backend_napi_v8/artifacts/$PLATFORM/backend_napi_v8.$PLATFORM.node"
           ls -la "$SO_PATH"
           ls -lah "$SO_PATH"
+          ls -lah "$SO_PATH.debug"
           ldd "$SO_PATH" 2>&1 | grep -v 'Error relocating'
-          nm -guC "$SO_PATH"
+          nm -guCD "$SO_PATH"
       - if: runner.os == 'macOS'
         name: Symbols [macOS]
         run: |
           set -ux
-          DYLIB_PATH="build/packages/backend_napi_v8/backend_napi_v8.$(triplet_util -t "$TRIPLET" %p).node"
+          PLATFORM=$(triplet_util -t "$TRIPLET" %p)
+          DYLIB_PATH="build/packages/backend_napi_v8/artifacts/$PLATFORM/backend_napi_v8.$PLATFORM.node"
           ls -la "$DYLIB_PATH"
           ls -lah "$DYLIB_PATH"
+          du -sh "$DYLIB_PATH.dSYM"
           otool -L "$DYLIB_PATH"
           nm -guC "$DYLIB_PATH"
       - if: runner.os == 'Windows'
         name: Symbols [Windows]
         run: |
           set -ux
-          DLL_PATH="build/packages/backend_napi_v8/backend_napi_v8.$(triplet_util -t "$TRIPLET" %p).node"
+          PLATFORM=$(triplet_util -t "$TRIPLET" %p)
+          DLL_PATH="build/packages/backend_napi_v8/artifacts/$PLATFORM/backend_napi_v8.$PLATFORM.node"
           ls -la "$DLL_PATH"
           ls -lah "$DLL_PATH"
+          ls -lah "${DLL_PATH%.node}.pdb"
           dependencies.exe -imports "$DLL_PATH"
 
       # Upload build artifacts
