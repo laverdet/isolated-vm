@@ -110,7 +110,7 @@ tasks:
     command: |
       set -eux;
       set -a; source "$ENV_FILE";
-      rm -rf "${BUILD_DIR:?}/isolated_vm" || true
+      rm -rf "${BUILD_DIR:-build}/isolated_vm" || true
     problemMatcher: []
     presentation:
       close: true
@@ -129,8 +129,8 @@ tasks:
         -DCMAKE_BUILD_TYPE=${input:ivm_target} \
         -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
         ${ECO_STD:+"-DCMAKE_CXX_STDLIB_MODULES_JSON=${ECO_STD}"} \
-        -G Ninja -B "$BUILD_DIR/isolated_vm"
-      ln -sf "$BUILD_DIR/isolated_vm/compile_commands.json"
+        -G Ninja -B "${BUILD_DIR:-build}/isolated_vm"
+      ln -sf "${BUILD_DIR:-build}/isolated_vm/compile_commands.json"
     dependsOn:
       - 'cmake: clean'
     problemMatcher: []
@@ -151,17 +151,17 @@ tasks:
         -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-        -G Ninja -B "$BUILD_DIR/isolated_vm"
+        -G Ninja -B "${BUILD_DIR:-build}/isolated_vm"
       cmake \
         -DTEST_STDLIB=stl \
         -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \
         -DCMAKE_BUILD_TYPE=Release \
-        -G Ninja -B "$BUILD_DIR/isolated_vm/for_stl"
+        -G Ninja -B "${BUILD_DIR:-build}/isolated_vm/for_stl"
       cmake \
         -DTEST_STDLIB=libc++ \
         -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \
         -DCMAKE_BUILD_TYPE=Release \
-        -G Ninja -B "$BUILD_DIR/isolated_vm/for_libcxx"
+        -G Ninja -B "${BUILD_DIR:-build}/isolated_vm/for_libcxx"
       echo 'Build with:'
       echo 'ninja -C isolated_vm backend_napi_v8 && ninja -C isolated_vm/for_stl backend_napi_v8 && ninja -C isolated_vm/for_libcxx backend_napi_v8'
     problemMatcher: []
@@ -174,7 +174,7 @@ tasks:
     command: |
       set -eux;
       set -a; source "$ENV_FILE";
-      ninja -C "$BUILD_DIR/isolated_vm" backend_napi_v8
+      ninja -C "${BUILD_DIR:-build}/isolated_vm" backend_napi_v8
     problemMatcher: $gcc
     presentation:
       clear: true

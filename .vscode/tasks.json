@@ -105,7 +105,7 @@
     {
       "label": "cmake: clean",
       "type": "shell",
-      "command": "set -eux;\nset -a; source \"$ENV_FILE\";\nrm -rf \"${BUILD_DIR:?}/isolated_vm\" || true\n",
+      "command": "set -eux;\nset -a; source \"$ENV_FILE\";\nrm -rf \"${BUILD_DIR:-build}/isolated_vm\" || true\n",
       "problemMatcher": [],
       "presentation": {
         "close": true,
@@ -118,7 +118,7 @@
     {
       "label": "cmake: configure",
       "type": "shell",
-      "command": "set -eux; reset;\nset -a; source \"$ENV_FILE\"; source \"$V8_BUNDLE_PATH/env\"\ncmake \\\n  -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \\\n  -DCMAKE_BUILD_TYPE=${input:ivm_target} \\\n  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \\\n  ${ECO_STD:+\"-DCMAKE_CXX_STDLIB_MODULES_JSON=${ECO_STD}\"} \\\n  -G Ninja -B \"$BUILD_DIR/isolated_vm\"\nln -sf \"$BUILD_DIR/isolated_vm/compile_commands.json\"\n",
+      "command": "set -eux; reset;\nset -a; source \"$ENV_FILE\"; source \"$V8_BUNDLE_PATH/env\"\ncmake \\\n  -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \\\n  -DCMAKE_BUILD_TYPE=${input:ivm_target} \\\n  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \\\n  ${ECO_STD:+\"-DCMAKE_CXX_STDLIB_MODULES_JSON=${ECO_STD}\"} \\\n  -G Ninja -B \"${BUILD_DIR:-build}/isolated_vm\"\nln -sf \"${BUILD_DIR:-build}/isolated_vm/compile_commands.json\"\n",
       "dependsOn": [
         "cmake: clean"
       ],
@@ -136,7 +136,7 @@
     {
       "label": "cmake: configure stdlib compat",
       "type": "shell",
-      "command": "set -eux; reset;\nset -a; source \"$ENV_FILE\"; source \"$V8_BUNDLE_PATH/env\"\ncmake \\\n  -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \\\n  -DCMAKE_BUILD_TYPE=Release \\\n  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \\\n  -G Ninja -B \"$BUILD_DIR/isolated_vm\"\ncmake \\\n  -DTEST_STDLIB=stl \\\n  -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \\\n  -DCMAKE_BUILD_TYPE=Release \\\n  -G Ninja -B \"$BUILD_DIR/isolated_vm/for_stl\"\ncmake \\\n  -DTEST_STDLIB=libc++ \\\n  -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \\\n  -DCMAKE_BUILD_TYPE=Release \\\n  -G Ninja -B \"$BUILD_DIR/isolated_vm/for_libcxx\"\necho 'Build with:'\necho 'ninja -C isolated_vm backend_napi_v8 && ninja -C isolated_vm/for_stl backend_napi_v8 && ninja -C isolated_vm/for_libcxx backend_napi_v8'\n",
+      "command": "set -eux; reset;\nset -a; source \"$ENV_FILE\"; source \"$V8_BUNDLE_PATH/env\"\ncmake \\\n  -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \\\n  -DCMAKE_BUILD_TYPE=Release \\\n  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \\\n  -G Ninja -B \"${BUILD_DIR:-build}/isolated_vm\"\ncmake \\\n  -DTEST_STDLIB=stl \\\n  -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \\\n  -DCMAKE_BUILD_TYPE=Release \\\n  -G Ninja -B \"${BUILD_DIR:-build}/isolated_vm/for_stl\"\ncmake \\\n  -DTEST_STDLIB=libc++ \\\n  -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \\\n  -DCMAKE_BUILD_TYPE=Release \\\n  -G Ninja -B \"${BUILD_DIR:-build}/isolated_vm/for_libcxx\"\necho 'Build with:'\necho 'ninja -C isolated_vm backend_napi_v8 && ninja -C isolated_vm/for_stl backend_napi_v8 && ninja -C isolated_vm/for_libcxx backend_napi_v8'\n",
       "problemMatcher": [],
       "icon": {
         "id": "wrench"
@@ -145,7 +145,7 @@
     {
       "label": "ninja: build",
       "type": "shell",
-      "command": "set -eux;\nset -a; source \"$ENV_FILE\";\nninja -C \"$BUILD_DIR/isolated_vm\" backend_napi_v8\n",
+      "command": "set -eux;\nset -a; source \"$ENV_FILE\";\nninja -C \"${BUILD_DIR:-build}/isolated_vm\" backend_napi_v8\n",
       "problemMatcher": "$gcc",
       "presentation": {
         "clear": true,
