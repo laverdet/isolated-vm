@@ -30,15 +30,21 @@ export class isolate_lock_witness : public null_lock_witness {
 // to call signature, through `context_lock_witness_of`.
 template <class Agent, class Implements>
 struct isolate_lock_implements {
-		isolate_lock_implements(isolate_lock_witness& /*witness*/, Agent& /*agent*/) {}
+		isolate_lock_implements(isolate_lock_witness /*witness*/, Agent& /*agent*/) {}
+		explicit isolate_lock_implements(const Implements& /*implements*/) {}
+		// NOLINTNEXTLINE(cppcoreguidelines-rvalue-reference-param-not-moved)
+		explicit isolate_lock_implements(Implements&& /*implements*/) {}
 };
 
 template <class Agent, std::constructible_from<isolate_lock_witness, Agent&> Implements>
 struct isolate_lock_implements<Agent, Implements> : Implements {
-		isolate_lock_implements(isolate_lock_witness& witness, Agent& agent) : Implements{witness, agent} {}
+		isolate_lock_implements(isolate_lock_witness witness, Agent& agent) : Implements{witness, agent} {}
+		explicit isolate_lock_implements(const Implements& implements) : Implements{implements} {}
+		explicit isolate_lock_implements(Implements&& implements) : Implements{std::move(implements)} {}
 };
 
-// Isolate lock witness with backing agent host reference
+// Isolate lock witness with backing agent host reference. Locks are not copied, only downgraded:
+// from a context lock, or to a base agent.
 export template <class Agent, class... Implements>
 class isolate_lock_witness_of
 		: public util::pointer_facade,
@@ -47,10 +53,31 @@ class isolate_lock_witness_of
 	public:
 		using isolate_lock_witness::isolate;
 
-		isolate_lock_witness_of(isolate_lock_witness& witness, Agent& agent) :
+		isolate_lock_witness_of(isolate_lock_witness witness, Agent& agent) :
 				isolate_lock_witness{witness},
 				isolate_lock_implements<Agent, Implements>{witness, agent}...,
 				agent_{agent} {}
+
+		isolate_lock_witness_of(const isolate_lock_witness_of&) = delete;
+		isolate_lock_witness_of(isolate_lock_witness_of&&) = delete;
+		~isolate_lock_witness_of() = default;
+		auto operator=(const isolate_lock_witness_of&) -> isolate_lock_witness_of& = delete;
+		auto operator=(isolate_lock_witness_of&&) -> isolate_lock_witness_of& = delete;
+
+		// Downgrade from a context lock, taking its `Implements`
+		template <class Derived, class... More>
+		// NOLINTNEXTLINE(google-explicit-constructor)
+		isolate_lock_witness_of(const context_lock_witness_of<Derived, More...>& lock) :
+				isolate_lock_witness{lock},
+				isolate_lock_implements<Agent, Implements>{lock}...,
+				agent_{*lock} {}
+
+		template <class Derived, class... More>
+		// NOLINTNEXTLINE(google-explicit-constructor)
+		isolate_lock_witness_of(context_lock_witness_of<Derived, More...>&& lock) :
+				isolate_lock_witness{lock},
+				isolate_lock_implements<Agent, Implements>{std::move(lock)}...,
+				agent_{*lock} {}
 
 		[[nodiscard]] auto operator*() const -> Agent& { return agent_; }
 
@@ -105,7 +132,7 @@ export class isolate_unlock {
 // Context lock witness
 export class context_lock_witness : public isolate_lock_witness {
 	private:
-		context_lock_witness(isolate_lock_witness& lock, v8::Local<v8::Context> context) :
+		context_lock_witness(isolate_lock_witness lock, v8::Local<v8::Context> context) :
 				isolate_lock_witness{lock},
 				context_{context} {}
 
@@ -130,24 +157,29 @@ class context_lock_witness_of
 	public:
 		using context_lock_witness::isolate;
 
-		context_lock_witness_of(context_lock_witness& witness, Agent& agent) :
+		context_lock_witness_of(context_lock_witness witness, Agent& agent) :
 				context_lock_witness{witness},
 				Implements{util::slice(witness), agent}...,
 				agent_{agent} {}
 
-		context_lock_witness_of(context_lock_witness& witness, const isolate_lock_witness_of<Agent, Implements...>& lock) :
+		context_lock_witness_of(context_lock_witness witness, const isolate_lock_witness_of<Agent, Implements...>& lock) :
 				context_lock_witness_of{witness, *lock} {}
 
-		template <std::derived_from<Agent> Derived, class... More>
-			requires(... && std::derived_from<context_lock_witness_of<Derived, More...>, Implements>)
+		context_lock_witness_of(const context_lock_witness_of&) = delete;
+		context_lock_witness_of(context_lock_witness_of&&) = delete;
+		~context_lock_witness_of() = default;
+		auto operator=(const context_lock_witness_of&) -> context_lock_witness_of& = delete;
+		auto operator=(context_lock_witness_of&&) -> context_lock_witness_of& = delete;
+
+		// Downgrade to a base agent, taking the `Implements`
+		template <class Derived, class... More>
 		// NOLINTNEXTLINE(google-explicit-constructor)
 		context_lock_witness_of(const context_lock_witness_of<Derived, More...>& lock) :
 				context_lock_witness{lock},
 				Implements{lock}...,
 				agent_{*lock} {}
 
-		template <std::derived_from<Agent> Derived, class... More>
-			requires(... && std::derived_from<context_lock_witness_of<Derived, More...>, Implements>)
+		template <class Derived, class... More>
 		// NOLINTNEXTLINE(google-explicit-constructor)
 		context_lock_witness_of(context_lock_witness_of<Derived, More...>&& lock) :
 				context_lock_witness{lock},
@@ -161,7 +193,7 @@ class context_lock_witness_of
 };
 
 template <class Agent, class... Implements>
-context_lock_witness_of(context_lock_witness&, const isolate_lock_witness_of<Agent, Implements...>&) -> context_lock_witness_of<Agent, Implements...>;
+context_lock_witness_of(context_lock_witness, const isolate_lock_witness_of<Agent, Implements...>&) -> context_lock_witness_of<Agent, Implements...>;
 
 // Enters the context.
 export class context_managed_lock : public context_lock_witness {

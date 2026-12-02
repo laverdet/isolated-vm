@@ -66,28 +66,6 @@ auto realm_handle::create_capability(const environment::lock& lock, capability_i
 	return module_handle::create_capability(lock, *this, std::move(capability_interface), std::move(options));
 }
 
-auto realm_handle::instantiate_runtime(const environment::lock& lock) -> forward_promise_type {
-	auto [ promise, resolver ] = make_promise(
-		lock,
-		[](const environment::lock& lock, js::iv8::shared_remote<js::iv8::module_record> module_record) -> auto {
-			return js::forward{module_handle::class_template(lock)->construct(lock, std::move(module_record))};
-		}
-	);
-	agent_.schedule(
-		[ realm = realm_ ](
-			const agent_handle::lock& lock,
-			auto resolver
-		) -> void {
-			auto module_record = context_scope_operation(lock, realm->deref(lock), [ & ](const realm_scope& realm) -> auto {
-				return make_shared_remote(lock, lock->environment().instantiate_runtime(realm));
-			});
-			resolver(module_record);
-		},
-		std::move(resolver)
-	);
-	return js::forward{promise};
-}
-
 auto realm_handle::snapshot_modules(const environment::lock& lock) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(
 		lock,
@@ -148,7 +126,6 @@ auto realm_handle::class_template(const environment::lock& lock) -> js::napi::lo
 			js::class_constructor{util::cw<"Realm">},
 			js::class_method{util::cw<"acquireGlobalObject">, util::fn<&realm_handle::acquire_global_object>},
 			js::class_method{util::cw<"createCapability">, util::fn<&realm_handle::create_capability>},
-			js::class_method{util::cw<"instantiateRuntime">, util::fn<&realm_handle::instantiate_runtime>},
 			js::class_method{util::cw<"snapshotModules">, util::fn<&realm_handle::snapshot_modules>},
 		}
 	);

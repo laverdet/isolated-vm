@@ -124,6 +124,22 @@ auto agent_handle_value::compile_script(const environment::lock& lock, js::strin
 	return script_handle::compile_script(lock, agent_, std::move(source_text), std::move(options));
 }
 
+auto agent_handle_value::instantiate_runtime(const environment::lock& lock) -> forward_promise_type {
+	auto [ promise, resolver ] = make_promise(
+		lock,
+		[](const environment::lock& lock, js::iv8::shared_remote<js::iv8::module_record> module_record) -> auto {
+			return js::forward{module_handle::class_template(lock)->construct(lock, std::move(module_record))};
+		}
+	);
+	agent_.schedule(
+		[](const agent_handle::lock& lock, auto resolver) -> void {
+			resolver(make_shared_remote(lock, lock->environment().instantiate_runtime(lock)));
+		},
+		std::move(resolver)
+	);
+	return js::forward{promise};
+}
+
 auto agent_handle_value::dispose_async(const environment::lock& lock) -> forward_promise_type {
 	if (disposed_) {
 		return js::forward{disposed_.get(lock)};
@@ -146,6 +162,7 @@ auto agent_handle_value::class_template(const environment::lock& lock) -> js::na
 			js::class_method{util::cw<"compileScript">, util::fn<&agent_handle_value::compile_script>},
 			js::class_method{util::cw<"createRealm">, util::fn<&agent_handle_value::create_realm>},
 			js::class_method{util::cw<"disposeAsync">, util::fn<&agent_handle_value::dispose_async>},
+			js::class_method{util::cw<"instantiateRuntime">, util::fn<&agent_handle_value::instantiate_runtime>},
 			js::class_static{util::cw<"create">, &create},
 		}
 	);

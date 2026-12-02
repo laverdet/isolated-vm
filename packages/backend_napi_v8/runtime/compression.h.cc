@@ -164,7 +164,7 @@ export class compressor_handle {
 
 		auto write(js::local_span<const char> input) -> codec_result;
 		auto flush() -> output_chunk_list::range_type;
-		static auto class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<compressor_handle>>;
+		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<compressor_handle>>;
 
 	private:
 		zlib_deflate stream_;
@@ -177,7 +177,7 @@ export class decompressor_handle {
 
 		auto write(js::local_span<const char> input) -> codec_result;
 		[[nodiscard]] auto flush() const -> output_chunk_list::range_type;
-		static auto class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<decompressor_handle>>;
+		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<decompressor_handle>>;
 
 	private:
 		zlib_inflate stream_;

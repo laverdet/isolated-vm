@@ -114,7 +114,7 @@ runtime_interface::runtime_interface(std::monostate /*nothing*/, const agent_loc
 		update_url_{make_unique_remote(lock, js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{update_url}, lock))} {
 }
 
-auto runtime_interface::instantiate(const realm_scope& lock) -> v8::Local<js::iv8::module_record> {
+auto runtime_interface::instantiate(const agent_lock& lock) -> v8::Local<js::iv8::module_record> {
 	auto make_interface = [ & ] -> auto {
 		return std::tuple{
 			std::pair{util::cw<"clockTime">, clock_time_->deref(util::slice(lock))},

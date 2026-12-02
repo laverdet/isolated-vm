@@ -69,6 +69,7 @@ export class Agent {
 	compileModule(code: string, options?: Compiler.CompileModuleOptions): Promise<MaybeCompletionOf<Module>>;
 	compileScript(code: string, options?: Compiler.CompileScriptOptions): Promise<MaybeCompletionOf<Script>>;
 	createRealm(): Promise<Realm | null>;
+	instantiateRuntime(): Promise<Module | null>;
 	static create(options?: Agent.CreateOptions): Promise<Agent>;
 }
 
@@ -139,7 +140,6 @@ export class Realm {
 	protected constructor(secret: Secret, ...args: unknown[]);
 	acquireGlobalObject(): Promise<Reference>;
 	createCapability(capability: Realm.CapabilityInterface, options: Realm.CreateCapabilityOptions): Promise<Module | null>;
-	instantiateRuntime(): Promise<Module | null>;
 	snapshotModules(): Promise<[ specifier: string, module: Module ][] | null>;
 }
 

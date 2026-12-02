@@ -38,7 +38,7 @@ export class reference_handle {
 		// Host [nodejs] `Reference` class
 		static auto class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<reference_handle>>;
 		// Runtime [v8] `Reference` class
-		static auto class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>>;
+		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>>;
 
 	private:
 		agent_handle agent_;

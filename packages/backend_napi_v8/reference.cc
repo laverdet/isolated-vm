@@ -270,7 +270,7 @@ auto reference_handle::invoke(const environment::lock& lock, js::forward<js::nap
 	return js::forward{promise};
 }
 
-auto reference_handle::class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>> {
+auto reference_handle::class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>> {
 	auto constructor = [](const realm_scope& lock, js::forward<v8::Local<v8::Value>> value) -> reference_handle {
 		return reference_handle{lock, agent_handle{*lock}, get_context_shared_remote(lock), *value};
 	};

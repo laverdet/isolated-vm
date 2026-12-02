@@ -1,4 +1,4 @@
-// Type declarations `realm.instantiateRuntime()` which can be linked in the runtime.
+// Type declarations `agent.instantiateRuntime()` which can be linked in the runtime.
 declare module "isolated-vm:runtime" {
 	export type BufferSource = ArrayBuffer | ArrayBufferView<ArrayBuffer>;
 	export type AllowSharedBufferSource = ArrayBufferLike | ArrayBufferView<ArrayBufferLike>;

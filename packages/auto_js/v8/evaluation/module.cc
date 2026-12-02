@@ -60,51 +60,36 @@ auto module_record::compile(context_lock_witness lock, v8::Local<v8::String> sou
 }
 
 auto module_record::create_synthetic(
-	context_lock_witness lock,
+	isolate_lock_witness lock,
 	v8::Local<v8::String> module_name,
 	std::span<const v8::Local<v8::String>> export_names,
-	std::span<const v8::Local<v8::Data>> export_values
+	std::span<const v8::Local<v8::Template>> export_values
 ) -> v8::Local<module_record> {
-	thread_local std::span<const v8::Local<v8::String>>* tl_export_names = nullptr;
-	thread_local std::span<const v8::Local<v8::Data>>* tl_export_values = nullptr;
-	auto scope_stack_names = util::scope_stack{tl_export_names, &export_names};
-	auto scope_stack_values = util::scope_stack{tl_export_values, &export_values};
-
-	// Make `v8::Module` record with immediate evaluation steps
-	v8::Module::SyntheticModuleEvaluationSteps evaluation_steps =
-		[](v8::Local<v8::Context> context, v8::Local<v8::Module> module) -> v8::MaybeLocal<v8::Promise> {
-		auto lock = [ & ] -> context_lock_witness {
-			auto isolate_witness = isolate_lock_witness::make_witness(v8::Isolate::GetCurrent());
-			return context_lock_witness::make_witness(isolate_witness, context);
-		}();
-		auto& names = *tl_export_names;
-		auto& values = *tl_export_values;
-		for (auto [ name, value ] : std::views::zip(names, values)) {
-			auto instantiated_value = [ & ] -> v8::Local<v8::Value> {
-				if (value->IsValue()) {
-					return value.As<v8::Value>();
-				} else if (value->IsFunctionTemplate()) {
-					return unmaybe(value.As<v8::FunctionTemplate>()->GetFunction(lock.context()));
-				} else {
-					return unmaybe(value.As<v8::ObjectTemplate>()->NewInstance(lock.context()));
-				}
-			}();
-			unmaybe(module->SetSyntheticModuleExport(lock.isolate(), name, instantiated_value));
-		}
-		auto resolver = unmaybe(v8::Promise::Resolver::New(lock.context()));
-		unmaybe(resolver->Resolve(lock.context(), v8::Undefined(lock.isolate())));
-		return resolver->GetPromise();
-	};
-	auto synthetic_module = v8::Module::CreateSyntheticModule(lock.isolate(), module_name, export_names, evaluation_steps);
-
-	// "Link" the module, which is a no-op
-	// auto null_callback = v8::Module::ResolveModuleByIndexCallback{nullptr};
-	auto null_callback = v8::Module::ResolveModuleCallback{nullptr};
-	unmaybe(synthetic_module->InstantiateModule(lock.context(), null_callback));
-
-	// `Evaluate` invokes `evaluation_steps` above
-	unmaybe(synthetic_module->Evaluate(lock.context()));
+	auto* isolate = lock.isolate();
+	auto exports_template = v8::ObjectTemplate::New(isolate);
+	for (auto [ name, value ] : std::views::zip(export_names, export_values)) {
+		exports_template->Set(name, value);
+	}
+	auto synthetic_module = v8::Module::CreateSyntheticModule(isolate, module_name, export_names, synthetic_evaluation_steps, exports_template);
 	return synthetic_module.As<module_record>();
+}
+
+auto module_record::synthetic_evaluation_steps(v8::Local<v8::Context> context, v8::Local<v8::Module> module) -> v8::MaybeLocal<v8::Promise> {
+	auto lock = [ & ] -> context_lock_witness {
+		auto isolate_witness = isolate_lock_witness::make_witness(v8::Isolate::GetCurrent());
+		return context_lock_witness::make_witness(isolate_witness, context);
+	}();
+	auto exports_template = module->GetSyntheticModuleHostDefinedOptions().As<v8::ObjectTemplate>();
+	auto exports = unmaybe(exports_template->NewInstance(context));
+	auto names = unmaybe(exports->GetOwnPropertyNames(context));
+	for (auto ii = 0U; ii < names->Length(); ++ii) {
+		auto name = unmaybe(names->Get(context, ii)).As<v8::String>();
+		auto value = unmaybe(exports->Get(context, name));
+		unmaybe(module->SetSyntheticModuleExport(lock.isolate(), name, value));
+	}
+	auto resolver = unmaybe(v8::Promise::Resolver::New(lock.context()));
+	unmaybe(resolver->Resolve(lock.context(), v8::Undefined(lock.isolate())));
+	return resolver->GetPromise();
 }
 
 auto module_record::link(context_lock_witness lock, module_link_record link_record) -> void {

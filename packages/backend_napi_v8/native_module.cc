@@ -51,7 +51,7 @@ auto native_module_handle::instantiate(const environment::lock& lock, realm_hand
 				auto make = [ & ](std::span<isolated_vm::local_of<prototype_tag>> values) -> void {
 					auto v8_origin = js::transfer_in<v8::Local<v8::String>>(options.origin, lock);
 					auto v8_names = js::transfer_in<std::vector<v8::Local<v8::String>>>(names, lock);
-					auto v8_values = std::bit_cast<std::span<v8::Local<v8::Data>>>(values);
+					auto v8_values = std::bit_cast<std::span<v8::Local<v8::Template>>>(values);
 					module_result = js::iv8::module_record::create_synthetic(realm, v8_origin, v8_names, v8_values);
 				};
 				initialize(addon_lock, make);

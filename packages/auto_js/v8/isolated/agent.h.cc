@@ -239,7 +239,8 @@ auto agent_handle_of<Type>::try_lock(const std::invocable<lock> auto& task) cons
 	using value_type = std::expected<std::invoke_result_t<decltype(task), lock>, bool>;
 	if (auto host = lock_host()) {
 		if (auto isolate_lock = isolate_execution_lock::try_lock(host->executor().isolate())) {
-			auto [... result ] = util::invoke_elide_pack(task, lock{*isolate_lock, static_cast<agent_host_of<Type>&>(*host)});
+			auto agent_lock = lock{*isolate_lock, static_cast<agent_host_of<Type>&>(*host)};
+			auto [... result ] = util::invoke_elide_pack(task, std::cref(agent_lock));
 			return value_type{std::in_place, std::move(result)...};
 		}
 		// Busy, try again from the scheduler

@@ -155,6 +155,12 @@ export interface Agent extends backend.Agent, CompilerAgent {
 	 * Terminates running code and releases the isolate. Outstanding operations settle with `null`.
 	 */
 	disposeAsync: () => Promise<void>;
+
+	// TODO(docs): The runtime module is an article of its own. `backend/runtime.d.ts` has the types.
+	/**
+	 * Creates the `isolated-vm:runtime` module. See: `runtime.d.ts`
+	 */
+	instantiateRuntime: () => Promise<AbstractModule | null>;
 }
 
 export interface AgentConstructor extends AbstractConstructor<Agent> {
@@ -331,13 +337,6 @@ export interface Realm extends backend.Realm {
 	 * used again.
 	 */
 	createCapability: (capability: Realm.CapabilityInterface, options: Realm.CreateCapabilityOptions) => Promise<AbstractModule | null>;
-
-	// TODO(docs): The runtime module is an article of its own. `backend/runtime.d.ts` has the types.
-	/**
-	 * Creates the `isolated-vm:runtime` module for this realm: `Reference`, `Zone`, `transfer`, and
-	 * the natives behind the web APIs.
-	 */
-	instantiateRuntime: () => Promise<AbstractModule | null>;
 
 	/**
 	 * Modules evaluated into the agent's snapshot, as `[ specifier, module ]` pairs in `entrypoints`

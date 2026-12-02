@@ -22,6 +22,7 @@ export class agent_handle_value {
 		auto compile_module(const environment::lock& lock, js::string_t source_text, compile_module_options options) -> forward_promise_type;
 		auto compile_script(const environment::lock& lock, js::string_t source_text, compile_script_options options) -> forward_promise_type;
 		auto dispose_async(const environment::lock& lock) -> forward_promise_type;
+		auto instantiate_runtime(const environment::lock& lock) -> forward_promise_type;
 		static auto create(const environment::lock& lock, std::optional<create_options> options_optional) -> forward_promise_type;
 		static auto class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<agent_handle_value>>;
 

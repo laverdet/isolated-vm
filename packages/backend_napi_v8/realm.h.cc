@@ -18,7 +18,6 @@ export class realm_handle {
 		auto realm() -> auto& { return realm_; }
 
 		auto acquire_global_object(const environment::lock& lock) -> forward_promise_type;
-		auto instantiate_runtime(const environment::lock& lock) -> forward_promise_type;
 		auto create_capability(const environment::lock& lock, capability_interface_type capability_interface, create_capability_options options) -> forward_promise_type;
 		auto snapshot_modules(const environment::lock& lock) -> forward_promise_type;
 

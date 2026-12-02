@@ -29,7 +29,7 @@ class agent_environment : public js::iv8::class_template_references<runtime_clas
 			lock.isolate()->SetPromiseHook(&zone_handle::promise_hook);
 		}
 
-		auto instantiate_runtime(const realm_scope& lock) -> auto {
+		auto instantiate_runtime(const agent_lock& lock) -> auto {
 			return runtime_interface_->instantiate(lock);
 		}
 

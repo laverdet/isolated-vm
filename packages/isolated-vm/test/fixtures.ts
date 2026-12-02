@@ -145,7 +145,7 @@ export async function makeTestAgent(options: TestAgentOptions = {}): Promise<Tes
 	});
 	let wake: Reference<() => void> | undefined;
 	const modules: Record<string, AbstractModule> = {
-		"isolated-vm:runtime": expect(await realm.instantiateRuntime()),
+		"isolated-vm:runtime": expect(await agent.instantiateRuntime()),
 		"isolated-vm:capability/timers": expect(await realm.createCapability(
 			{
 				initialize: Capability.void((reference: unknown) => {

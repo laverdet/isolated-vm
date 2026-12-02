@@ -235,7 +235,7 @@ auto compressor_handle::flush() -> output_chunk_list::range_type {
 	return output_chunk_list::range_type{js::vector_tag{}, std::move(output)};
 }
 
-auto compressor_handle::class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<compressor_handle>> {
+auto compressor_handle::class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<compressor_handle>> {
 	auto constructor = [](compression_format format) -> auto {
 		return util::elide{std::in_place, util::constructor<compressor_handle>, format};
 	};
@@ -266,7 +266,7 @@ auto decompressor_handle::flush() const -> output_chunk_list::range_type {
 	return output_chunk_list::range_type{js::vector_tag{}, output_chunk_list{}};
 }
 
-auto decompressor_handle::class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<decompressor_handle>> {
+auto decompressor_handle::class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<decompressor_handle>> {
 	auto constructor = [](compression_format format) -> auto {
 		return util::elide{std::in_place, util::constructor<decompressor_handle>, format};
 	};

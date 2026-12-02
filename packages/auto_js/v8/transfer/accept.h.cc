@@ -299,20 +299,19 @@ struct accept_v8_value : accept_v8_primitive {
 		v8::Local<v8::Context> context_;
 };
 
-// Lock delegate for `accept_v8_value_with`. In the `context_lock_witness` case, `accept_v8_value`
-// holds that lock by type. If the lock is more specialized we need to hold another reference.
+// `accept_v8_value` subclass, implementing specialized acceptor with lock type.
 template <class Lock>
-struct accept_v8_value_lock_delegate;
+struct accept_v8_value_with;
 
 template <>
-struct accept_v8_value_lock_delegate<context_lock_witness> : accept_v8_value {
+struct accept_v8_value_with<context_lock_witness> : accept_v8_value {
 		using accept_v8_value::accept_v8_value;
 };
 
 template <class Lock>
-struct accept_v8_value_lock_delegate : accept_v8_value {
+struct accept_v8_value_with : accept_v8_value {
 	public:
-		accept_v8_value_lock_delegate(auto* transfer, const Lock& lock) :
+		accept_v8_value_with(auto* transfer, const Lock& lock) :
 				accept_v8_value{transfer, lock},
 				lock_{lock} {}
 
@@ -321,33 +320,6 @@ struct accept_v8_value_lock_delegate : accept_v8_value {
 
 	private:
 		std::reference_wrapper<const Lock> lock_;
-};
-
-// `accept_v8_value` subclass, implementing specialized acceptor with lock type.
-template <class Lock>
-struct accept_v8_value_with : accept_v8_value_lock_delegate<Lock> {
-		using accept_v8_value_lock_delegate<Lock>::accept_v8_value_lock_delegate;
-		using accept_v8_value_lock_delegate<Lock>::operator();
-		using accept_v8_value_lock_delegate<Lock>::witness;
-
-		// object template instantiation
-		auto operator()(object_prototype_tag /*tag*/, visit_holder /*visit*/, v8::Local<v8::ObjectTemplate> subject) const -> v8::Local<v8::Object> {
-			return unmaybe(subject->NewInstance(witness().context()));
-		}
-
-		// function instantiation (from template)
-		auto operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, v8::Local<v8::FunctionTemplate> subject) const -> v8::Local<iv8::Function> {
-			auto fn = unmaybe(subject->GetFunction(witness().context()));
-			return v8::Local<v8::Function>{fn}.As<iv8::Function>();
-		}
-
-		// function instantiation (from native type)
-		auto operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, auto subject) const -> v8::Local<iv8::Function> {
-			auto [ function, length ] = make_free_function<context_lock_witness>(std::move(subject).callback);
-			auto [ callback, data ] = make_callback_storage(witness(), std::move(function));
-			auto fn = unmaybe(v8::Function::New(witness().context(), callback, data, length, v8::ConstructorBehavior::kThrow));
-			return v8::Local<v8::Function>{fn}.As<iv8::Function>();
-		}
 };
 
 // `accept_v8_value_with` which also accepts host objects, through an `acceptor_delegate_of`
@@ -416,6 +388,22 @@ struct accept_v8_template : accept_value_with<Meta, accept_as<v8::Local<v8::Valu
 			auto [ function, length ] = make_free_function<Lock>(std::move(subject).callback);
 			auto [ callback, data ] = make_callback_storage(lock_.get(), std::move(function));
 			return v8::FunctionTemplate::New(lock_.get().isolate(), callback, data, v8::Local<v8::Signature>{}, length, v8::ConstructorBehavior::kThrow);
+		}
+
+		// existing primitives, as they are
+		template <std::convertible_to<primitive_tag> Tag>
+		auto operator()(Tag /*tag*/, auto& /*visit*/, value_of<Tag> subject) const -> v8::Local<v8::Template> {
+			// nb: We are smuggling a `v8::Primitive` as a `v8::Template`
+			return std::bit_cast<v8::Local<v8::Template>>(v8::Local<v8::Value>{subject});
+		}
+
+		// templates, as they are
+		auto operator()(object_prototype_tag /*tag*/, visit_holder /*visit*/, v8::Local<v8::ObjectTemplate> subject) const -> v8::Local<v8::ObjectTemplate> {
+			return subject;
+		}
+
+		auto operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, v8::Local<v8::FunctionTemplate> subject) const -> v8::Local<v8::FunctionTemplate> {
+			return subject;
 		}
 
 	private:

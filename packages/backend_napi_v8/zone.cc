@@ -109,7 +109,7 @@ auto zone_handle::try_cast(js::iv8::isolate_lock_witness lock, v8::Local<v8::Dat
 	return nullptr;
 }
 
-auto zone_handle::class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<zone_handle>> {
+auto zone_handle::class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<zone_handle>> {
 	auto constructor = [](const realm_scope& lock, zone_options options) -> zone_handle {
 		return zone_handle{lock, options.timeout};
 	};

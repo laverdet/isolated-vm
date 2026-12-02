@@ -7,7 +7,7 @@ import v8;
 namespace js::iv8 {
 
 // Lock interface required to create `collected_handle_lock<V, T>` handles.
-export class collected_handle_lock : util::non_copyable {
+export class collected_handle_lock {
 	public:
 		explicit collected_handle_lock(isolate_lock_witness lock, util::autorelease_pool& pool) :
 				pool_{pool},
