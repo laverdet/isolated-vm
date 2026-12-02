@@ -4,6 +4,7 @@ find_package_from_npm(@auto_js/js AS @auto_js/${AUTO_JS_PREFIX}js PROPAGATE auto
 add_library(isolated_vm OBJECT)
 set_npm_package_properties(@isolated-vm/experimental auto_js)
 target_link_libraries(isolated_vm PRIVATE ${auto_js} utility_js)
+target_link_options(isolated_vm INTERFACE $<$<PLATFORM_ID:Linux>:-Wl,-Bsymbolic>)
 target_sources(isolated_vm
 	PUBLIC FILE_SET CXX_MODULES FILES
 		_module.cc

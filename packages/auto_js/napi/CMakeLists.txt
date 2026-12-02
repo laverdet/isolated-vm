@@ -13,6 +13,9 @@ target_include_directories(${napi_js} INTERFACE include)
 target_link_libraries(${napi_js} PRIVATE ${auto_js} ${google_v8} utility_js)
 target_link_libraries(${napi_js} PUBLIC nodejs)
 
+# Bind the module's references to its own libstdc++ template instantiations
+target_link_options(${napi_js} INTERFACE $<$<PLATFORM_ID:Linux>:-Wl,-Bsymbolic>)
+
 target_sources(${napi_js}
 	PRIVATE
 		api/napi_scheduler.cc
