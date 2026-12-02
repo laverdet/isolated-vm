@@ -6,7 +6,7 @@
     ".": "./addon.js"
   },
   "scripts": {
-    "configure": "cmake \"-DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include)\" -G Ninja -B build",
+    "configure": "cmake \"-DCMAKE_MODULE_PATH=$(npm exec auto_js cmake-include)\" -G Ninja -B build",
     "clean": "rm -rf build",
     "build": "ninja -C build addon_example"
   },

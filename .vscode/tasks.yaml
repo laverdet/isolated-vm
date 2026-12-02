@@ -125,7 +125,7 @@ tasks:
       set -eux; reset;
       set -a; source "$ENV_FILE"; source "$V8_BUNDLE_PATH/env"
       cmake \
-        -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \
+        -DCMAKE_MODULE_PATH=$(npm exec auto_js cmake-include) \
         -DCMAKE_BUILD_TYPE=${input:ivm_target} \
         -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
         ${ECO_STD:+"-DCMAKE_CXX_STDLIB_MODULES_JSON=${ECO_STD}"} \
@@ -148,18 +148,18 @@ tasks:
       set -eux; reset;
       set -a; source "$ENV_FILE"; source "$V8_BUNDLE_PATH/env"
       cmake \
-        -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \
+        -DCMAKE_MODULE_PATH=$(npm exec auto_js cmake-include) \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
         -G Ninja -B "${BUILD_DIR:-build}/isolated_vm"
       cmake \
         -DTEST_STDLIB=stl \
-        -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \
+        -DCMAKE_MODULE_PATH=$(npm exec auto_js cmake-include) \
         -DCMAKE_BUILD_TYPE=Release \
         -G Ninja -B "${BUILD_DIR:-build}/isolated_vm/for_stl"
       cmake \
         -DTEST_STDLIB=libc++ \
-        -DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include) \
+        -DCMAKE_MODULE_PATH=$(npm exec auto_js cmake-include) \
         -DCMAKE_BUILD_TYPE=Release \
         -G Ninja -B "${BUILD_DIR:-build}/isolated_vm/for_libcxx"
       echo 'Build with:'

@@ -13,7 +13,6 @@
     "@auto_js/js": "workspace:^",
     "@eslint/js": "^9.39.5",
     "@isolated-vm/experimental": "workspace:^",
-    "@napi-rs/cli": "^3.5.1",
     "@stylistic/eslint-plugin": "^2.6.2",
     "@typescript-eslint/eslint-plugin": "^8.72.2",
     "@typescript-eslint/parser": "^8.72.2",

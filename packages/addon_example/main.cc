@@ -1,4 +1,4 @@
-// npm run clean; CXX=/usr/lib/llvm-22/bin/clang++ cmake "-DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include)" -DCMAKE_BUILD_TYPE=Debug -G Ninja -B build; npm run build
+// npm run clean; CXX=/usr/lib/llvm-22/bin/clang++ cmake "-DCMAKE_MODULE_PATH=$(npm exec auto_js cmake-include)" -DCMAKE_BUILD_TYPE=Debug -G Ninja -B build; npm run build
 import auto_js;
 import isolated_vm;
 import std;

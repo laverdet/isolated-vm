@@ -101,6 +101,55 @@ those strings only need to dereference the persistent handle once, then they're 
 unneeded work.
 
 
+Publishing
+==========
+
+`@auto_js/js` includes an `auto_js prepublish` command which publishes one npm package per platform
+and wires them up as `optionalDependencies` of your package, similar to `napi prepublish` from
+`@napi-rs/cli`. Configure it in `package.json`:
+
+```json
+{
+  "scripts": {
+    "prepublishOnly": "auto_js prepublish"
+  },
+  "auto_js": {
+    "binaryName": "example",
+    "targets": [
+      "darwin-arm64",
+      "linux-arm64-gnu",
+      "linux-x64-gnu",
+      "win32-x64"
+    ]
+  }
+}
+```
+
+Targets are nodejs platform names, `<os>-<cpu>[-<libc>]`, matching `process.platform` and
+`process.arch`. Place the files for each target in a directory named after the platform:
+
+```
+artifacts/
+  darwin-arm64/example.darwin-arm64.node
+  linux-arm64-gnu/example.linux-arm64-gnu.node
+  linux-x64-gnu/example.linux-x64-gnu.node
+  win32-x64/example.win32-x64.node
+  win32-x64/example.win32-x64.lib
+```
+
+Then publish with the `AUTO_JS_ARTIFACTS` environment variable pointing at that directory:
+
+```
+AUTO_JS_ARTIFACTS=/path/to/artifacts npm publish
+```
+
+Each `<platform>` directory is published as-is under the name `<name>-<platform>`, with a generated
+`package.json` carrying the appropriate `os`, `cpu`, and `libc` fields and `main` set to
+`<binaryName>.<platform>.node`, which must be present. Set `AUTO_JS_DRY_RUN=1` to stage the packages
+and run `npm publish --dry-run` without modifying `package.json`. See `auto_js prepublish --help`
+for details.
+
+
 Runtimes
 ========
 

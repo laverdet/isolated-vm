@@ -10,6 +10,11 @@ include_guard(GLOBAL)
 #   #include "<identifier>.h"
 #   extern "C" const char <identifier>[];
 function(target_embed_content TARGET FILE IDENTIFIER)
+	get_property(ENABLED_LANGUAGES GLOBAL PROPERTY ENABLED_LANGUAGES)
+	if(NOT C IN_LIST ENABLED_LANGUAGES)
+		message(FATAL_ERROR "target_embed_content() requires the C language: project(... LANGUAGES C CXX)")
+	endif()
+
 	set(GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/embed")
 	set(OUT_FILE "${GEN_DIR}/${IDENTIFIER}")
 	file(MAKE_DIRECTORY "${GEN_DIR}")

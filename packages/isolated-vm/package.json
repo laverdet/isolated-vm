@@ -29,23 +29,24 @@
     "#host_cjs": "./dist/backend/host.cjs"
   },
   "scripts": {
-    "prepublishOnly": "npx napi prepublish --no-gh-release",
+    "prepublishOnly": "auto_js prepublish",
     "test:all": "pnpm run -s test:node && pnpm run -s test:bun",
     "test:bun": "${bun:-bun} test --timeout 60000 ./test/glob.ts",
     "test:node": "${node:-node} --enable-source-maps --expose-gc --test-reporter=spec --test test/**/*.ts"
   },
-  "napi": {
+  "auto_js": {
     "binaryName": "backend_napi_v8",
     "targets": [
-      "aarch64-alpine-linux-musl",
-      "aarch64-apple-darwin",
-      "aarch64-unknown-linux-gnu",
-      "x86_64-alpine-linux-musl",
-      "x86_64-pc-windows",
-      "x86_64-unknown-linux-gnu"
+      "darwin-arm64",
+      "linux-arm64-gnu",
+      "linux-arm64-musl",
+      "linux-x64-gnu",
+      "linux-x64-musl",
+      "win32-x64"
     ]
   },
   "devDependencies": {
+    "@auto_js/js": "workspace:^",
     "@isolated-vm/experimental": "workspace:^",
     "@types/node": "^26.0.1"
   },

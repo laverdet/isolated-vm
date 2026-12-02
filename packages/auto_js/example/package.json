@@ -3,7 +3,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "configure": "cmake \"-DCMAKE_MODULE_PATH=$(npm exec auto_js_cmake_include)\" -G Ninja -B build",
+    "configure": "cmake \"-DCMAKE_MODULE_PATH=$(npm exec auto_js cmake-include)\" -G Ninja -B build",
     "clean": "cmake -B build --target clean",
     "build": "ninja -C build example"
   },

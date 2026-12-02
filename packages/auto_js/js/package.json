@@ -5,7 +5,7 @@
   "homepage": "https://github.com/laverdet/isolated-vm/tree/experimental/packages/auto_js/js",
   "license": "ISC",
   "bin": {
-    "auto_js_cmake_include": "cmake/cmake_include.mjs"
+    "auto_js": "cli/auto_js.mjs"
   },
   "dependencies": {
     "@auto_js/utility": "workspace:^"

@@ -184,8 +184,8 @@ if(NOT DEFINED IVM_INSTALL)
 	set(IVM_INSTALL link)
 endif()
 if(IVM_INSTALL STREQUAL artifacts)
-	# Copy to `artifacts`; `napi-rs` will regenerate `package.json` later. We still need the
-	# placeholder `package.json` for testing.
+	# Copy to `artifacts`; `auto_js prepublish` will generate the real `package.json` at release time.
+	# We still need the placeholder `package.json` for testing.
 	set(LOCAL_BACKEND_PACKAGE "${CMAKE_CURRENT_BINARY_DIR}/artifacts/${HOST_PLATFORM}")
 	add_custom_command(
 		TARGET backend_napi_v8 POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
