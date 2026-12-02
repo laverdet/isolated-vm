@@ -201,7 +201,7 @@ auto agent_host::abandon_for_fatal(const std::shared_ptr<agent_host>& host, cons
 	scheduler.reset();
 	scheduler.terminate();
 	// Retain the `shared_ptr` forever
-	util::ub_leak(host);
+	std::ignore = util::release_shared_ptr_control_block(host);
 	host->storage_->cluster().retain_for_fatal();
 	// Release the isolate before notifying the client, since the client may respond with `dispose()`
 	auto was_terminated = host->executor_.abandon_for_fatal();

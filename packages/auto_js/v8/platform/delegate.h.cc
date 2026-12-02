@@ -22,6 +22,7 @@ export class platform_handle {
 
 		template <class Delegate>
 		[[nodiscard]] auto get() const -> Delegate& { return *static_cast<Delegate*>(get(util::type_tag::of<Delegate>())); }
+		[[nodiscard]] auto shared() const -> auto& { return platform_; }
 
 	private:
 		using make_type = util::function_ref<auto()->std::shared_ptr<void>>;

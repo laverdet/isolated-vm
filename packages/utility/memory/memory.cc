@@ -59,17 +59,6 @@ auto safe_pointer_upcast(std::unique_ptr<Type, Deleter> unique) {
 	return std::unique_ptr<To, cast_deleter>{std::move(unique)};
 }
 
-// Move construct and then abandon the stack memory of a value without invoking the destructor
-export template <class Type>
-auto ub_leak(Type value) -> void {
-	// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
-	union storage {
-			Type leaked;
-			~storage() {}
-	};
-	std::ignore = storage{std::move(value)};
-}
-
 // Aliasing constructor for `std::weak_ptr`. Basically the same as `std::shared_ptr{shared,
 // any_pointer}`.
 export template <class Type, class Owner>
@@ -83,11 +72,16 @@ auto alias_weak_ptr(std::weak_ptr<Owner> owner, Type* pointer) noexcept -> std::
 
 // Releases a `std::shared_ptr` control block as a `void*` which can be destroyed later with
 // `destroy_shared_ptr_control_block`
-export auto release_shared_ptr_control_block(std::shared_ptr<void> shared) noexcept -> void* {
+export [[nodiscard]] auto release_shared_ptr_control_block(std::shared_ptr<void> shared) noexcept -> void* {
+	// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
+	union storage {
+			std::shared_ptr<void> leaked;
+			~storage() {}
+	};
 	using words_type = std::array<void*, 2>;
 	static_assert(sizeof(std::shared_ptr<void>) == sizeof(words_type));
 	auto* control = reinterpret_cast<words_type&>(shared).at(1);
-	ub_leak(std::move(shared));
+	std::ignore = storage{std::move(shared)};
 	return control;
 }
 

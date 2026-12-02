@@ -20,7 +20,7 @@ auto cluster::release_agent_storage(std::shared_ptr<agent_storage> storage) -> v
 }
 
 auto cluster::retain_for_fatal() -> void {
-	util::ub_leak(platform_);
+	std::ignore = util::release_shared_ptr_control_block(platform_.shared());
 }
 
 } // namespace js::iv8::isolated
