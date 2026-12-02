@@ -321,6 +321,7 @@ struct accept<Meta, local_of<Tag>> : accept_vm_prototype<Meta> {
 
 // Value acceptor
 template <std::convertible_to<value_tag> Tag>
+	requires(!std::convertible_to<Tag, primitive_tag>)
 struct accept<void, local_of<Tag>> : accept_vm_value {
 		using accept_vm_value::accept_vm_value;
 };

@@ -18,3 +18,15 @@
 
 // 05fcc0601a9
 #define V8_HAS_OBJECT_WRAPPABLE V8_AT_LEAST(13, 9, 76)
+
+// 3a30f46633c: `String::WriteV2(..)` & co. renamed to `String::Write(..)`
+#define V8_HAS_STRING_WRITE V8_AT_LEAST(15, 0, 0)
+
+// 5559402c3af
+#define V8_HAS_CALLBACK_DATA_V2 V8_AT_LEAST(15, 6, 0)
+
+// 1127e80fd48: `[Get|Set]ContinuationPreservedEmbedderDataV2` added, taking `Local<Data>`
+#define V8_HAS_CONTINUATION_DATA_V2 V8_AT_LEAST(13, 8, 0)
+
+// 66474ec568c: `[Get|Set]ContinuationPreservedEmbedderData` forwards to V2, taking `Local<Data>`
+#define V8_HAS_CONTINUATION_DATA V8_AT_LEAST(15, 4, 0)

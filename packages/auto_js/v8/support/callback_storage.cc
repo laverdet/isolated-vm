@@ -1,3 +1,5 @@
+module;
+#include <v8_js/version.h>
 export module v8_js:callback_storage;
 import :external;
 import :unmaybe;
@@ -5,6 +7,15 @@ import std;
 import v8;
 
 namespace js::iv8 {
+
+// `FunctionCallbackInfo::Data()` is deprecated in favor of `DataV2()`, which returns `Local<Data>`
+auto callback_data(const v8::FunctionCallbackInfo<v8::Value>& info) -> v8::Local<v8::Data> {
+#if V8_HAS_CALLBACK_DATA_V2
+	return info.DataV2();
+#else
+	return info.Data();
+#endif
+}
 
 // Invoke the function with a `context_lock_witness` derived from the callback info.
 template <class Lock, class Function>
@@ -50,7 +61,7 @@ auto make_callback_storage(const auto& lock, auto function) {
 					using external_type = untagged_external<void>;
 					auto data = v8::Local<v8::Value>{external_type::make(lock, pointer)};
 					constexpr auto callback = v8::FunctionCallback{[](const v8::FunctionCallbackInfo<v8::Value>& info) -> void {
-						auto invoke = util::bit_truncation_cast<bound_type>(info.DataV2().As<external_type>()->value());
+						auto invoke = util::bit_truncation_cast<bound_type>(callback_data(info).As<external_type>()->value());
 						invoke(info);
 					}};
 					return std::tuple{callback, data};
@@ -63,7 +74,12 @@ auto make_callback_storage(const auto& lock, auto function) {
 				// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
 				std::array<std::byte, sizeof(bound_type)> data;
 				auto* isolate = info.GetIsolate();
-				info.DataV2().As<v8::String>()->WriteOneByte(isolate, 0, data.size(), reinterpret_cast<std::uint8_t*>(data.data()), v8::String::WriteFlags::kNone);
+				auto string = callback_data(info).As<v8::String>();
+#if V8_HAS_STRING_WRITE
+				string->WriteOneByte(isolate, 0, data.size(), reinterpret_cast<std::uint8_t*>(data.data()), v8::String::WriteFlags::kNone);
+#else
+				string->WriteOneByteV2(isolate, 0, data.size(), reinterpret_cast<std::uint8_t*>(data.data()), v8::String::WriteFlags::kNone);
+#endif
 				auto invoke = std::bit_cast<bound_type>(data);
 				invoke(info);
 			}};
@@ -74,7 +90,7 @@ auto make_callback_storage(const auto& lock, auto function) {
 		using external_type = untagged_external<bound_type>;
 		auto data = external_type::make_collected(lock, std::move(bound));
 		constexpr auto callback = v8::FunctionCallback{[](const v8::FunctionCallbackInfo<v8::Value>& info) -> void {
-			auto& invoke = *info.DataV2().As<external_type>()->value();
+			auto& invoke = *callback_data(info).As<external_type>()->value();
 			invoke(info);
 		}};
 		return std::tuple{callback, data};
