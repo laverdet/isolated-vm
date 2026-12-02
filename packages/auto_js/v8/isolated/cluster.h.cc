@@ -52,8 +52,8 @@ auto cluster::make_agent(std::type_identity<Environment> /*environment*/, behavi
 		) -> auto {
 			auto host = std::make_shared<agent_host_of<Environment>>(std::move(storage), std::move(params));
 			auto isolate_lock = isolate_execution_lock{host->executor().isolate()};
-			host->initialize_environment(agent_lock{isolate_lock, *host});
 			auto lock = agent_lock_of{isolate_lock, *host};
+			host->initialize_environment(lock);
 			callback(lock, agent_handle_of{*host});
 		},
 		std::move(storage),

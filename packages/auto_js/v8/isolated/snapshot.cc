@@ -25,64 +25,6 @@ snapshot_blob::snapshot_blob(v8::StartupData data) :
 			},
 		}}} {}
 
-// `snapshot_agent_storage`
-auto snapshot_agent_storage::close(closed_type closed) -> void {
-	auto lock = storage_.write_notify();
-	lock->closed = true;
-	lock->on_closed = std::move(closed);
-}
-
-auto snapshot_agent_storage::expire(expired_remote_type remote) noexcept -> void {
-	push([ remote = std::move(remote) ](const snapshot_isolate_lock& lock) mutable -> void {
-		remote->reset(lock);
-		lock->remote_handle_list().erase(*remote);
-	});
-}
-
-auto snapshot_agent_storage::finish(snapshot_params params, completion_type completion) -> void {
-	auto lock = storage_.write_notify();
-	lock->closed = true;
-	lock->finish.emplace(std::move(params), std::move(completion));
-}
-
-auto snapshot_agent_storage::post(platform::task_type task) -> void {
-	push([ task = std::move(task) ](const snapshot_isolate_lock& /*lock*/) mutable -> void { task->Run(); });
-}
-
-auto snapshot_agent_storage::post_delayed(platform::task_type /*task*/, std::chrono::steady_clock::duration /*timeout*/) -> void {}
-
-auto snapshot_agent_storage::push(task_type task) -> void {
-	auto lock = storage_.write_notify();
-	lock->tasks.push_back(std::move(task));
-}
-
-auto snapshot_agent_storage::take() -> std::deque<task_type> {
-	auto lock = storage_.write_notify();
-	lock->closed = true;
-	return std::exchange(lock->tasks, {});
-}
-
-auto snapshot_agent_storage::take_closed() -> closed_type {
-	return std::exchange(storage_.write()->on_closed, {});
-}
-
-auto snapshot_agent_storage::take_finish() -> std::optional<finish_request> {
-	return std::exchange(storage_.write()->finish, std::nullopt);
-}
-
-auto snapshot_agent_storage::wait() -> task_type {
-	auto lock = storage_.write_waitable([](const storage& storage) -> bool {
-		return storage.closed || !storage.tasks.empty();
-	});
-	lock.wait();
-	if (lock->tasks.empty()) {
-		return {};
-	}
-	auto task = std::move(lock->tasks.front());
-	lock->tasks.pop_front();
-	return task;
-}
-
 // `snapshot_remote_handle_lock`
 snapshot_remote_handle_lock::snapshot_remote_handle_lock(isolate_lock_witness lock, snapshot_agent& agent) :
 		remote_handle_lock{agent.make_remote_handle_lock(lock)} {}
@@ -149,6 +91,11 @@ auto snapshot_agent::scratch_context() -> v8::Local<v8::Context> {
 	return context_.Get(witness().isolate());
 }
 
+auto snapshot_agent::revive(isolate_lock_witness lock) -> snapshot_agent& {
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+	return static_cast<snapshot_agent&>(isolated_platform_agent::revive(lock));
+}
+
 auto snapshot_agent::finish(snapshot_params params) -> std::expected<snapshot_blob, js::error_value> {
 	using expected_type = std::expected<void, js::error_value>;
 	auto lock = witness();
@@ -198,6 +145,64 @@ auto snapshot_agent::finish(snapshot_params params) -> std::expected<snapshot_bl
 		return std::unexpected{std::move(result).error()};
 	}
 	return snapshot_blob{creator_->CreateBlob(v8::SnapshotCreator::FunctionCodeHandling::kKeep)};
+}
+
+// `snapshot_agent_storage`
+auto snapshot_agent_storage::close(closed_type closed) -> void {
+	auto lock = storage_.write_notify();
+	lock->closed = true;
+	lock->on_closed = std::move(closed);
+}
+
+auto snapshot_agent_storage::expire(expired_remote_type remote) noexcept -> void {
+	push([ remote = std::move(remote) ](const snapshot_isolate_lock& lock) mutable -> void {
+		remote->reset(lock);
+		lock->remote_handle_list().erase(*remote);
+	});
+}
+
+auto snapshot_agent_storage::finish(snapshot_params params, completion_type completion) -> void {
+	auto lock = storage_.write_notify();
+	lock->closed = true;
+	lock->finish.emplace(std::move(params), std::move(completion));
+}
+
+auto snapshot_agent_storage::post(platform::task_type task) -> void {
+	push([ task = std::move(task) ](const snapshot_isolate_lock& /*lock*/) mutable -> void { task->Run(); });
+}
+
+auto snapshot_agent_storage::post_delayed(platform::task_type /*task*/, std::chrono::steady_clock::duration /*timeout*/) -> void {}
+
+auto snapshot_agent_storage::push(task_type task) -> void {
+	auto lock = storage_.write_notify();
+	lock->tasks.push_back(std::move(task));
+}
+
+auto snapshot_agent_storage::take() -> std::deque<task_type> {
+	auto lock = storage_.write_notify();
+	lock->closed = true;
+	return std::exchange(lock->tasks, {});
+}
+
+auto snapshot_agent_storage::take_closed() -> closed_type {
+	return std::exchange(storage_.write()->on_closed, {});
+}
+
+auto snapshot_agent_storage::take_finish() -> std::optional<finish_request> {
+	return std::exchange(storage_.write()->finish, std::nullopt);
+}
+
+auto snapshot_agent_storage::wait() -> task_type {
+	auto lock = storage_.write_waitable([](const storage& storage) -> bool {
+		return storage.closed || !storage.tasks.empty();
+	});
+	lock.wait();
+	if (lock->tasks.empty()) {
+		return {};
+	}
+	auto task = std::move(lock->tasks.front());
+	lock->tasks.pop_front();
+	return task;
 }
 
 } // namespace js::iv8::isolated

@@ -1,6 +1,8 @@
 export module v8_js:isolated.platform;
+import :lock;
 import :platform.delegate;
 import :platform.thread_cache;
+import :remote;
 import std;
 import util;
 import v8;
@@ -55,10 +57,14 @@ export class isolated_platform_agent {
 		auto set_platform_isolate(v8::Isolate* isolate) -> void;
 		static auto get_platform_isolate(v8::Isolate* isolate) -> isolated_platform_agent&;
 		static auto try_platform_isolate(v8::Isolate* isolate) -> isolated_platform_agent*;
+		static auto revive(isolate_lock_witness lock) -> isolated_platform_agent&;
 
 	private:
 		std::optional<double> random_seed_;
 };
+
+// Context lock from any agent which can make remote handles
+export using platform_realm_scope = context_lock_witness_of<isolated_platform_agent, &isolated_platform_agent::revive, remote_handle_lock>;
 
 // ---
 

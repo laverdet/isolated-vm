@@ -12,6 +12,7 @@ import v8;
 
 namespace js::iv8::isolated {
 export class snapshot_agent;
+export class snapshot_agent_storage;
 
 // `v8::StartupData` holder which owns the snapshot blob bytes
 export class snapshot_blob : util::non_copyable {
@@ -43,9 +44,40 @@ class snapshot_remote_handle_lock : public remote_handle_lock {
 		snapshot_remote_handle_lock(isolate_lock_witness lock, snapshot_agent& agent);
 };
 
+// Owns the isolate and `v8::SnapshotCreator` of one snapshot. The agent lives in a single thread
+// for its whole lifetime, so v8 only ever sees that thread.
+export class snapshot_agent final : util::non_moveable, public isolated_platform_agent {
+	public:
+		snapshot_agent();
+		~snapshot_agent() override;
+
+		[[nodiscard]] auto queue() const -> auto& { return queue_; }
+		auto make_remote_handle_lock(isolate_lock_witness lock) -> remote_handle_lock;
+		auto remote_handle_list() -> auto& { return remote_handle_list_; }
+		auto run() -> util::move_only_function<auto()->void>;
+		auto scratch_context() -> v8::Local<v8::Context>;
+		static auto revive(isolate_lock_witness lock) -> snapshot_agent&;
+
+		// `isolated::isolated_platform_agent`
+		auto clock_time() -> std::int64_t final;
+		auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> final;
+
+	private:
+		auto finish(snapshot_params params) -> std::expected<snapshot_blob, js::error_value>;
+		[[nodiscard]] auto witness() const -> isolate_lock_witness { return isolate_lock_witness::make_witness(isolate_.get()); }
+
+		v8::IsolateGroup isolate_group_;
+		std::shared_ptr<snapshot_agent_storage> queue_;
+		std::shared_ptr<v8::ArrayBuffer::Allocator> allocator_;
+		std::unique_ptr<v8::Isolate, dispose_isolate> isolate_;
+		std::optional<v8::SnapshotCreator> creator_;
+		v8::Global<v8::Context> context_;
+		iv8::remote_handle_list remote_handle_list_;
+};
+
 // Lock witnesses
-using snapshot_isolate_lock = isolate_lock_witness_of<snapshot_agent, snapshot_remote_handle_lock>;
-using snapshot_context_lock = context_lock_witness_of<snapshot_agent, snapshot_remote_handle_lock>;
+using snapshot_isolate_lock = isolate_lock_witness_of<snapshot_agent, &snapshot_agent::revive, snapshot_remote_handle_lock>;
+using snapshot_context_lock = context_lock_witness_of<snapshot_agent, &snapshot_agent::revive, snapshot_remote_handle_lock>;
 
 // Task storage & scheduler for `snapshot_agent`
 export class snapshot_agent_storage final : public platform::task_runner_of<snapshot_agent_storage> {
@@ -88,36 +120,6 @@ export class snapshot_agent_storage final : public platform::task_runner_of<snap
 
 		util::lockable_with<storage, {.notifiable = true}> storage_;
 		reset_handle_type reset_handle_{util::fn<&snapshot_agent_storage::expire>, *this};
-};
-
-// Owns the isolate and `v8::SnapshotCreator` of one snapshot. The agent lives in a single thread
-// for its whole lifetime, so v8 only ever sees that thread.
-export class snapshot_agent final : util::non_moveable, public isolated_platform_agent {
-	public:
-		snapshot_agent();
-		~snapshot_agent() override;
-
-		[[nodiscard]] auto queue() const -> auto& { return queue_; }
-		auto make_remote_handle_lock(isolate_lock_witness lock) -> remote_handle_lock;
-		auto remote_handle_list() -> auto& { return remote_handle_list_; }
-		auto run() -> util::move_only_function<auto()->void>;
-		auto scratch_context() -> v8::Local<v8::Context>;
-
-		// `isolated::isolated_platform_agent`
-		auto clock_time() -> std::int64_t final;
-		auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> final;
-
-	private:
-		auto finish(snapshot_params params) -> std::expected<snapshot_blob, js::error_value>;
-		[[nodiscard]] auto witness() const -> isolate_lock_witness { return isolate_lock_witness::make_witness(isolate_.get()); }
-
-		v8::IsolateGroup isolate_group_;
-		std::shared_ptr<snapshot_agent_storage> queue_;
-		std::shared_ptr<v8::ArrayBuffer::Allocator> allocator_;
-		std::unique_ptr<v8::Isolate, dispose_isolate> isolate_;
-		std::optional<v8::SnapshotCreator> creator_;
-		v8::Global<v8::Context> context_;
-		iv8::remote_handle_list remote_handle_list_;
 };
 
 // ---

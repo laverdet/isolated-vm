@@ -6,56 +6,22 @@ import v8;
 
 namespace js::iv8 {
 
-// callback which does not require an agent pointer
-constexpr auto make_plain_callback =
+// Invoke the function with a `context_lock_witness` derived from the callback info.
+template <class Lock, class Function>
+struct callback_with_context_witness {
+		auto operator()(Function& function, const v8::FunctionCallbackInfo<v8::Value>& info) const -> void {
+			auto lock = std::remove_cvref_t<Lock>{context_lock_witness{info}};
+			function(lock, info);
+		}
+};
+
+// Returns a potentially stateful invocable with `v8::FunctionCallback`'s signature.
+constexpr auto make_bound_callback =
 	[]<class Lock, bool Nx>(
 		std::type_identity<auto(Lock, const v8::FunctionCallbackInfo<v8::Value>&) noexcept(Nx)->void> /*signature*/,
-		const auto& /*lock*/,
 		auto function
 	) -> auto {
-	return util::bind{
-		[](auto& function, const v8::FunctionCallbackInfo<v8::Value>& info) -> void {
-			function(context_lock_witness{info}, info);
-		},
-		std::move(function),
-	};
-};
-
-// callback which requires an agent pointer
-constexpr auto make_decorated_callback =
-	[]<class Agent, class... Implements, bool Nx>(
-		std::type_identity<auto(const context_lock_witness_of<Agent, Implements...>&, const v8::FunctionCallbackInfo<v8::Value>&) noexcept(Nx)->void> /*signature*/,
-		const auto& lock,
-		auto function
-	) -> auto {
-	return util::bind{
-		[](auto& agent, auto& function, const v8::FunctionCallbackInfo<v8::Value>& info) -> void {
-			auto witness = context_lock_witness{info};
-			auto decorated_witness = context_lock_witness_of<Agent, Implements...>{witness, agent};
-			function(decorated_witness, info);
-		},
-		std::ref(*lock),
-		std::move(function),
-	};
-};
-
-// returns a `v8::FunctionCallback`-ish callback
-constexpr auto make_bound_callback = util::overloaded{
-	make_plain_callback,
-	[]<class Agent, class... Implements, bool Nx>(
-		std::type_identity<auto(const isolate_lock_witness_of<Agent, Implements...>&, const v8::FunctionCallbackInfo<v8::Value>&) noexcept(Nx)->void> signature,
-		const auto& lock,
-		auto function
-	) -> auto {
-		return make_decorated_callback(signature, lock, std::move(function));
-	},
-	[]<class Agent, class... Implements, bool Nx>(
-		std::type_identity<auto(const context_lock_witness_of<Agent, Implements...>&, const v8::FunctionCallbackInfo<v8::Value>&) noexcept(Nx)->void> signature,
-		const auto& lock,
-		auto function
-	) -> auto {
-		return make_decorated_callback(signature, lock, std::move(function));
-	},
+	return util::bind{callback_with_context_witness<Lock, decltype(function)>{}, std::move(function)};
 };
 
 // Converts any invocable into a `v8::FunctionCallback` and `v8::Value` (data value). The data value
@@ -65,7 +31,7 @@ constexpr auto make_bound_callback = util::overloaded{
 // same thread, but we don't have the same assurance here.
 auto make_callback_storage(const auto& lock, auto function) {
 	using signature_type = util::function_signature_t<decltype(function)>;
-	auto bound = make_bound_callback(std::type_identity<signature_type>{}, lock, std::move(function));
+	auto bound = make_bound_callback(std::type_identity<signature_type>{}, std::move(function));
 	using bound_type = decltype(bound);
 	if constexpr (std::is_trivially_copyable_v<bound_type>) {
 		if constexpr (std::is_empty_v<bound_type>) {

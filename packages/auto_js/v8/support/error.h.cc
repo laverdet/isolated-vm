@@ -23,8 +23,8 @@ template <class Agent>
 	requires Agent::uses_recovery_frame
 struct uses_recovery_frame<Agent> : std::true_type {};
 
-template <class Agent, class... Implements>
-struct uses_recovery_frame<context_lock_witness_of<Agent, Implements...>> : uses_recovery_frame<Agent> {};
+template <class Agent, auto Revive, class... Implements>
+struct uses_recovery_frame<context_lock_witness_of<Agent, Revive, Implements...>> : uses_recovery_frame<Agent> {};
 
 // Catch `iv8::pending_error` or `js::error`, converting to thrown v8 runtime error.
 template <std::derived_from<context_lock_witness> Lock>

@@ -22,7 +22,7 @@ constexpr inline auto runtime_class_names = std::tuple{
 // This storage is managed by the external isolate, not napi.
 class agent_environment : public js::iv8::class_template_references<runtime_class_names> {
 	public:
-		explicit agent_environment(const js::iv8::isolated::agent_lock& /*lock*/) {}
+		explicit agent_environment(const agent_lock& /*lock*/) {}
 
 		auto initialize(const agent_lock& lock) -> void {
 			runtime_interface_.emplace(std::monostate{}, lock);

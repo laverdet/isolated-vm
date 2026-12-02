@@ -45,16 +45,6 @@ class agent_collected_handle_lock : public collected_handle_lock {
 		agent_collected_handle_lock(isolate_lock_witness lock, agent_host& agent);
 };
 
-// An `agent_lock` is a simple holder for an `agent_host` which proves that we are executing in the
-// isolate context.
-export using agent_lock = isolate_lock_witness_of<agent_host, agent_remote_handle_lock, agent_collected_handle_lock>;
-export template <class Environment>
-using agent_lock_of = isolate_lock_witness_of<agent_host_of<Environment>, agent_remote_handle_lock, agent_collected_handle_lock>;
-
-export using realm_scope = context_lock_witness_of<agent_host, agent_remote_handle_lock, agent_collected_handle_lock>;
-export template <class Environment>
-using realm_scope_of = context_lock_witness_of<agent_host_of<Environment>, agent_remote_handle_lock, agent_collected_handle_lock>;
-
 // Manages storage which must outlive the `agent_host`
 export class agent_storage {
 	public:
@@ -77,14 +67,74 @@ export class agent_storage {
 		using intrusive_hook = boost::intrusive::member_hook<agent_storage, intrusive_list_hook, &agent_storage::list_hook_>;
 };
 
+// Directly manages an isolate. If someone has a reference to this then it probably means the
+// isolate is locked and entered.
+export class agent_host
+		: util::non_moveable,
+			public isolated_platform_agent,
+			public std::enable_shared_from_this<agent_host> {
+	protected:
+		explicit agent_host(std::shared_ptr<agent_storage> storage, behavior_params params);
+
+	public:
+		~agent_host() override;
+
+		auto begin_tick() -> void;
+		auto clock_time() -> std::int64_t final;
+		auto executor() -> auto& { return executor_; }
+		auto make_collected_handle_lock(isolate_lock_witness lock) -> collected_handle_lock;
+		auto make_context() -> v8::Local<v8::Context>;
+		auto make_remote_handle_lock(isolate_lock_witness lock) -> remote_handle_lock;
+		auto scratch_context() -> v8::Local<v8::Context>;
+		auto storage() -> auto& { return storage_; }
+		auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> final;
+
+		static auto abandon_for_fatal(const std::shared_ptr<agent_host>& host, const fatal_error& error) noexcept -> void;
+		static auto get_current(v8::Isolate* isolate) -> agent_host&;
+		static auto revive(isolate_lock_witness lock) -> agent_host&;
+		constexpr static auto uses_recovery_frame = true;
+		using dispose_callback_type = util::move_only_function<auto() noexcept -> void>;
+
+	protected:
+		auto destroy_handles(util::function_ref<auto(isolate_lock_witness)->void> destroy) -> void;
+
+	private:
+		friend class agent_handle;
+		auto remote_expiration_callback(expired_remote_type remote) noexcept -> void;
+
+		// Order matters for these members
+		std::shared_ptr<agent_storage> storage_;
+		std::optional<snapshot_blob> snapshot_;
+		isolated::executor executor_;
+		isolated::memory_policy::covariant memory_policy_;
+
+		// Order doesn't really matter
+		clock::any_clock clock_;
+		util::atomic_shared_ptr<agent_host> self_handle_;
+		remote_handle_list remote_handle_list_;
+		dispose_callback_type dispose_callback_;
+		reset_handle_type reset_handle_callback_;
+		std::atomic<unsigned> handle_count_;
+		std::optional<double> random_seed_;
+		util::autorelease_pool autorelease_pool_;
+		v8::Global<v8::Context> scratch_context_;
+		behavior_params::fatal_error_callback_type on_fatal_error_;
+};
+
+// An `agent_lock_of` is a simple holder for an `agent_host_of` which proves that we are executing
+// in the isolate context.
+export template <class Environment>
+using agent_lock_of = isolate_lock_witness_of<agent_host_of<Environment>, &agent_host::revive, agent_remote_handle_lock, agent_collected_handle_lock>;
+export template <class Environment>
+using realm_scope_of = context_lock_witness_of<agent_host_of<Environment>, &agent_host::revive, agent_remote_handle_lock, agent_collected_handle_lock>;
+
 // Holds a `std::weak_ptr` to an `agent_host`. On creation / destruction of the handle modifies the
 // reference count in `agent_host`. When the reference count reaches zero the agent will release the
 // handle it holds to itself. This scheme allows the host to sever all handles by simply releasing
 // its own handle.
 export class agent_handle {
 	public:
-		using lock = agent_lock;
-		using dispose_callback_type = util::move_only_function<auto() noexcept -> void>;
+		using dispose_callback_type = agent_host::dispose_callback_type;
 		explicit agent_handle(std::nullptr_t /*null*/) noexcept {}
 		agent_handle(agent_host& host, std::weak_ptr<agent_host> weak_host);
 		agent_handle(const agent_handle& handle);
@@ -124,81 +174,12 @@ class agent_handle_of : public agent_handle {
 export template <class Type>
 agent_handle_of(agent_host_of<Type>&) -> agent_handle_of<Type>;
 
-// Generic client storage, stored along with `agent_host`. If a value is stored (via `emplace`) then
-// `destroy` must be explicitly invoked before the destructor.
-template <class Type>
-class agent_host_environment : util::non_copyable {
-	public:
-		agent_host_environment() = default;
-		~agent_host_environment();
-
-		agent_host_environment(const agent_host_environment&) = delete;
-		auto operator=(const agent_host_environment&) -> agent_host_environment& = delete;
-
-		auto destroy() noexcept -> void { instance_.reset(); }
-		auto emplace(auto&&... args) -> void { instance_.emplace(std::forward<decltype(args)>(args)...); }
-		auto operator*() -> auto& { return instance_.value(); }
-		auto operator*() const -> auto& { return instance_.value(); }
-
-	private:
-		std::optional<Type> instance_;
-};
-
-// Directly manages an isolate. If someone has a reference to this then it probably means the
-// isolate is locked and entered.
-export class agent_host
-		: util::non_moveable,
-			public isolated_platform_agent,
-			public std::enable_shared_from_this<agent_host> {
-	public:
-		explicit agent_host(std::shared_ptr<agent_storage> storage, behavior_params params);
-		~agent_host() override;
-
-		auto begin_tick() -> void;
-		auto clock_time() -> std::int64_t final;
-		auto executor() -> auto& { return executor_; }
-		auto make_collected_handle_lock(isolate_lock_witness lock) -> collected_handle_lock;
-		auto make_context() -> v8::Local<v8::Context>;
-		auto make_remote_handle_lock(isolate_lock_witness lock) -> remote_handle_lock;
-		auto scratch_context() -> v8::Local<v8::Context>;
-		auto storage() -> auto& { return storage_; }
-		auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> final;
-
-		static auto abandon_for_fatal(const std::shared_ptr<agent_host>& host, const fatal_error& error) noexcept -> void;
-		static auto get_current(v8::Isolate* isolate) -> agent_host&;
-		constexpr static auto uses_recovery_frame = true;
-
-	protected:
-		auto destroy_handles(util::function_ref<auto(isolate_lock_witness)->void> destroy) -> void;
-
-	private:
-		friend class agent_handle;
-		auto remote_expiration_callback(expired_remote_type remote) noexcept -> void;
-
-		// Order matters for these members
-		std::shared_ptr<agent_storage> storage_;
-		std::optional<snapshot_blob> snapshot_;
-		isolated::executor executor_;
-		isolated::memory_policy::covariant memory_policy_;
-
-		// Order doesn't really matter
-		clock::any_clock clock_;
-		util::atomic_shared_ptr<agent_host> self_handle_;
-		remote_handle_list remote_handle_list_;
-		agent_handle::dispose_callback_type dispose_callback_;
-		reset_handle_type reset_handle_callback_;
-		std::atomic<unsigned> handle_count_;
-		std::optional<double> random_seed_;
-		util::autorelease_pool autorelease_pool_;
-		v8::Global<v8::Context> scratch_context_;
-		behavior_params::fatal_error_callback_type on_fatal_error_;
-};
-
 // Host which also manages client storage
 export template <class Type>
 class agent_host_of final : public agent_host {
 	public:
-		using agent_host::agent_host;
+		explicit agent_host_of(std::shared_ptr<agent_storage> storage, behavior_params params) :
+				agent_host{std::move(storage), std::move(params)} {}
 		agent_host_of(const agent_host_of&) = delete;
 		~agent_host_of() override;
 		auto operator=(const agent_host_of&) -> agent_host_of& = delete;
@@ -208,7 +189,7 @@ class agent_host_of final : public agent_host {
 		explicit operator agent_handle_of<Type>() { return agent_handle_of<Type>{*this, weak_from_this()}; }
 
 	private:
-		agent_host_environment<Type> environment_;
+		std::optional<Type> environment_;
 };
 
 // ---
@@ -251,16 +232,8 @@ auto agent_handle_of<Type>::try_lock(const std::invocable<lock> auto& task) cons
 }
 
 template <class Type>
-agent_host_environment<Type>::~agent_host_environment() {
-	assert(!instance_);
-	if (instance_) {
-		std::unreachable();
-	}
-}
-
-template <class Type>
 agent_host_of<Type>::~agent_host_of() {
-	destroy_handles(util::function_ref{[ & ](isolate_lock_witness /*lock*/) -> void { environment_.destroy(); }});
+	destroy_handles(util::function_ref{[ & ](isolate_lock_witness /*lock*/) -> void { environment_.reset(); }});
 }
 
 template <class Type>

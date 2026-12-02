@@ -15,13 +15,13 @@ namespace js::iv8 {
 template <class>
 struct revive_lock_type : std::type_identity<context_lock_witness> {};
 
-template <class Agent, class... Implements>
-struct revive_lock_type<isolate_lock_witness_of<Agent, Implements...>>
-		: std::type_identity<const context_lock_witness_of<Agent, Implements...>&> {};
+template <class Agent, auto Revive, class... Implements>
+struct revive_lock_type<isolate_lock_witness_of<Agent, Revive, Implements...>>
+		: std::type_identity<const context_lock_witness_of<Agent, Revive, Implements...>&> {};
 
-template <class Agent, class... Implements>
-struct revive_lock_type<context_lock_witness_of<Agent, Implements...>>
-		: std::type_identity<const context_lock_witness_of<Agent, Implements...>&> {};
+template <class Agent, auto Revive, class... Implements>
+struct revive_lock_type<context_lock_witness_of<Agent, Revive, Implements...>>
+		: std::type_identity<const context_lock_witness_of<Agent, Revive, Implements...>&> {};
 
 // Free function callback maker without noexcept
 constexpr auto make_free_function_with_try_catch =

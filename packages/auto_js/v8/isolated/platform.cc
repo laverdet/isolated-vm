@@ -55,4 +55,8 @@ auto isolated_platform_agent::try_platform_isolate(v8::Isolate* isolate) -> isol
 	return static_cast<isolated_platform_agent*>(isolate->GetData(0));
 }
 
+auto isolated_platform_agent::revive(isolate_lock_witness lock) -> isolated_platform_agent& {
+	return get_platform_isolate(lock.isolate());
+}
+
 } // namespace js::iv8::isolated

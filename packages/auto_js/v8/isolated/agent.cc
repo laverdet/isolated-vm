@@ -110,9 +110,6 @@ agent_host::agent_host(
 }
 
 agent_host::~agent_host() {
-	// nb: Technically `destroy_handles` should be invoked here but `agent_host_of<T>` invokes it. So
-	// there's no more work to be done.
-
 	// Deallocate isolate (before `agent_storage`)
 	executor_.reset();
 	// Release storage
@@ -222,6 +219,10 @@ auto agent_host::abandon_for_fatal(const std::shared_ptr<agent_host>& host, cons
 auto agent_host::get_current(v8::Isolate* isolate) -> agent_host& {
 	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
 	return static_cast<agent_host&>(isolated_platform_agent::get_platform_isolate(isolate));
+}
+
+auto agent_host::revive(isolate_lock_witness lock) -> agent_host& {
+	return get_current(lock.isolate());
 }
 
 } // namespace js::iv8::isolated
