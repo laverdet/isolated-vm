@@ -46,6 +46,7 @@ target_sources(${auto_js}
 		transfer/types.cc
 		transfer/visit.cc
 		tuple/accept.cc
+		tuple/types.cc
 		tuple/visit.cc
 		type/function.cc
 		type/property.cc

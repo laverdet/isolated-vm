@@ -79,11 +79,12 @@ struct vector_tag : tag_of<object_tag> {};
 // A vector of (statically) known size
 template <std::size_t Size> struct vector_n_tag : tag_of<vector_tag> {};
 
-// Tuple of elements, each possibly a different type.
-template <std::size_t Element> struct tuple_tag : tag_of<object_tag> {};
+// Tuple of elements, each possibly a different type. This a metatag which is not a member of the
+// tag heirarchy.
+template <std::size_t Element, class Tag = list_tag> struct tuple_tag {};
 
-// An object whose property keys are known at compile time.
-template <std::size_t Properties> struct struct_tag : tag_of<object_tag> {};
+// An object whose property keys are known at compile time. Another metatag.
+template <std::size_t Properties> struct struct_tag {};
 
 // Other builtin objects
 struct date_tag : tag_of<object_tag> {};

@@ -255,15 +255,29 @@ template <class Name, class Function>
 class_static_getter(Name, Function) -> class_static_getter<Name, Function>;
 
 // Class template for runtime host values
-export template <class Constructor, class... Properties>
+export template <class Type, class Constructor, class... Properties>
 struct class_template {
 		explicit constexpr class_template(Constructor constructor, Properties... properties) :
 				constructor{std::move(constructor)},
+				properties{std::move(properties)...} {
+			static_assert(std::is_void_v<Type>);
+		}
+
+		explicit constexpr class_template(std::type_identity<Type> /*type*/, Constructor constructor, Properties... properties) :
+				constructor{std::move(constructor)},
 				properties{std::move(properties)...} {}
 
+		using type = Type;
 		NO_UNIQUE_ADDRESS Constructor constructor;
 		NO_UNIQUE_ADDRESS std::tuple<Properties...> properties;
 };
+
+// TODO: Unify napi and v8
+template <class Constructor, class... Properties>
+class_template(Constructor, Properties...) -> class_template<void, Constructor, Properties...>;
+
+template <class Type, class Constructor, class... Properties>
+class_template(std::type_identity<Type>, Constructor, Properties...) -> class_template<Type, Constructor, Properties...>;
 
 } // namespace js
 

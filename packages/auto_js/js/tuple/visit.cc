@@ -1,11 +1,12 @@
 export module auto_js:tuple.visit;
 import :transfer;
+import :tuple.types;
 import std;
 import util;
 
 namespace js {
 
-template <class Meta, std::size_t Offset, class... Types>
+template <class Meta, std::size_t Offset, class Tag, class... Types>
 struct visit_tuple_of {
 	private:
 		using visitors_type = std::tuple<visit<Meta, std::remove_cvref_t<Types>>...>;
@@ -24,7 +25,7 @@ struct visit_tuple_of {
 
 		template <class Accept>
 		constexpr auto operator()(auto&& subject, const Accept& accept) -> accept_target_t<Accept> {
-			return accept(tuple_tag<sizeof...(Types)>{}, *this, std::forward<decltype(subject)>(subject));
+			return accept(tuple_tag<sizeof...(Types), Tag>{}, *this, std::forward<decltype(subject)>(subject));
 		}
 
 		consteval static auto types(auto recursive) -> auto {
@@ -37,15 +38,21 @@ struct visit_tuple_of {
 };
 
 template <class Meta, class... Types>
-struct visit<Meta, std::tuple<Types...>> : visit_tuple_of<Meta, 0, Types...> {
-		using visit_tuple_of<Meta, 0, Types...>::visit_tuple_of;
+struct visit<Meta, std::tuple<Types...>> : visit_tuple_of<Meta, 0, list_tag, Types...> {
+		using visit_tuple_of<Meta, 0, list_tag, Types...>::visit_tuple_of;
 };
 
 // You can use `std::tuple{std::in_place, ...}` to avoid the stupid `std::pair` constructor that
 // always gets me.
 template <class Meta, class... Types>
-struct visit<Meta, std::tuple<std::in_place_t, Types...>> : visit_tuple_of<Meta, 1, Types...> {
-		using visit_tuple_of<Meta, 1, Types...>::visit_tuple_of;
+struct visit<Meta, std::tuple<std::in_place_t, Types...>> : visit_tuple_of<Meta, 1, list_tag, Types...> {
+		using visit_tuple_of<Meta, 1, list_tag, Types...>::visit_tuple_of;
+};
+
+// `js::tagged_tuple<Tag, ...>`
+template <class Meta, class Tag, class... Types>
+struct visit<Meta, tagged_tuple<Tag, Types...>> : visit_tuple_of<Meta, 0, Tag, Types...> {
+		using visit_tuple_of<Meta, 0, Tag, Types...>::visit_tuple_of;
 };
 
 } // namespace js

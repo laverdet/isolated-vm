@@ -206,19 +206,14 @@ struct accept_v8_value : accept_v8_primitive {
 		}
 
 		template <std::size_t Size>
-		auto operator()(this const auto& self, tuple_tag<Size> /*tag*/, auto& visit, auto&& subject)
-			-> js::deferred_receiver<v8::Local<v8::Array>, decltype(self), decltype(visit), decltype(subject)> {
-			return {
-				v8::Array::New(self.isolate(), Size),
-				std::forward_as_tuple(self, visit, std::forward<decltype(subject)>(subject)),
-				[](v8::Local<v8::Array> array, auto& self, auto& visit, auto /*&&*/ tuple) -> void {
-					constexpr auto [... indices ] = util::sequence<Size>;
-					(..., [ & ] -> void {
-						auto element = visit(std::integral_constant<std::size_t, indices>{}, std::forward<decltype(tuple)>(tuple), self);
-						unmaybe(array->Set(self.context_, indices, element));
-					}());
-				}
-			};
+		auto operator()(this const auto& self, tuple_tag<Size> /*tag*/, auto& visit, auto&& subject) -> v8::Local<v8::Array> {
+			auto array = v8::Array::New(self.isolate(), Size);
+			constexpr auto [... indices ] = util::sequence<Size>;
+			(..., [ & ] -> void {
+				auto element = visit(std::integral_constant<std::size_t, indices>{}, std::forward<decltype(subject)>(subject), self);
+				unmaybe(array->Set(self.context_, indices, element));
+			}());
+			return array;
 		}
 
 		// object
@@ -274,15 +269,17 @@ struct accept_v8_value : accept_v8_primitive {
 
 		// structs
 		template <std::size_t Size>
-		auto operator()(this const auto& self, struct_tag<Size> /*tag*/, auto& visit, auto&& subject)
-			-> js::deferred_receiver<v8::Local<v8::Object>, decltype(self), decltype(visit), decltype(subject)> {
-			return {
-				v8::Object::New(self.isolate()),
-				std::forward_as_tuple(self, visit, std::forward<decltype(subject)>(subject)),
-				[](v8::Local<v8::Object> object, auto& self, auto& visit, auto /*&&*/ subject) -> void {
-					self.template accept_entry_pair_struct<Size>(visit, object, std::forward<decltype(subject)>(subject));
-				}
-			};
+		auto operator()(this const auto& self, struct_tag<Size> /*tag*/, auto& visit, auto&& subject) -> v8::Local<v8::Object> {
+			auto object = v8::Object::New(self.isolate());
+			self.template accept_entry_pair_struct<Size>(visit, object, std::forward<decltype(subject)>(subject));
+			return object;
+		}
+
+		template <std::size_t Size>
+		auto operator()(this const auto& self, tuple_tag<Size, dictionary_tag> /*tag*/, auto& visit, auto&& subject) -> v8::Local<v8::Object> {
+			auto object = v8::Object::New(self.isolate());
+			self.template accept_entry_pair_struct<Size>(visit, object, std::forward<decltype(subject)>(subject));
+			return object;
 		}
 
 		template <std::size_t Size>
@@ -344,14 +341,15 @@ struct accept_v8_value_delegate : accept_v8_value_with<Lock> {
 		Delegate delegate_;
 };
 
-// Acceptor with template environment
+// Acceptor with template environment, specialized with lock type
 template <class Meta, class Lock>
-struct accept_v8_template : accept_value_with<Meta, accept_as<v8::Local<v8::Value>, accept_v8_primitive>> {
+struct accept_v8_template_with : accept_value_with<Meta, accept_as<v8::Local<v8::Value>, accept_v8_primitive>> {
 	private:
 		using primitive_accept_type = accept_value_with<Meta, accept_as<v8::Local<v8::Value>, accept_v8_primitive>>;
+		using entry_accept_type = accept_value_with<Meta, accept_as<v8::Local<v8::Template>, accept_v8_template_with>>;
 
 	public:
-		explicit accept_v8_template(auto* transfer, const Lock& lock) :
+		explicit accept_v8_template_with(auto* transfer, const Lock& lock) :
 				primitive_accept_type{transfer, lock},
 				lock_{lock} {}
 
@@ -367,20 +365,31 @@ struct accept_v8_template : accept_value_with<Meta, accept_as<v8::Local<v8::Valu
 		}
 
 		// object
-		auto operator()(this const auto& self, dictionary_tag /*tag*/, auto& visit, auto&& subject)
-			-> js::deferred_receiver<v8::Local<v8::ObjectTemplate>, decltype(self), decltype(visit), decltype(subject)> {
-			return {
-				v8::ObjectTemplate::New(self.isolate()),
-				std::forward_as_tuple(self, visit, std::forward<decltype(subject)>(subject)),
-				[](v8::Local<v8::ObjectTemplate> object, auto& self, auto& visit, auto /*&&*/ subject) -> void {
-					for (auto&& [ key, value ] : util::into_range(std::forward<decltype(subject)>(subject))) {
-						// nb: 'first' must run before 'second'
-						auto name = v8::Local<v8::Template>{visit.first(std::forward<decltype(key)>(key), self)};
-						auto item = visit.second(std::forward<decltype(value)>(value), self);
-						object->Set(name.As<v8::Name>(), item);
-					}
-				},
-			};
+		auto operator()(this const auto& self, dictionary_tag /*tag*/, auto& visit, auto&& subject) -> v8::Local<v8::ObjectTemplate> {
+			static_assert(false, "unused");
+			auto object = v8::ObjectTemplate::New(self.isolate());
+			const entry_accept_type& accept_entry = self;
+			for (auto&& [ key, value ] : util::into_range(std::forward<decltype(subject)>(subject))) {
+				// nb: 'first' must run before 'second'
+				auto name = visit.first(std::forward<decltype(key)>(key), accept_entry);
+				auto item = visit.second(std::forward<decltype(value)>(value), accept_entry);
+				object->Set(name.template As<v8::Name>(), item);
+			}
+			return object;
+		}
+
+		// tuple of entries
+		template <std::size_t Size>
+		auto operator()(this const auto& self, tuple_tag<Size, dictionary_tag> /*tag*/, auto& visit, auto&& subject) -> v8::Local<v8::ObjectTemplate> {
+			auto object = v8::ObjectTemplate::New(self.isolate());
+			const entry_accept_type& accept_entry = self;
+			auto accept_entries = js::accept_entry_pair<const entry_accept_type&, const entry_accept_type&>{accept_entry};
+			constexpr auto [... indices ] = util::sequence<Size>;
+			(..., [ & ] -> void {
+				auto entry = visit(std::integral_constant<std::size_t, indices>{}, std::forward<decltype(subject)>(subject), accept_entries);
+				object->Set(entry.first.template As<v8::Name>(), entry.second);
+			}());
+			return object;
 		}
 
 		// function template
@@ -388,6 +397,12 @@ struct accept_v8_template : accept_value_with<Meta, accept_as<v8::Local<v8::Valu
 			auto [ function, length ] = make_free_function<Lock>(std::move(subject).callback);
 			auto [ callback, data ] = make_callback_storage(lock_.get(), std::move(function));
 			return v8::FunctionTemplate::New(lock_.get().isolate(), callback, data, v8::Local<v8::Signature>{}, length, v8::ConstructorBehavior::kThrow);
+		}
+
+		// class template, cached by the host
+		template <class Type>
+		auto operator()(class_tag_of<Type> /*tag*/, visit_holder /*visit*/, const auto& /*class_template*/) const -> v8::Local<v8::FunctionTemplate> {
+			return Type::class_template(lock_.get());
 		}
 
 		// existing primitives, as they are
@@ -408,6 +423,17 @@ struct accept_v8_template : accept_value_with<Meta, accept_as<v8::Local<v8::Valu
 
 	private:
 		std::reference_wrapper<const Lock> lock_;
+};
+
+// Top-level template acceptor
+template <class Meta, class Lock>
+struct accept_v8_template : accept_value_with<Meta, accept_as<v8::Local<v8::Template>, accept_v8_template_with<Meta, Lock>>> {
+	private:
+		using accept_type = accept_value_with<Meta, accept_as<v8::Local<v8::Template>, accept_v8_template_with<Meta, Lock>>>;
+
+	public:
+		using accept_type::accept_type;
+		using accept_v8_template_with<Meta, Lock>::operator();
 };
 
 // object key lookup (struct_template, etc)

@@ -65,12 +65,20 @@ auto module_record::create_synthetic(
 	std::span<const v8::Local<v8::String>> export_names,
 	std::span<const v8::Local<v8::Template>> export_values
 ) -> v8::Local<module_record> {
-	auto* isolate = lock.isolate();
-	auto exports_template = v8::ObjectTemplate::New(isolate);
+	auto exports_template = v8::ObjectTemplate::New(lock.isolate());
 	for (auto [ name, value ] : std::views::zip(export_names, export_values)) {
 		exports_template->Set(name, value);
 	}
-	auto synthetic_module = v8::Module::CreateSyntheticModule(isolate, module_name, export_names, synthetic_evaluation_steps, exports_template);
+	return create_synthetic(lock, module_name, export_names, exports_template);
+}
+
+auto module_record::create_synthetic(
+	isolate_lock_witness lock,
+	v8::Local<v8::String> module_name,
+	std::span<const v8::Local<v8::String>> export_names,
+	v8::Local<v8::ObjectTemplate> exports
+) -> v8::Local<module_record> {
+	auto synthetic_module = v8::Module::CreateSyntheticModule(lock.isolate(), module_name, export_names, synthetic_evaluation_steps, exports);
 	return synthetic_module.As<module_record>();
 }
 

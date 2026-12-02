@@ -34,10 +34,26 @@ export class zone_handle {
 		auto run(const realm_scope& lock, js::iv8::this_object self, js::forward<v8::Local<js::iv8::Function>> callback) -> js::forward<v8::Local<v8::Value>>;
 		static auto current(const realm_scope& lock) -> js::forward<v8::Local<v8::Value>>;
 		static auto detach(const realm_scope& lock, js::forward<v8::Local<js::iv8::Function>> callback, zone_options options) -> void;
+		static auto construct(const realm_scope& lock, zone_options options) -> zone_handle;
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<zone_handle>>;
 
 		static auto promise_hook(v8::PromiseHookType type, v8::Local<v8::Promise> promise, v8::Local<v8::Value> parent) -> void;
 		static auto try_cast(js::iv8::isolate_lock_witness lock, v8::Local<v8::Data> data) -> zone_handle*;
+
+		consteval static auto class_definition() -> auto {
+			return js::class_template{
+				std::type_identity<zone_handle>{},
+				js::class_constructor{util::cw<"Zone">, util::fn<&zone_handle::construct>},
+				js::class_getter{util::cw<"data">, util::fn<&zone_handle::data>},
+				js::class_getter{util::cw<"timeout">, util::fn<&zone_handle::timeout>},
+				js::class_method{util::cw<"adjustTimeout">, util::fn<&zone_handle::adjust_timeout>},
+				js::class_method{util::cw<"applyTimeout">, util::fn<&zone_handle::apply_timeout>},
+				js::class_method{util::cw<"clone">, util::fn<&zone_handle::clone>},
+				js::class_method{util::cw<"run">, util::fn<&zone_handle::run>},
+				js::class_static_getter{util::cw<"current">, util::fn<&zone_handle::current>},
+				js::class_static{util::cw<"detach">, util::fn<&zone_handle::detach>},
+			};
+		}
 
 	private:
 		std::shared_ptr<timeout_type> timeout_;

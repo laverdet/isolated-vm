@@ -109,25 +109,12 @@ auto zone_handle::try_cast(js::iv8::isolate_lock_witness lock, v8::Local<v8::Dat
 	return nullptr;
 }
 
+auto zone_handle::construct(const realm_scope& lock, zone_options options) -> zone_handle {
+	return zone_handle{lock, options.timeout};
+}
+
 auto zone_handle::class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<zone_handle>> {
-	auto constructor = [](const realm_scope& lock, zone_options options) -> zone_handle {
-		return zone_handle{lock, options.timeout};
-	};
-	return lock->environment().class_template(
-		std::type_identity<zone_handle>{},
-		lock,
-		js::class_template{
-			js::class_constructor{util::cw<"Zone">, util::fn<+constructor>},
-			js::class_getter{util::cw<"data">, util::fn<&zone_handle::data>},
-			js::class_getter{util::cw<"timeout">, util::fn<&zone_handle::timeout>},
-			js::class_method{util::cw<"adjustTimeout">, util::fn<&zone_handle::adjust_timeout>},
-			js::class_method{util::cw<"applyTimeout">, util::fn<&zone_handle::apply_timeout>},
-			js::class_method{util::cw<"clone">, util::fn<&zone_handle::clone>},
-			js::class_method{util::cw<"run">, util::fn<&zone_handle::run>},
-			js::class_static_getter{util::cw<"current">, util::fn<&zone_handle::current>},
-			js::class_static{util::cw<"detach">, util::fn<&zone_handle::detach>},
-		}
-	);
+	return lock->environment().class_template(lock, class_definition());
 }
 
 // zone_frame

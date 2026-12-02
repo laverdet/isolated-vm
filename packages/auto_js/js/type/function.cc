@@ -1,4 +1,5 @@
 export module auto_js:function;
+import :property;
 import :visit;
 import std;
 
@@ -16,9 +17,20 @@ struct free_function {
 
 template <class Function>
 struct visit<void, free_function<Function>> {
-		template <class Accept>
-		constexpr auto operator()(auto&& function, const Accept& accept) const -> accept_target_t<Accept> {
-			return accept(function_prototype_tag{}, *this, std::forward<decltype(function)>(function));
+		template <class Accept, class Template>
+		constexpr auto operator()(Template&& function, const Accept& accept) const -> accept_target_t<Accept> {
+			return accept(function_prototype_tag{}, *this, std::forward<Template>(function));
+		}
+
+		consteval static auto types(auto /*recursive*/) { return util::type_pack{}; }
+};
+
+// Class templates
+template <class Type, class Constructor, class... Properties>
+struct visit<void, class_template<Type, Constructor, Properties...>> {
+		template <class Accept, class Template>
+		constexpr auto operator()(Template&& class_template, const Accept& accept) const -> accept_target_t<Accept> {
+			return accept(class_tag_of<Type>{}, *this, std::forward<Template>(class_template));
 		}
 
 		consteval static auto types(auto /*recursive*/) { return util::type_pack{}; }

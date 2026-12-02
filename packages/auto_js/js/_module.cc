@@ -27,6 +27,7 @@ export import :struct_.visit;
 export import :tag;
 export import :transfer;
 export import :tuple.accept;
+export import :tuple.types;
 export import :tuple.visit;
 export import :union_.accept;
 export import :union_.visit;

@@ -224,21 +224,16 @@ struct accept_napi_value : accept_basic_napi_value {
 		}
 
 		template <std::size_t Size>
-		auto operator()(this const auto& self, tuple_tag<Size> /*tag*/, auto& visit, auto&& subject)
-			-> js::deferred_receiver<local_of<vector_tag>, decltype(self), decltype(visit), decltype(subject)> {
-			return {
-				local_of<vector_tag>::from(napi::invoke(napi_create_array_with_length, napi_env{self}, Size)),
-				std::forward_as_tuple(self, visit, std::forward<decltype(subject)>(subject)),
-				[](local_of<vector_tag> array, auto& self, auto& visit, auto /*&&*/ tuple) -> void {
-					constexpr auto [... indices ] = util::sequence<Size>;
-					(..., [ & ] -> void {
-						// nb: This is forwarded to *each* visitor. The visitor should be aware and only lvalue
-						// reference members one at a time.
-						auto* element = napi_value{visit(std::integral_constant<std::size_t, indices>{}, std::forward<decltype(tuple)>(tuple), self)};
-						napi::invoke0(napi_set_element, napi_env{self}, napi_value{array}, indices, element);
-					}());
-				}
-			};
+		auto operator()(this const auto& self, tuple_tag<Size> /*tag*/, auto& visit, auto&& subject) -> local_of<vector_tag> {
+			auto array = local_of<vector_tag>::from(napi::invoke(napi_create_array_with_length, napi_env{self}, Size));
+			constexpr auto [... indices ] = util::sequence<Size>;
+			(..., [ & ] -> void {
+				// nb: This is forwarded to *each* visitor. The visitor should be aware and only lvalue
+				// reference members one at a time.
+				auto* element = napi_value{visit(std::integral_constant<std::size_t, indices>{}, std::forward<decltype(subject)>(subject), self)};
+				napi::invoke0(napi_set_element, napi_env{self}, napi_value{array}, indices, element);
+			}());
+			return array;
 		}
 
 		// arrays & dictionaries
@@ -292,15 +287,10 @@ struct accept_napi_value : accept_basic_napi_value {
 
 		// structs
 		template <std::size_t Size>
-		auto operator()(this const auto& self, struct_tag<Size> /*tag*/, auto& visit, auto&& subject)
-			-> js::deferred_receiver<local_of<dictionary_tag>, decltype(self), decltype(visit), decltype(subject)> {
-			return {
-				local_of<dictionary_tag>::from(napi::invoke(napi_create_object, napi_env{self})),
-				std::forward_as_tuple(self, visit, std::forward<decltype(subject)>(subject)),
-				[](local_of<dictionary_tag> object, auto& self, auto& visit, auto /*&&*/ subject) -> void {
-					self.template accept_entry_pair_struct<Size>(visit, object, std::forward<decltype(subject)>(subject));
-				}
-			};
+		auto operator()(this const auto& self, struct_tag<Size> /*tag*/, auto& visit, auto&& subject) -> local_of<dictionary_tag> {
+			auto object = local_of<dictionary_tag>::from(napi::invoke(napi_create_object, napi_env{self}));
+			self.template accept_entry_pair_struct<Size>(visit, object, std::forward<decltype(subject)>(subject));
+			return object;
 		}
 
 		template <std::size_t Size>

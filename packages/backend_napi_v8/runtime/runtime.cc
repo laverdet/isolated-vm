@@ -103,38 +103,30 @@ auto transfer_record::transfer(js::iv8::context_lock_witness lock) const -> js::
 }
 
 // runtime_interface
+constexpr auto runtime_module_interface = js::tagged_tuple{
+	js::dictionary_tag{},
+	std::pair{util::cw<"clockTime">, js::free_function{util::fn<&clock_time>}},
+	std::pair{util::cw<"enqueueMicrotask">, js::free_function{util::fn<&enqueue_microtask>}},
+	std::pair{util::cw<"getPromiseInternal">, js::free_function{util::fn<&get_promise_internal>}},
+	std::pair{util::cw<"parseURL">, js::free_function{util::fn<&parse_url>}},
+	std::pair{util::cw<"performanceTime">, js::free_function{util::fn<&performance_time>}},
+	std::pair{util::cw<"transfer">, js::free_function{util::fn<&transfer>}},
+	std::pair{util::cw<"triggerFatalForTesting">, js::free_function{util::fn<&trigger_fatal_for_testing>}},
+	std::pair{util::cw<"updateURL">, js::free_function{util::fn<&update_url>}},
+	std::pair{util::cw<"Compressor">, compressor_handle::class_definition()},
+	std::pair{util::cw<"Decompressor">, decompressor_handle::class_definition()},
+	std::pair{util::cw<"Reference">, reference_handle::class_definition()},
+	std::pair{util::cw<"StringReader">, string_reader_handle::class_definition()},
+	std::pair{util::cw<"StringWriter">, string_writer_handle::class_definition()},
+	std::pair{util::cw<"Zone">, zone_handle::class_definition()},
+};
+
 runtime_interface::runtime_interface(std::monostate /*nothing*/, const agent_lock& lock) :
-		clock_time_{make_unique_remote(lock, js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{clock_time}, lock))},
-		enqueue_microtask_{make_unique_remote(lock, js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{enqueue_microtask}, lock))},
-		get_promise_internal_{make_unique_remote(lock, js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{get_promise_internal}, lock))},
-		parse_url_{make_unique_remote(lock, js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{parse_url}, lock))},
-		performance_time_{make_unique_remote(lock, js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{performance_time}, lock))},
-		transfer_{make_unique_remote(lock, js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{transfer}, lock))},
-		trigger_fatal_for_testing_{make_unique_remote(lock, js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{trigger_fatal_for_testing}, lock))},
-		update_url_{make_unique_remote(lock, js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{update_url}, lock))} {
-}
+		exports_{make_unique_remote(lock, js::transfer_in<v8::Local<v8::ObjectTemplate>>(runtime_module_interface, lock))} {}
 
 auto runtime_interface::instantiate(const agent_lock& lock) -> v8::Local<js::iv8::module_record> {
-	auto make_interface = [ & ] -> auto {
-		return std::tuple{
-			std::pair{util::cw<"clockTime">, clock_time_->deref(util::slice(lock))},
-			std::pair{util::cw<"enqueueMicrotask">, enqueue_microtask_->deref(util::slice(lock))},
-			std::pair{util::cw<"getPromiseInternal">, get_promise_internal_->deref(util::slice(lock))},
-			std::pair{util::cw<"parseURL">, parse_url_->deref(util::slice(lock))},
-			std::pair{util::cw<"performanceTime">, performance_time_->deref(util::slice(lock))},
-			std::pair{util::cw<"transfer">, transfer_->deref(util::slice(lock))},
-			std::pair{util::cw<"triggerFatalForTesting">, trigger_fatal_for_testing_->deref(util::slice(lock))},
-			std::pair{util::cw<"updateURL">, update_url_->deref(util::slice(lock))},
-			std::pair{util::cw<"Compressor">, v8::Local<v8::FunctionTemplate>{compressor_handle::class_template(lock)}},
-			std::pair{util::cw<"Decompressor">, v8::Local<v8::FunctionTemplate>{decompressor_handle::class_template(lock)}},
-			std::pair{util::cw<"Reference">, v8::Local<v8::FunctionTemplate>{reference_handle::class_template(lock)}},
-			std::pair{util::cw<"StringReader">, v8::Local<v8::FunctionTemplate>{string_reader_handle::class_template(lock)}},
-			std::pair{util::cw<"StringWriter">, v8::Local<v8::FunctionTemplate>{string_writer_handle::class_template(lock)}},
-			std::pair{util::cw<"Zone">, v8::Local<v8::FunctionTemplate>{zone_handle::class_template(lock)}},
-		};
-	};
 	auto origin = util::make_consteval_string_view("isolated-vm:runtime");
-	return js::iv8::module_record::create_synthetic(lock, origin, make_interface());
+	return js::iv8::module_record::create_synthetic(lock, origin, runtime_module_interface, exports_->deref(util::slice(lock)));
 }
 
 } // namespace backend_napi_v8

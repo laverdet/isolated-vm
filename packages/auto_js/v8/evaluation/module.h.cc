@@ -56,12 +56,6 @@ export class module_record : public v8::Module {
 
 		static auto compile(context_lock_witness lock, auto source_text, iv8::source_origin origin) -> v8::MaybeLocal<module_record>;
 
-		template <class... Types>
-		static auto create_synthetic(isolate_lock_witness lock, auto origin, std::tuple<std::in_place_t, Types...> module_interface) -> v8::Local<module_record>;
-
-		template <class... Types>
-		static auto create_synthetic(isolate_lock_witness lock, auto origin, std::tuple<Types...> module_interface) -> v8::Local<module_record>;
-
 		template <class Type>
 		static auto create_synthetic(isolate_lock_witness lock, auto origin, std::vector<Type> module_interface) -> v8::Local<module_record>;
 
@@ -72,8 +66,22 @@ export class module_record : public v8::Module {
 			std::span<const v8::Local<v8::Template>> export_values
 		) -> v8::Local<module_record>;
 
+		template <class... Types>
+		static auto create_synthetic(
+			isolate_lock_witness lock,
+			auto origin,
+			const js::tagged_tuple<js::dictionary_tag, Types...>& module_interface,
+			v8::Local<v8::ObjectTemplate> exports
+		) -> v8::Local<module_record>;
+
 	private:
 		static auto compile(context_lock_witness lock, v8::Local<v8::String> source_text, iv8::source_origin origin) -> v8::MaybeLocal<module_record>;
+		static auto create_synthetic(
+			isolate_lock_witness lock,
+			v8::Local<v8::String> module_name,
+			std::span<const v8::Local<v8::String>> export_names,
+			v8::Local<v8::ObjectTemplate> exports
+		) -> v8::Local<module_record>;
 		static auto synthetic_evaluation_steps(v8::Local<v8::Context> context, v8::Local<v8::Module> module) -> v8::MaybeLocal<v8::Promise>;
 };
 
@@ -82,21 +90,6 @@ export class module_record : public v8::Module {
 auto module_record::compile(context_lock_witness lock, auto source_text, iv8::source_origin origin) -> v8::MaybeLocal<module_record> {
 	auto local_source_text = js::transfer_in_strict<v8::Local<v8::String>>(std::move(source_text), lock);
 	return compile(lock, local_source_text, std::move(origin));
-}
-
-template <class... Types>
-auto module_record::create_synthetic(isolate_lock_witness lock, auto origin, std::tuple<std::in_place_t, Types...> module_interface) -> v8::Local<module_record> {
-	constexpr auto [... ii ] = util::sequence<sizeof...(Types)>;
-	return create_synthetic(lock, origin, std::tuple{std::get<ii + 1>(module_interface)...});
-}
-
-template <class... Types>
-auto module_record::create_synthetic(isolate_lock_witness lock, auto origin, std::tuple<Types...> module_interface) -> v8::Local<module_record> {
-	const auto& [... entries ] = module_interface;
-	auto origin_local = js::transfer_in_strict<v8::Local<v8::String>>(std::move(origin), lock);
-	auto names = js::transfer_in_strict<std::array<v8::Local<v8::String>, sizeof...(Types)>>(std::tuple{std::get<0>(entries)...}, lock);
-	auto exports = std::array{js::transfer_in_strict<v8::Local<v8::Template>>(std::get<1>(entries), lock)...};
-	return create_synthetic(lock, origin_local, std::span{names}, std::span{exports});
 }
 
 template <class Type>
@@ -111,6 +104,19 @@ auto module_record::create_synthetic(isolate_lock_witness lock, auto origin, std
 		export_locals.push_back(js::transfer_in_strict<v8::Local<v8::Template>>(std::move(value), lock));
 	}
 	return create_synthetic(lock, origin_local, std::span{name_locals}, std::span{export_locals});
+}
+
+template <class... Types>
+auto module_record::create_synthetic(
+	isolate_lock_witness lock,
+	auto origin,
+	const js::tagged_tuple<js::dictionary_tag, Types...>& module_interface,
+	v8::Local<v8::ObjectTemplate> exports
+) -> v8::Local<module_record> {
+	const auto& [... entries ] = module_interface;
+	auto origin_local = js::transfer_in_strict<v8::Local<v8::String>>(std::move(origin), lock);
+	auto names = js::transfer_in_strict<std::array<v8::Local<v8::String>, sizeof...(Types)>>(std::tuple{entries.first...}, lock);
+	return create_synthetic(lock, origin_local, std::span{names}, exports);
 }
 
 } // namespace js::iv8

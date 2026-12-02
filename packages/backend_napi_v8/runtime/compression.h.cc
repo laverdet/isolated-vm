@@ -164,7 +164,19 @@ export class compressor_handle {
 
 		auto write(js::local_span<const char> input) -> codec_result;
 		auto flush() -> output_chunk_list::range_type;
+		static auto construct(compression_format format) -> auto {
+			return util::elide{std::in_place, util::constructor<compressor_handle>, format};
+		}
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<compressor_handle>>;
+
+		consteval static auto class_definition() -> auto {
+			return js::class_template{
+				std::type_identity<compressor_handle>{},
+				js::class_constructor{util::cw<"Compressor">, util::fn<&compressor_handle::construct>},
+				js::class_method{util::cw<"flush">, util::fn<&compressor_handle::flush>},
+				js::class_method{util::cw<"write">, util::fn<&compressor_handle::write>},
+			};
+		}
 
 	private:
 		zlib_deflate stream_;
@@ -177,7 +189,19 @@ export class decompressor_handle {
 
 		auto write(js::local_span<const char> input) -> codec_result;
 		[[nodiscard]] auto flush() const -> output_chunk_list::range_type;
+		static auto construct(compression_format format) -> auto {
+			return util::elide{std::in_place, util::constructor<decompressor_handle>, format};
+		}
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<decompressor_handle>>;
+
+		consteval static auto class_definition() -> auto {
+			return js::class_template{
+				std::type_identity<decompressor_handle>{},
+				js::class_constructor{util::cw<"Decompressor">, util::fn<&decompressor_handle::construct>},
+				js::class_method{util::cw<"flush">, util::fn<&decompressor_handle::flush>},
+				js::class_method{util::cw<"write">, util::fn<&decompressor_handle::write>},
+			};
+		}
 
 	private:
 		zlib_inflate stream_;

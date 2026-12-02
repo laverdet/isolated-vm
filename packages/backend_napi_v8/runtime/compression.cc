@@ -236,18 +236,7 @@ auto compressor_handle::flush() -> output_chunk_list::range_type {
 }
 
 auto compressor_handle::class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<compressor_handle>> {
-	auto constructor = [](compression_format format) -> auto {
-		return util::elide{std::in_place, util::constructor<compressor_handle>, format};
-	};
-	return lock->environment().class_template(
-		std::type_identity<compressor_handle>{},
-		lock,
-		js::class_template{
-			js::class_constructor{util::cw<"Compressor">, util::fn<+constructor>},
-			js::class_method{util::cw<"flush">, util::fn<&compressor_handle::flush>},
-			js::class_method{util::cw<"write">, util::fn<&compressor_handle::write>},
-		}
-	);
+	return lock->environment().class_template(lock, class_definition());
 }
 
 // decompressor_handle
@@ -267,18 +256,7 @@ auto decompressor_handle::flush() const -> output_chunk_list::range_type {
 }
 
 auto decompressor_handle::class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<decompressor_handle>> {
-	auto constructor = [](compression_format format) -> auto {
-		return util::elide{std::in_place, util::constructor<decompressor_handle>, format};
-	};
-	return lock->environment().class_template(
-		std::type_identity<decompressor_handle>{},
-		lock,
-		js::class_template{
-			js::class_constructor{util::cw<"Decompressor">, util::fn<+constructor>},
-			js::class_method{util::cw<"flush">, util::fn<&decompressor_handle::flush>},
-			js::class_method{util::cw<"write">, util::fn<&decompressor_handle::write>},
-		}
-	);
+	return lock->environment().class_template(lock, class_definition());
 }
 
 } // namespace backend_napi_v8

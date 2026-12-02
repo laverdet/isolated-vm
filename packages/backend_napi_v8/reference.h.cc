@@ -38,7 +38,15 @@ export class reference_handle {
 		// Host [nodejs] `Reference` class
 		static auto class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<reference_handle>>;
 		// Runtime [v8] `Reference` class
+		static auto construct(const realm_scope& lock, js::forward<v8::Local<v8::Value>> value) -> reference_handle;
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>>;
+
+		consteval static auto class_definition() -> auto {
+			return js::class_template{
+				std::type_identity<reference_handle>{},
+				js::class_constructor{util::cw<"Reference">, util::fn<&reference_handle::construct>},
+			};
+		}
 
 	private:
 		agent_handle agent_;

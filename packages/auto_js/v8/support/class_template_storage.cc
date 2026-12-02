@@ -20,18 +20,19 @@ constexpr auto class_template_indices_of = [] consteval -> auto {
 export template <const auto& Strings>
 class class_template_references {
 	public:
-		template <class Type>
-		auto class_template(std::type_identity<Type> /*type*/, const auto& lock, const auto& class_template) -> v8::Local<class_template_of<Type>> {
+		template <class Template>
+		auto class_template(const auto& lock, const Template& class_template) {
+			using class_type = Template::type;
 			constexpr auto name_sv = util::make_consteval_string_view(class_template.constructor.name);
 			constexpr auto index = class_template_indices_of<Strings>.lookup(name_sv);
 			static_assert(index, "Class template is missing in storage");
 			auto& reference = references_.at(*index);
 			if (reference.IsEmpty()) {
-				auto template_value = class_template_of<Type>::make(lock, class_template);
+				auto template_value = class_template_of<class_type>::make(lock, class_template);
 				reference.Reset(lock.isolate(), template_value);
 				return template_value;
 			} else {
-				return reference.Get(lock.isolate()).template As<class_template_of<Type>>();
+				return reference.Get(lock.isolate()).template As<class_template_of<class_type>>();
 			}
 		}
 

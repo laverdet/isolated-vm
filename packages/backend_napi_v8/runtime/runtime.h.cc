@@ -33,20 +33,14 @@ class transfer_record {
 		v8::Global<v8::Array> transfer_;
 };
 
+// `isolated-vm:runtime` module, by convention. See: `agent.instantiateRuntime()`
 class runtime_interface {
 	public:
 		explicit runtime_interface(std::monostate /*nothing*/, const agent_lock& lock);
 		auto instantiate(const agent_lock& lock) -> v8::Local<js::iv8::module_record>;
 
 	private:
-		js::iv8::unique_remote<v8::FunctionTemplate> clock_time_;
-		js::iv8::unique_remote<v8::FunctionTemplate> enqueue_microtask_;
-		js::iv8::unique_remote<v8::FunctionTemplate> get_promise_internal_;
-		js::iv8::unique_remote<v8::FunctionTemplate> parse_url_;
-		js::iv8::unique_remote<v8::FunctionTemplate> performance_time_;
-		js::iv8::unique_remote<v8::FunctionTemplate> transfer_;
-		js::iv8::unique_remote<v8::FunctionTemplate> trigger_fatal_for_testing_;
-		js::iv8::unique_remote<v8::FunctionTemplate> update_url_;
+		js::iv8::unique_remote<v8::ObjectTemplate> exports_;
 };
 
 } // namespace backend_napi_v8

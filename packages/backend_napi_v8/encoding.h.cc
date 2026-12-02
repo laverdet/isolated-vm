@@ -48,7 +48,17 @@ export class string_reader_handle {
 
 		[[nodiscard]] auto encoding() const -> std::string_view { return encoding_; }
 		auto read(const realm_scope& lock, std::span<const char> input, bool flush) -> js::forward<v8::Local<v8::Value>>;
+		static auto construct(js::iv8::value_of<js::string_tag> label, bool fatal, bool ignore_bom) -> string_reader_handle;
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<string_reader_handle>>;
+
+		consteval static auto class_definition() -> auto {
+			return js::class_template{
+				std::type_identity<string_reader_handle>{},
+				js::class_constructor{util::cw<"StringReader">, util::fn<&string_reader_handle::construct>},
+				js::class_getter{util::cw<"encoding">, util::fn<&string_reader_handle::encoding>},
+				js::class_method{util::cw<"read">, util::fn<&string_reader_handle::read>},
+			};
+		}
 
 	private:
 		// Longest label in the registry, checked against the table in the implementation
@@ -74,7 +84,16 @@ export class string_writer_handle {
 		using uint8_array = js::iv8::value_of<js::typed_array_tag_of<std::uint8_t>>;
 
 		auto write(const realm_scope& lock, js::forward<v8::Local<v8::String>> input, bool flush, std::optional<uint8_array> destination) -> string_writer_result;
+		static auto construct() -> string_writer_handle;
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<string_writer_handle>>;
+
+		consteval static auto class_definition() -> auto {
+			return js::class_template{
+				std::type_identity<string_writer_handle>{},
+				js::class_constructor{util::cw<"StringWriter">, util::fn<&string_writer_handle::construct>},
+				js::class_method{util::cw<"write">, util::fn<&string_writer_handle::write>},
+			};
+		}
 
 	private:
 		char16_t pending_ = 0;
