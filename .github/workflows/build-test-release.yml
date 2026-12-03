@@ -336,7 +336,13 @@ jobs:
           # test below.
           cp -a "$PWD/build/packages/backend_napi_v8/artifacts/$PLATFORM" "packages/isolated-vm/node_modules/@isolated-vm/experimental-$PLATFORM"
           node -e "require('@isolated-vm/experimental')"
-      - name: NativeModule test
+
+      # Addon & auto_js test
+      - if: runner.os == 'Windows'
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Addon test [napi, v8, NativeModule]
         working-directory: packages/addon_example
         run: |
           cmake \

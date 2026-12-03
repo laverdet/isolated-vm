@@ -12,10 +12,6 @@ environment::environment(napi_env env) :
 			napi::available_parallelism(),
 		} {}
 
-environment::~environment() {
-	native_module_handle::unload_hook();
-}
-
 auto environment::destroy_orphan_scheduler(std::any isolate_scheduler) -> void {
 	scheduler()(
 		[ isolate_scheduler = std::move(isolate_scheduler) ](

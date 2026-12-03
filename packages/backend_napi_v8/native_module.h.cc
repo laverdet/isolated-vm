@@ -31,7 +31,6 @@ export class native_module_handle {
 		auto instantiate(const environment::lock& lock, realm_handle* realm) -> forward_promise_type;
 		static auto class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<native_module_handle>>;
 		static auto create(const environment::lock& lock, std::string filename, create_native_module_options options) -> forward_promise_type;
-		static auto unload_hook() -> void;
 
 	private:
 		js::napi::uv_dlib lib_;

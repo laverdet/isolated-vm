@@ -45,6 +45,12 @@ importers:
       '@auto_js/js':
         specifier: workspace:^
         version: link:../auto_js/js
+      '@auto_js/napi':
+        specifier: workspace:^
+        version: link:../auto_js/napi
+      '@auto_js/v8':
+        specifier: workspace:^
+        version: link:../auto_js/v8
       '@isolated-vm/experimental':
         specifier: workspace:^
         version: link:../isolated-vm

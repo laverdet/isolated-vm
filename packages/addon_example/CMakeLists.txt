@@ -1,3 +1,6 @@
+# TODO: Clean this up. This is used to test auto_js napi/v8 integrations as well. No one would
+# practically want all this in the same project.
+
 # import std;
 if (CMAKE_VERSION VERSION_LESS "4.5.0")
 	if (CMAKE_VERSION VERSION_GREATER_EQUAL "4.4.0")
@@ -18,7 +21,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD 26)
 cmake_minimum_required(VERSION 3.30.0 FATAL_ERROR)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
-project(addon_example LANGUAGES CXX)
+project(addon_example LANGUAGES C CXX)
 unset(CMAKE_CXX_SCAN_FOR_MODULES)
 
 # language settings
@@ -36,16 +39,31 @@ elseif(LINUX)
 	set(CMAKE_LINKER_TYPE LLD)
 endif()
 
-# napi configuration
+# nodejs configuration
 include(FindNpmPackage)
-find_package_from_npm(@isolated-vm/experimental)
+set(NAPI_VERSION 10)
 
-# target
+# `@auto_js/v8` addon, against nodejs headers
+set(EXPORT_IS_EXPORT ON)
+find_package_from_npm(@auto_js/napi PROPAGATE auto_js napi_js)
+find_package_from_npm(@auto_js/v8 PROPAGATE v8_js)
+add_library(addon_v8 SHARED)
+set_target_properties(addon_v8 PROPERTIES PREFIX "" SUFFIX ".node")
+target_compile_definitions(addon_v8 PRIVATE EXPORT_IS_EXPORT NODE_GYP_MODULE_NAME=addon_v8)
+target_link_libraries(addon_v8 PRIVATE ${auto_js} ${v8_js} nodejs utility_js)
+target_sources(addon_v8
+	PRIVATE
+		main_v8.cc
+)
+
+# napi module & `@isolated-vm/experimental` module in the same library
+set(AUTO_JS_PREFIX isolated_)
+set(EXPORT_IS_EXPORT OFF)
+find_package_from_npm(@auto_js/napi AS @auto_js/isolated_napi PROPAGATE napi_js)
+find_package_from_npm(@isolated-vm/experimental PROPAGATE auto_js)
 add_library(addon_example SHARED)
-set_target_properties(addon_example PROPERTIES PREFIX "")
-target_link_libraries(addon_example PRIVATE isolated_vm)
-
-# sources
+set_target_properties(addon_example PROPERTIES PREFIX "" SUFFIX ".node")
+target_link_libraries(addon_example PRIVATE ${auto_js} ${napi_js} isolated_vm utility_js)
 target_sources(addon_example
 	PRIVATE
 		main.cc

@@ -8,10 +8,12 @@
   "scripts": {
     "configure": "cmake \"-DCMAKE_MODULE_PATH=$(npm exec auto_js cmake-include)\" -G Ninja -B build",
     "clean": "rm -rf build",
-    "build": "ninja -C build addon_example"
+    "build": "ninja -C build"
   },
   "peerDependencies": {
     "@auto_js/js": "workspace:^",
+    "@auto_js/napi": "workspace:^",
+    "@auto_js/v8": "workspace:^",
     "@isolated-vm/experimental": "workspace:^"
   }
 }

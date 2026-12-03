@@ -1,5 +1,7 @@
 add_library(nodejs STATIC)
 target_compile_features(nodejs PUBLIC cxx_std_23)
+# Bind the module's references to its own libstdc++ template instantiations
+target_link_options(nodejs INTERFACE $<$<PLATFORM_ID:Linux>:-Wl,-Bsymbolic>)
 
 # Set `NAPI_VERSION` macro
 if(NOT DEFINED NAPI_VERSION)

@@ -13,7 +13,30 @@ import v8_js;
 namespace backend_napi_v8 {
 
 #if __MUSL__
-void* promoted_self_handle = nullptr;
+// musl has some unique behavior with bare .so names. There is a lot of discussion here:
+
+// https://github.com/JuliaLang/julia/issues/40556
+// and also a totally deranged but impressive PR which mucks with internal dynamic so structures to
+// workaround it here:
+// https://github.com/JuliaPackaging/JLLWrappers.jl/pull/34/files
+
+// Anyway, this is a different approach which just loads our symbols into the global namespace,
+// which is also fine. nodejs forces your module to load with RTLD_LOCAL but if you reopen it you
+// can "promote" it.
+struct promoted_self {
+		promoted_self() {
+			Dl_info info;
+			dladdr(reinterpret_cast<void*>(&handle), &info);
+			handle = dlopen(info.dli_fname, RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD);
+		};
+
+		~promoted_self() {
+			dlclose(handle);
+		}
+
+		void* handle;
+};
+auto promoted = promoted_self{};
 #endif
 
 native_module_handle::native_module_handle(
@@ -77,23 +100,6 @@ auto native_module_handle::class_template(const environment::lock& lock) -> js::
 }
 
 auto native_module_handle::create(const environment::lock& lock, std::string filename, create_native_module_options options) -> forward_promise_type {
-
-#if __MUSL__
-	// musl has some unique behavior with bare .so names. There is a lot of discussion here:
-
-	// https://github.com/JuliaLang/julia/issues/40556
-	// and also a totally deranged but impressive PR which mucks with internal dynamic so structures to
-	// workaround it here:
-	// https://github.com/JuliaPackaging/JLLWrappers.jl/pull/34/files
-
-	// Anyway, this is a different approach which just loads our symbols into the global namespace,
-	// which is also fine. nodejs forces your module to load with RTLD_LOCAL but if you reopen it you
-	// can "promote" it.
-	Dl_info info;
-	dladdr(reinterpret_cast<void*>(&create), &info);
-	promoted_self_handle = dlopen(info.dli_fname, RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD);
-#endif
-
 	if (options.suffix) {
 		filename += *options.suffix;
 	} else {
@@ -117,14 +123,6 @@ auto native_module_handle::create(const environment::lock& lock, std::string fil
 	);
 	resolver(std::move(options));
 	return js::forward{promise};
-}
-
-auto native_module_handle::unload_hook() -> void {
-#if __MUSL__
-	if (promoted_self_handle) {
-		dlclose(std::exchange(promoted_self_handle, nullptr));
-	}
-#endif
 }
 
 } // namespace backend_napi_v8

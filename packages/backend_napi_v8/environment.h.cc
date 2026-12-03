@@ -63,7 +63,6 @@ export class environment
 		using lock = napi::environment_lock_witness_of<environment>;
 
 		explicit environment(napi_env env);
-		~environment();
 
 		auto cluster() -> iv8::isolated::cluster& { return cluster_; }
 		// NOLINTNEXTLINE(performance-unnecessary-value-param)
