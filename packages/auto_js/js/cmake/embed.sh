@@ -1,11 +1,7 @@
 #!/bin/sh
 # ./embed.sh <source> <target> <variable>
 set -eu
-if ! command -v xxd >/dev/null; then
-	echo "'xxd' not found in PATH" >&2
-	exit 1
-fi
-SIZE=$(($(cat "$1" | wc -c) + 1))
+SIZE=$(($(wc -c < "$1") + 1))
 
 cat <<EOF > "$2.h"
 #pragma once
@@ -21,6 +17,7 @@ EOF
 cat <<EOF > "$2.c"
 #include "$2.h"
 const char $3[$SIZE] = {
-$(xxd -i < "$1"), 0x00
+$(od -An -v -tx1 "$1" | sed 's/[0-9a-f][0-9a-f]/0x&,/g')
+0x00
 };
 EOF

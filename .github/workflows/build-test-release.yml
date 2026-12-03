@@ -126,7 +126,6 @@ jobs:
         with:
           packages: |
             bash
-            binutils
             boost-dev
             build-base
             clang22
@@ -139,7 +138,6 @@ jobs:
             nodejs
             npm
             tar
-            xxd
             zstd
           export: |
             CC=clang-22
@@ -150,7 +148,6 @@ jobs:
         uses: laverdet/install@v1
         with:
           packages: |
-            binutils
             build-essential
             cmake
             curl
@@ -161,7 +158,6 @@ jobs:
             ninja-build
             nodejs
             npm
-            xxd
             zstd
           export: |
             CC=gcc-16
