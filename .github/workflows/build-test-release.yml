@@ -19,84 +19,84 @@ jobs:
       matrix:
         host:
           - runs-on: ubuntu-24.04-arm
-            triplet: aarch64-alpine-linux-musl
+            platform: linux-arm64-musl
           - runs-on: ubuntu-24.04-arm
-            triplet: aarch64-unknown-linux-gnu
+            platform: linux-arm64-gnu
           - runs-on: ubuntu-24.04
-            triplet: x86_64-alpine-linux-musl
+            platform: linux-x64-musl
           - runs-on: ubuntu-24.04
-            triplet: x86_64-unknown-linux-gnu
-    name: Configure [${{ matrix.host.triplet }}]
+            platform: linux-x64-gnu
+    name: Configure [${{ matrix.host.platform }}]
     runs-on: ${{ matrix.host.runs-on }}
     outputs:
-      aarch64-alpine-linux-musl: ${{ steps.output.outputs.aarch64-alpine-linux-musl }}
-      aarch64-unknown-linux-gnu: ${{ steps.output.outputs.aarch64-unknown-linux-gnu }}
-      x86_64-alpine-linux-musl: ${{ steps.output.outputs.x86_64-alpine-linux-musl }}
+      linux-arm64-musl: ${{ steps.output.outputs.linux-arm64-musl }}
+      linux-arm64-gnu: ${{ steps.output.outputs.linux-arm64-gnu }}
+      linux-x64-musl: ${{ steps.output.outputs.linux-x64-musl }}
       # nb: Does not come with /c/msys64, so it doesn't work for me
-      x86_64-pc-windows: ${{ steps.output.outputs.x86_64-pc-windows }}
-      x86_64-unknown-linux-gnu: ${{ steps.output.outputs.x86_64-unknown-linux-gnu }}
+      win32-x64: ${{ steps.output.outputs.win32-x64 }}
+      linux-x64-gnu: ${{ steps.output.outputs.linux-x64-gnu }}
     steps:
       - uses: actions/cache/restore@v5
         id: cache
         with:
-          key: v8/${{ env.V8_REF }}/${{ matrix.host.triplet }}
+          key: v8/${{ env.V8_REF }}/${{ matrix.host.platform }}
           lookup-only: true
           path: deps/v8/out
       - id: output
         env:
           CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
-          TRIPLET: ${{ matrix.host.triplet }}
+          PLATFORM: ${{ matrix.host.platform }}
           RUNS_ON: ${{ matrix.host.runs-on }}
         run: |
           set -ux
           if [ "$CACHE_HIT" = true ]; then
-            echo "$TRIPLET=$RUNS_ON" >> "$GITHUB_OUTPUT"
+            echo "$PLATFORM=$RUNS_ON" >> "$GITHUB_OUTPUT"
           else
             case "$RUNS_ON" in
               ubuntu-24.04)
                 # Default disk is 28G, which is not enough to build v8 on Linux (sysroot required).
-                echo "$TRIPLET=runs-on=$GITHUB_RUN_ID/family=m7a+m7i/cpu=32+48/image=ubuntu24-full-x64,volume=64g" >> "$GITHUB_OUTPUT"
+                echo "$PLATFORM=runs-on=$GITHUB_RUN_ID/family=m7a+m7i/cpu=32+48/image=ubuntu24-full-x64,volume=64g" >> "$GITHUB_OUTPUT"
                 ;;
               ubuntu-24.04-arm)
-                echo "$TRIPLET=runs-on=$GITHUB_RUN_ID/family=m7g/cpu=32+48/image=ubuntu24-full-arm64" >> "$GITHUB_OUTPUT"
+                echo "$PLATFORM=runs-on=$GITHUB_RUN_ID/family=m7g/cpu=32+48/image=ubuntu24-full-arm64" >> "$GITHUB_OUTPUT"
                 ;;
               windows-2025-vs2026)
-                echo "$TRIPLET=runs-on=$GITHUB_RUN_ID/family=m7a+m7i/cpu=32+48/image=windows25-full-x64" >> "$GITHUB_OUTPUT"
+                echo "$PLATFORM=runs-on=$GITHUB_RUN_ID/family=m7a+m7i/cpu=32+48/image=windows25-full-x64" >> "$GITHUB_OUTPUT"
                 ;;
             esac
           fi
 
   # Build isolated-vm
   build:
-    name: Build [${{ matrix.host.triplet }}]
+    name: Build [${{ matrix.host.platform }}]
     needs: configure
     strategy:
       fail-fast: false
       matrix:
         host:
-          - runs-on: ${{ needs.configure.outputs.aarch64-alpine-linux-musl }}
+          - runs-on: ${{ needs.configure.outputs.linux-arm64-musl }}
             container: alpine:edge
-            triplet: aarch64-alpine-linux-musl
+            platform: linux-arm64-musl
           - runs-on: macos-15
-            triplet: aarch64-apple-darwin
-          - runs-on: ${{ needs.configure.outputs.aarch64-unknown-linux-gnu }}
+            platform: darwin-arm64
+          - runs-on: ${{ needs.configure.outputs.linux-arm64-gnu }}
             container: debian:sid
-            triplet: aarch64-unknown-linux-gnu
-          - runs-on: ${{ needs.configure.outputs.x86_64-alpine-linux-musl }}
+            platform: linux-arm64-gnu
+          - runs-on: ${{ needs.configure.outputs.linux-x64-musl }}
             container: alpine:edge
-            triplet: x86_64-alpine-linux-musl
+            platform: linux-x64-musl
           - runs-on: windows-2025-vs2026
-            triplet: x86_64-pc-windows
-          - runs-on: ${{ needs.configure.outputs.x86_64-unknown-linux-gnu }}
+            platform: win32-x64
+          - runs-on: ${{ needs.configure.outputs.linux-x64-gnu }}
             container: debian:sid
-            triplet: x86_64-unknown-linux-gnu
+            platform: linux-x64-gnu
     runs-on: ${{ matrix.host.runs-on }}
     container: ${{ matrix.host.container }}
-    concurrency: ${{ matrix.host.triplet }}
+    concurrency: ${{ matrix.host.platform }}
     env:
-      TRIPLET: ${{ matrix.host.triplet }}
+      PLATFORM: ${{ matrix.host.platform }}
     steps:
-      - if: matrix.host.triplet == 'aarch64-alpine-linux-musl'
+      - if: matrix.host.platform == 'linux-arm64-musl'
         uses: laverdet/alpine-arm64@v1
 
       # Setup
@@ -104,6 +104,8 @@ jobs:
       - run: |
           echo "$GITHUB_WORKSPACE/packages/auto_js/js/cmake" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/scripts" >> "$GITHUB_PATH"
+      - run: |
+          echo "TRIPLET=$(triplet_util -p "$PLATFORM" %t)" >> "$GITHUB_ENV"
 
       # Install toolchain
       - if: matrix.host.container == 'debian:sid'
@@ -266,7 +268,7 @@ jobs:
       - uses: actions/cache/restore@v5
         id: v8-cache
         with:
-          key: v8/${{ env.V8_REF }}/${{ matrix.host.triplet }}
+          key: v8/${{ env.V8_REF }}/${{ matrix.host.platform }}
           path: deps/v8/out
 
       # Build v8 on cache miss
@@ -276,7 +278,7 @@ jobs:
         with:
           container: ${{ matrix.host.container }}
           ref: ${{ env.V8_REF }}
-          triplet: ${{ matrix.host.triplet }}
+          platform: ${{ matrix.host.platform }}
 
       # Cache v8
       - if: steps.v8-cache.outputs.cache-hit != 'true'
@@ -333,7 +335,6 @@ jobs:
         run: ninja -C build backend_napi_v8
       - name: Sanity Check
         run: |
-          PLATFORM=$(triplet_util -t "$TRIPLET" %p)
           # `actions/upload-artifact` uses the 'build/[...]' location, but we copy the module
           # into place for the sanity check. It's a copy and not a link for the NativeModule rpath
           # test below.
@@ -360,7 +361,6 @@ jobs:
         name: Symbols [Linux]
         run: |
           set -ux
-          PLATFORM=$(triplet_util -t "$TRIPLET" %p)
           SO_PATH="build/packages/backend_napi_v8/artifacts/$PLATFORM/backend_napi_v8.$PLATFORM.node"
           ls -la "$SO_PATH"
           ls -lah "$SO_PATH"
@@ -371,7 +371,6 @@ jobs:
         name: Symbols [macOS]
         run: |
           set -ux
-          PLATFORM=$(triplet_util -t "$TRIPLET" %p)
           DYLIB_PATH="build/packages/backend_napi_v8/artifacts/$PLATFORM/backend_napi_v8.$PLATFORM.node"
           ls -la "$DYLIB_PATH"
           ls -lah "$DYLIB_PATH"
@@ -382,7 +381,6 @@ jobs:
         name: Symbols [Windows]
         run: |
           set -ux
-          PLATFORM=$(triplet_util -t "$TRIPLET" %p)
           DLL_PATH="build/packages/backend_napi_v8/artifacts/$PLATFORM/backend_napi_v8.$PLATFORM.node"
           ls -la "$DLL_PATH"
           ls -lah "$DLL_PATH"
@@ -392,7 +390,7 @@ jobs:
       # Upload build artifacts
       - uses: actions/upload-artifact@v6
         with:
-          name: ${{ matrix.host.triplet }}
+          name: ${{ matrix.host.platform }}
           path: build/packages/backend_napi_v8/artifacts
           if-no-files-found: error
 
@@ -466,20 +464,18 @@ jobs:
           echo "$GITHUB_WORKSPACE/packages/auto_js/js/cmake" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/scripts" >> "$GITHUB_PATH"
 
-      # Get triplet information and make package.json for module
+      # Detect platform
       - id: platform
-        run: |
-          echo "platform=$(triplet_util %p)" >> "$GITHUB_OUTPUT"
-          echo "triplet=$(triplet_util %t)" >> "$GITHUB_OUTPUT"
+        run: echo "platform=$(triplet_util %p)" >> "$GITHUB_OUTPUT"
 
       # Receive artifacts
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ steps.platform.outputs.triplet }}
+          name: ${{ steps.platform.outputs.platform }}
           path: build/packages/backend_napi_v8/artifacts
 
       # Install nodejs [musl]
-      - if: endsWith(steps.platform.outputs.triplet, '-linux-musl')
+      - if: endsWith(steps.platform.outputs.platform, '-musl')
         id: musl
         env:
           NODE_VERSION: ${{ matrix.runtime.node }}

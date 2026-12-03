@@ -1,7 +1,8 @@
 description: Setup `gn` tool on this runner
 
 inputs:
-  triplet:
+  platform:
+    description: nodejs platform [darwin-arm64, linux-x64-gnu, win32-x64]
     required: true
 
 runs:
@@ -10,7 +11,7 @@ runs:
     # Just install depot_tools if not musl. The rest is skipped on non-container non-linux platforms
     # because `newkdev/setup-depot-tools` is invoked in the v8 action.
     - shell: sh
-      if: endsWith(inputs.triplet, '-linux-gnu')
+      if: endsWith(inputs.platform, '-gnu')
       run: |
         set -ux
         DEPOT_TOOLS=$RUNNER_TOOL_CACHE/depot_tools
@@ -24,9 +25,9 @@ runs:
     # Restore musl cache
     - uses: actions/cache/restore@v5
       id: cache
-      if: endsWith(inputs.triplet, '-linux-musl')
+      if: endsWith(inputs.platform, '-musl')
       with:
-        key: gn/${{ inputs.triplet }}
+        key: gn/${{ inputs.platform }}
         path: ./deps/gn
 
     # Build musl gn on cache miss

@@ -13,7 +13,8 @@ inputs:
   ref:
     required: true
     type: string
-  triplet:
+  platform:
+    description: nodejs platform [darwin-arm64, linux-x64-gnu, win32-x64]
     required: true
     type: string
 
@@ -57,7 +58,7 @@ runs:
     # Install `gn`
     - uses: ./.github/actions/v8/gn
       with:
-        triplet: ${{ inputs.triplet }}
+        platform: ${{ inputs.platform }}
 
     # Checkout and sync v8
     - uses: actions/checkout@v5
@@ -101,27 +102,29 @@ runs:
 
     # Linux builds require sysroot for libc version compatibility
     - shell: sh
-      if: endsWith(inputs.triplet, '-linux-gnu')
+      if: endsWith(inputs.platform, '-gnu')
       env:
-        TRIPLET: ${{ inputs.triplet }}
+        PLATFORM: ${{ inputs.platform }}
       run: |
         set -ux
         echo ::group::Linux sysroot
-        ARCH=$(triplet_util -t "$TRIPLET" %b)
+        ARCH=$(triplet_util -p "$PLATFORM" %b)
         deps/v8/build/linux/sysroot_scripts/install-sysroot.py --arch "$ARCH"
         echo ::endgroup::
 
     # Finally, perform the v8 build
+    # nb: v8 builds are named `<triplet>.<configuration>`
     - shell: sh
       working-directory: deps/v8
       env:
+        CONFIGURATION: ${{ inputs.configuration }}
+        PLATFORM: ${{ inputs.platform }}
         REF: ${{ inputs.ref }}
-        TARGET: ${{ inputs.triplet }}.${{ inputs.configuration }}
-        TRIPLET: ${{ inputs.triplet }}
       run: |
         set -ux
+        TARGET=$(triplet_util -p "$PLATFORM" %t).$CONFIGURATION
         echo ::group::Configure v8
-        case $(triplet_util -t "$TRIPLET" %o) in
+        case $(triplet_util -p "$PLATFORM" %o) in
           darwin)
             if ! "$CXX" --version | grep -q clang; then
               echo "Error: 'CXX' must be clang on macOS" 1>&2

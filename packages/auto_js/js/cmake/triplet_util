@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-# triplet_util [-t <triplet>] <format>
+# triplet_util [-t <triplet> | -p <platform>] <format>
 
 # %v = vendor [unknown, apple, pc, alpine]
 # %o = os [linux, windows]
@@ -14,10 +14,18 @@ set -eu
 # %p = platform [darwin-arm64, linux-arm64-gnu, win32-x64]
 # %t = triplet [x86_64-unknown-linux-gnu]
 
+# nb: Options are read from the arguments only, never from the environment [`TRIPLET` & `PLATFORM`
+# are commonly exported by CI].
+ARG_PLATFORM=
+ARG_TRIPLET=
 while [ $# -gt 0 ]; do
 	case $1 in
+		-p)
+			ARG_PLATFORM=$2
+			shift
+			;;
 		-t)
-			TRIPLET=$2
+			ARG_TRIPLET=$2
 			shift
 			;;
 		*)
@@ -27,10 +35,10 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-if [ ${TRIPLET+-} ]; then
-	# Parse the provided triplet:
-	# arch
-	ARCH=$(echo "$TRIPLET" | cut -d- -f1)
+if [ "$ARG_TRIPLET" ]; then
+	# Parse the provided triplet: <arch>-[<vendor>-]<os>[-<env>]
+	ARCH=${ARG_TRIPLET%%-*}
+	REST=${ARG_TRIPLET#*-}
 	case $ARCH in
 		aarch64|x86_64) ;;
 		*)
@@ -39,19 +47,20 @@ if [ ${TRIPLET+-} ]; then
 	esac
 
 	# vendor & os
-	VENDOR_OR_OS=$(echo "$TRIPLET" | cut -d- -f2)
+	VENDOR_OR_OS=${REST%%-*}
 	case "$VENDOR_OR_OS" in
 		alpine|apple|pc|unknown)
 			VENDOR=$VENDOR_OR_OS
-			OS=$(echo "$TRIPLET" | cut -d- -f3)
-			ENV=$(echo "$TRIPLET" | cut -d- -f4)
+			REST=${REST#"$VENDOR"}
+			REST=${REST#-}
 			;;
 		*)
 			VENDOR=unknown
-			OS=$VENDOR_OR_OS
-			ENV=$(echo "$TRIPLET" | cut -d- -f3)
 			;;
 	esac
+	OS=${REST%%-*}
+	ENV=${REST#"$OS"}
+	ENV=${ENV#-}
 
 	# abi
 	case "$ENV" in
@@ -59,6 +68,42 @@ if [ ${TRIPLET+-} ]; then
 		gnu|musl) ENV=-$ENV ;;
 		*)
 			echo "Unsupported API / toolchain: $ENV" >&2
+			exit 1
+	esac
+elif [ "$ARG_PLATFORM" ]; then
+	# Parse the provided nodejs platform: <os>-<cpu>[-<libc>]
+	OS=${ARG_PLATFORM%%-*}
+	REST=${ARG_PLATFORM#*-}
+	ARCH=${REST%%-*}
+	ENV=${REST#"$ARCH"}
+	ENV=${ENV#-}
+
+	# arch
+	case $ARCH in
+		arm64) ARCH=aarch64 ;;
+		x64) ARCH=x86_64 ;;
+		*)
+			echo "Unsupported platform: $ARG_PLATFORM" >&2
+			exit 1
+	esac
+
+	# os, vendor & abi
+	case "$OS$ENV" in
+		darwin) VENDOR=apple ;;
+		win32)
+			OS=windows
+			VENDOR=pc
+			;;
+		linuxgnu)
+			VENDOR=unknown
+			ENV=-gnu
+			;;
+		linuxmusl)
+			VENDOR=alpine
+			ENV=-musl
+			;;
+		*)
+			echo "Unsupported platform: $ARG_PLATFORM" >&2
 			exit 1
 	esac
 else
