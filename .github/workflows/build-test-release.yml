@@ -387,7 +387,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.host.platform }}
-          path: build/packages/backend_napi_v8/artifacts
+          path: build/packages/backend_napi_v8/artifacts/${{ matrix.host.platform }}
           if-no-files-found: error
 
       # Console on failure
@@ -468,7 +468,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: ${{ steps.platform.outputs.platform }}
-          path: build/packages/backend_napi_v8/artifacts
+          path: build/packages/backend_napi_v8/artifacts/${{ steps.platform.outputs.platform }}
 
       # Install nodejs [musl]
       - if: endsWith(steps.platform.outputs.platform, '-musl')
@@ -564,7 +564,6 @@ jobs:
       - uses: actions/download-artifact@v8
         id: artifacts
         with:
-          merge-multiple: true
           path: ${{ runner.temp }}/artifacts
 
       # Publish
