@@ -1,4 +1,5 @@
 export module v8_js:lock;
+#include <v8_js/version.h>
 import std;
 import util;
 import v8;
@@ -92,7 +93,9 @@ class isolate_lock_witness_of
 export class isolate_destructor_lock : public isolate_lock_witness {
 	public:
 		explicit isolate_destructor_lock(v8::Isolate* isolate);
+#if V8_HAS_LOCKER_TRY_LOCK
 		isolate_destructor_lock(v8::Isolate* isolate, v8::Locker locker);
+#endif
 
 	private:
 		v8::Locker locker_;
@@ -104,8 +107,10 @@ export class isolate_destructor_lock : public isolate_lock_witness {
 export class isolate_execution_lock : public isolate_destructor_lock {
 	public:
 		explicit isolate_execution_lock(v8::Isolate* isolate);
+#if V8_HAS_LOCKER_TRY_LOCK
 		isolate_execution_lock(v8::Isolate* isolate, v8::Locker locker);
 		static auto try_lock(v8::Isolate* isolate) -> std::optional<isolate_execution_lock>;
+#endif
 
 	private:
 		v8::HandleScope handle_scope_;

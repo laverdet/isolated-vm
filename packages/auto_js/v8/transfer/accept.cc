@@ -1,4 +1,5 @@
 module v8_js;
+#include <v8_js/version.h>
 import auto_js;
 import std;
 import v8;
@@ -9,6 +10,25 @@ namespace js::iv8 {
 // String operations (split, JSON.parse, etc) tend suffer in all cases though. 1kb is a decent
 // cutoff.
 constexpr std::size_t external_string_threshold_bytes = 1'024;
+
+// External memory accounting for externalized strings
+#if V8_HAS_EXTERNAL_MEMORY_ACCOUNTER
+using external_memory_accounter = v8::ExternalMemoryAccounter;
+#else
+// Same shape as `v8::ExternalMemoryAccounter`
+// NOLINTBEGIN(readability-convert-member-functions-to-static)
+class external_memory_accounter {
+	public:
+		auto Increase(v8::Isolate* isolate, std::size_t bytes) -> void {
+			isolate->AdjustAmountOfExternalAllocatedMemory(static_cast<std::int64_t>(bytes));
+		}
+
+		auto Decrease(v8::Isolate* isolate, std::size_t bytes) -> void {
+			isolate->AdjustAmountOfExternalAllocatedMemory(-static_cast<std::int64_t>(bytes));
+		}
+};
+// NOLINTEND(readability-convert-member-functions-to-static)
+#endif
 
 // Holder for externalized strings
 template <class Char>
@@ -45,7 +65,7 @@ class external_string_resource final : public external_string_resource_base<Char
 		[[nodiscard]] auto bytes() const -> std::size_t { return value_.size() * sizeof(Char); }
 
 		std::basic_string<Char> value_;
-		v8::ExternalMemoryAccounter accounter_;
+		external_memory_accounter accounter_;
 };
 
 template <class Char>

@@ -34,8 +34,9 @@ if(NPM_PACKAGE_NAME STREQUAL @auto_js/isolated_v8_exports)
 	message(STATUS "Using v8-gn.h from '${V8_INCLUDE_GN_FILE}'")
 	target_compile_options(${google_v8} PRIVATE -include "${V8_INCLUDE_GN_FILE}")
 
-	# Include deeper v8 headers not provided by nodejs
+	# Feature flags
 	target_compile_definitions(${google_v8} PRIVATE INCLUDE_V8_PLATFORM)
+	target_compile_definitions(${google_v8} PUBLIC V8_EMBEDDED=1)
 
 	# v8 pre-built library
 	if(NOT DEFINED V8_LIBRARY_PATH)
@@ -113,6 +114,7 @@ else()
 
 	# nodejs v8 is linked as a shared library
 	target_compile_definitions(${google_v8} PRIVATE USING_V8_SHARED)
+	target_compile_definitions(${google_v8} PUBLIC V8_EMBEDDED=0)
 endif()
 
 # These need to be public, for version detection. I was hoping I could do it with constexpr but

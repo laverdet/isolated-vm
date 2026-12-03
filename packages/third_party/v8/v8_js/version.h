@@ -30,3 +30,9 @@
 
 // 66474ec568c: `[Get|Set]ContinuationPreservedEmbedderData` forwards to V2, taking `Local<Data>`
 #define V8_HAS_CONTINUATION_DATA V8_AT_LEAST(15, 4, 0)
+
+// `v8-external-memory-accounter.h` is not in the nodejs header list [nodejs `tools/install.py`]
+#define V8_HAS_EXTERNAL_MEMORY_ACCOUNTER V8_EMBEDDED
+
+// `v8::Locker::TryLock` & movable `v8::Locker` [patches/31.trylock.patch]
+#define V8_HAS_LOCKER_TRY_LOCK V8_EMBEDDED
