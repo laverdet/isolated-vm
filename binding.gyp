@@ -73,9 +73,6 @@
 					},
 				},
 			},
-			'conditions': [
-				[ 'OS == "linux"', { 'defines': [ 'USE_CLOCK_THREAD_CPUTIME_ID' ] } ],
-			],
 			'sources': [
 				'src/external_copy/external_copy.cc',
 				'src/external_copy/serializer.cc',
@@ -108,6 +105,7 @@
 				'src/module/transferable.cc'
 			],
 			'conditions': [
+				[ 'OS == "linux"', { 'defines': [ 'USE_CLOCK_THREAD_CPUTIME_ID' ] } ],
 				[ 'OS != "win"', {
 					'dependencies': [ 'nortti' ],
 					'sources/': [ [ 'exclude', '_nortti\\.cc$'] ],
