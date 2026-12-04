@@ -8,6 +8,7 @@
 #include "runnable.h"
 #include "external_copy/external_copy.h"
 #include "scheduler.h"
+#include "v8_version.h"
 #include "lib/suspend.h"
 #include <algorithm>
 #include <chrono>
@@ -155,16 +156,33 @@ void IsolateEnvironment::PromiseRejectCallback(PromiseRejectMessage rejection) {
 		that.unhandled_promise_rejections.emplace_back(that.isolate, rejection.GetPromise());
 		that.unhandled_promise_rejections.back().SetWeak();
 	} else if (event == kPromiseHandlerAddedAfterReject) {
-		that.PromiseWasHandled(rejection.GetPromise());
+		that.ForgetUnhandledRejection(rejection.GetPromise());
 	}
 }
 
-void IsolateEnvironment::PromiseWasHandled(v8::Local<v8::Promise> promise) {
+void IsolateEnvironment::ForgetUnhandledRejection(v8::Local<v8::Promise> promise) {
 	for (auto& handle : unhandled_promise_rejections) {
 		if (handle == promise) {
 			handle.Reset();
 		}
 	}
+}
+
+void IsolateEnvironment::PromiseWasHandled(v8::Local<v8::Promise> promise) {
+	if (promise->HasHandler()) {
+		return;
+	}
+#if !V8_AT_LEAST(14, 7, 126)
+	// Before v8 14.7 `MarkAsHandled` only flips the bit without dispatching `kPromiseHandlerAddedAfterReject`
+	// to the isolate's reject callback. nodejs tracks pending rejections in JS and only learns that a
+	// rejection was handled through that callback, so hand it the event it would have received.
+	if (nodejs_isolate) {
+		node::PromiseRejectCallback(PromiseRejectMessage{promise, kPromiseHandlerAddedAfterReject, Undefined(isolate)});
+	} else {
+		ForgetUnhandledRejection(promise);
+	}
+#endif
+	promise->MarkAsHandled();
 }
 
 auto IsolateEnvironment::CodeGenCallback(Local<Context> /*context*/, Local<Value> source) -> ModifyCodeGenerationFromStringsResult {

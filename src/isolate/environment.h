@@ -141,6 +141,7 @@ class IsolateEnvironment : public std::enable_shared_from_this<IsolateEnvironmen
 		 * contexts so we have to handle that ourselves.
 		 */
 		static void PromiseRejectCallback(v8::PromiseRejectMessage rejection);
+		void ForgetUnhandledRejection(v8::Local<v8::Promise> promise);
 	public:
 		void PromiseWasHandled(v8::Local<v8::Promise> promise);
 
