@@ -113,11 +113,10 @@ auto ExternalCopy::operator= (ExternalCopy&& that) noexcept -> ExternalCopy& {
 
 auto ExternalCopy::Copy(Local<Value> value, bool transfer_out, ArrayRange transfer_list)
 -> std::unique_ptr<ExternalCopy> {
-	auto is_isolated = !IsolateEnvironment::GetCurrent().IsDefault();
-	auto disallow_js =
-		is_isolated
-		? std::optional<v8::Isolate::DisallowJavascriptExecutionScope>{std::in_place, Isolate::GetCurrent(), v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE}
-		: std::nullopt;
+	std::optional<v8::Isolate::DisallowJavascriptExecutionScope> disallow_js;
+	if (!IsolateEnvironment::GetCurrent().IsDefault()) {
+		disallow_js.emplace(Isolate::GetCurrent(), v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE);
+	}
 	std::unique_ptr<ExternalCopy> copy = CopyIfPrimitive(value);
 	if (copy) {
 		return copy;
