@@ -31,7 +31,7 @@ auto externalize_caught_error(context_lock_witness lock, v8::Local<v8::Value> va
 	if (value->IsObject()) {
 		auto object = value.As<v8::Object>();
 		auto name = js::transfer_out_strict<std::u16string>(object->GetConstructorName(), lock);
-		const auto message_key = js::transfer_in_strict<v8::Local<v8::String>>(util::cw<"message">, lock);
+		const auto message_key = js::transfer_in_strict<v8::Local<v8::String>>(util::str<"message">, lock);
 		auto message = take_maybe_string(lock, unmaybe(object->Get(lock.context(), message_key)));
 		auto stack = take_maybe_string(lock, v8::TryCatch::StackTrace(lock.context(), object));
 		return js::error_value{js::error_name::error, std::move(message), std::move(stack)};

@@ -16,9 +16,9 @@ struct string_writer_result {
 		js::forward<v8::Local<v8::Uint8Array>> destination;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"destination">, &string_writer_result::destination},
-			js::struct_member{util::cw<"read">, &string_writer_result::read},
-			js::struct_member{util::cw<"written">, &string_writer_result::written},
+			js::struct_member{util::str<"destination">, &string_writer_result::destination},
+			js::struct_member{util::str<"read">, &string_writer_result::read},
+			js::struct_member{util::str<"written">, &string_writer_result::written},
 		};
 };
 
@@ -54,9 +54,9 @@ export class string_reader_handle {
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
 				std::type_identity<string_reader_handle>{},
-				js::class_constructor{util::cw<"StringReader">, util::fn<&string_reader_handle::construct>},
-				js::class_getter{util::cw<"encoding">, util::fn<&string_reader_handle::encoding>},
-				js::class_method{util::cw<"read">, util::fn<&string_reader_handle::read>},
+				js::class_constructor{util::str<"StringReader">, util::fn<&string_reader_handle::construct>},
+				js::class_getter{util::str<"encoding">, util::fn<&string_reader_handle::encoding>},
+				js::class_method{util::str<"read">, util::fn<&string_reader_handle::read>},
 			};
 		}
 
@@ -90,8 +90,8 @@ export class string_writer_handle {
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
 				std::type_identity<string_writer_handle>{},
-				js::class_constructor{util::cw<"StringWriter">, util::fn<&string_writer_handle::construct>},
-				js::class_method{util::cw<"write">, util::fn<&string_writer_handle::write>},
+				js::class_constructor{util::str<"StringWriter">, util::fn<&string_writer_handle::construct>},
+				js::class_method{util::str<"write">, util::fn<&string_writer_handle::write>},
 			};
 		}
 

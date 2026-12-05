@@ -15,7 +15,7 @@ struct transfer_options : js::optional_constructible {
 		std::optional<js::napi::value_of<js::list_tag>> transfer;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"transfer">, &transfer_options::transfer},
+			js::struct_member{util::str<"transfer">, &transfer_options::transfer},
 		};
 };
 
@@ -27,9 +27,9 @@ struct normal_completion_record {
 
 		[[nodiscard]] auto value() && -> Expected { return std::move(result_); }
 
-		constexpr static auto variant = js::discriminated_alternative{util::cw<"complete">, util::cw<true>};
+		constexpr static auto variant = js::discriminated_alternative{util::str<"complete">, std::cw<true>};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_accessor{util::cw<"result">, util::fn<&normal_completion_record::value>},
+			js::struct_accessor{util::str<"result">, util::fn<&normal_completion_record::value>},
 		};
 
 	private:
@@ -41,9 +41,9 @@ struct throw_completion_record {
 		explicit throw_completion_record(js::error_value error) : error_{std::move(error)} {}
 		[[nodiscard]] auto error() && -> js::error_value { return std::move(error_); }
 
-		constexpr static auto variant = js::discriminated_alternative{util::cw<"complete">, util::cw<false>};
+		constexpr static auto variant = js::discriminated_alternative{util::str<"complete">, std::cw<false>};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_accessor{util::cw<"error">, util::fn<&throw_completion_record::error>},
+			js::struct_accessor{util::str<"error">, util::fn<&throw_completion_record::error>},
 		};
 
 	private:

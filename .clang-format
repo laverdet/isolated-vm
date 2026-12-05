@@ -32,6 +32,7 @@ IndentCaseLabels: true
 InsertNewlineAtEOF: true
 InsertTrailingCommas: Wrapped
 IntegerLiteralSeparator:
+  DecimalMinDigits: 7
   Binary: 8
   Decimal: 3
   Hex: 4

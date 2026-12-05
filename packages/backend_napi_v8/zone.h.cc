@@ -13,7 +13,7 @@ struct zone_options : js::optional_constructible {
 		std::optional<double> timeout;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"timeout">, &zone_options::timeout},
+			js::struct_member{util::str<"timeout">, &zone_options::timeout},
 		};
 };
 
@@ -43,15 +43,15 @@ export class zone_handle {
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
 				std::type_identity<zone_handle>{},
-				js::class_constructor{util::cw<"Zone">, util::fn<&zone_handle::construct>},
-				js::class_getter{util::cw<"data">, util::fn<&zone_handle::data>},
-				js::class_getter{util::cw<"timeout">, util::fn<&zone_handle::timeout>},
-				js::class_method{util::cw<"adjustTimeout">, util::fn<&zone_handle::adjust_timeout>},
-				js::class_method{util::cw<"applyTimeout">, util::fn<&zone_handle::apply_timeout>},
-				js::class_method{util::cw<"clone">, util::fn<&zone_handle::clone>},
-				js::class_method{util::cw<"run">, util::fn<&zone_handle::run>},
-				js::class_static_getter{util::cw<"current">, util::fn<&zone_handle::current>},
-				js::class_static{util::cw<"detach">, util::fn<&zone_handle::detach>},
+				js::class_constructor{util::str<"Zone">, util::fn<&zone_handle::construct>},
+				js::class_getter{util::str<"data">, util::fn<&zone_handle::data>},
+				js::class_getter{util::str<"timeout">, util::fn<&zone_handle::timeout>},
+				js::class_method{util::str<"adjustTimeout">, util::fn<&zone_handle::adjust_timeout>},
+				js::class_method{util::str<"applyTimeout">, util::fn<&zone_handle::apply_timeout>},
+				js::class_method{util::str<"clone">, util::fn<&zone_handle::clone>},
+				js::class_method{util::str<"run">, util::fn<&zone_handle::run>},
+				js::class_static_getter{util::str<"current">, util::fn<&zone_handle::current>},
+				js::class_static{util::str<"detach">, util::fn<&zone_handle::detach>},
 			};
 		}
 

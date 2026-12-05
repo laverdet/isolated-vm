@@ -16,9 +16,9 @@ struct create_snapshot_options {
 		std::vector<std::u16string> specifiers;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"entrypoints">, &create_snapshot_options::entrypoints},
-			js::struct_member{util::cw<"linkRecord">, &create_snapshot_options::link_record},
-			js::struct_member{util::cw<"specifiers">, &create_snapshot_options::specifiers},
+			js::struct_member{util::str<"entrypoints">, &create_snapshot_options::entrypoints},
+			js::struct_member{util::str<"linkRecord">, &create_snapshot_options::link_record},
+			js::struct_member{util::str<"specifiers">, &create_snapshot_options::specifiers},
 		};
 };
 

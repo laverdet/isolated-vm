@@ -32,9 +32,9 @@ struct property_name_template {
 };
 
 template <auto Name>
-struct property_name_template<util::constant_wrapper<Name>> {
-		explicit constexpr property_name_template(util::constant_wrapper<Name> /*name*/) {}
-		constexpr static auto name = util::constant_wrapper<Name>{};
+struct property_name_template<std::constant_wrapper<Name>> {
+		explicit constexpr property_name_template(std::constant_wrapper<Name> /*name*/) {}
+		constexpr static auto name = std::constant_wrapper<Name>{};
 };
 
 template <class Get, class Set>

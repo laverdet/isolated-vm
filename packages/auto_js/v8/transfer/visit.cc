@@ -58,8 +58,7 @@ struct visit_v8_key_literal {
 
 		auto operator()(const auto& /*anything*/, const auto& accept_or_visit) -> v8::Local<v8::Name> {
 			if (local_key_.IsEmpty()) {
-				constexpr auto key = util::make_consteval_string_view(Key);
-				local_key_ = transfer_in<v8::Local<v8::Name>>(key, accept_or_visit.witness());
+				local_key_ = transfer_in<v8::Local<v8::Name>>(Key, accept_or_visit.witness());
 			}
 			return local_key_;
 		}

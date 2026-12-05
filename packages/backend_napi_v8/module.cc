@@ -217,11 +217,11 @@ auto module_handle::class_template(const environment::lock& lock) -> js::napi::l
 		std::type_identity<module_handle>{},
 		lock,
 		js::class_template{
-			js::class_constructor{util::cw<"Module">},
-			js::class_method{util::cw<"_link">, util::fn<&module_handle::link>},
-			js::class_getter{util::cw<"requests">, util::fn<&module_handle::requests>},
-			js::class_getter{util::cw<"specifier">, util::fn<&module_handle::specifier>},
-			js::class_method{util::cw<"evaluate">, util::fn<&module_handle::evaluate>},
+			js::class_constructor{util::str<"Module">},
+			js::class_method{util::str<"_link">, util::fn<&module_handle::link>},
+			js::class_getter{util::str<"requests">, util::fn<&module_handle::requests>},
+			js::class_getter{util::str<"specifier">, util::fn<&module_handle::specifier>},
+			js::class_method{util::str<"evaluate">, util::fn<&module_handle::evaluate>},
 		}
 	);
 }

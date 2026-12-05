@@ -14,8 +14,12 @@ namespace js {
 static_assert(transfer<std::int32_t>(1.0) == 1);
 static_assert(transfer_strict<double>(std::int32_t{1}) == 1.0);
 static_assert(transfer_strict<std::string>("hello"sv) == "hello"s);
-static_assert(transfer_strict<std::string>(util::cw<u"hello">) == "hello"s);
+static_assert(transfer_strict<std::string>(util::str<u"hello">) == "hello"s);
 static_assert(transfer_strict<std::u16string>("hello"sv) == u"hello"s);
+static_assert(transfer_strict<std::string>(util::str<"hello">) == "hello"s);
+static_assert(transfer_strict<std::u16string>(util::str<u"hello">) == u"hello"s);
+static_assert(transfer_strict<bool>(std::cw<true>));
+static_assert(!transfer_strict<bool>(std::cw<false>));
 
 // Variants
 template <class Type>
@@ -82,7 +86,7 @@ struct object_literal_one {
 		int integer{};
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"integer">, &object_literal_one::integer},
+			js::struct_member{util::str<"integer">, &object_literal_one::integer},
 		};
 };
 struct object_literal {
@@ -91,9 +95,9 @@ struct object_literal {
 		std::string string;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"integer">, &object_literal::integer},
-			js::struct_member{util::cw<"number">, &object_literal::number},
-			js::struct_member{util::cw<"string">, &object_literal::string},
+			js::struct_member{util::str<"integer">, &object_literal::integer},
+			js::struct_member{util::str<"number">, &object_literal::number},
+			js::struct_member{util::str<"string">, &object_literal::string},
 		};
 };
 
@@ -149,9 +153,9 @@ struct union_alternative_one {
 		std::string one;
 		constexpr auto operator==(const union_alternative_one& right) const -> bool { return one == right.one; };
 
-		constexpr static auto variant = discriminated_alternative{util::cw<"type">, util::cw<"one">};
+		constexpr static auto variant = discriminated_alternative{util::str<"type">, util::str<"one">};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"one">, &union_alternative_one::one},
+			js::struct_member{util::str<"one">, &union_alternative_one::one},
 		};
 };
 
@@ -159,9 +163,9 @@ struct union_alternative_two {
 		std::string two;
 		constexpr auto operator==(const union_alternative_two& right) const -> bool { return two == right.two; };
 
-		constexpr static auto variant = discriminated_alternative{util::cw<"type">, util::cw<"two">};
+		constexpr static auto variant = discriminated_alternative{util::str<"type">, util::str<"two">};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"two">, &union_alternative_two::two},
+			js::struct_member{util::str<"two">, &union_alternative_two::two},
 		};
 };
 
@@ -197,16 +201,16 @@ struct union_alternative_on {
 		std::string value;
 		constexpr auto operator==(const union_alternative_on& right) const -> bool { return value == right.value; };
 
-		constexpr static auto variant = discriminated_alternative{util::cw<"enabled">, util::cw<true>};
+		constexpr static auto variant = discriminated_alternative{util::str<"enabled">, std::cw<true>};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"value">, &union_alternative_on::value},
+			js::struct_member{util::str<"value">, &union_alternative_on::value},
 		};
 };
 
 struct union_alternative_off {
 		constexpr auto operator==(const union_alternative_off& /*right*/) const -> bool { return true; };
 
-		constexpr static auto variant = discriminated_alternative{util::cw<"enabled">, util::cw<false>};
+		constexpr static auto variant = discriminated_alternative{util::str<"enabled">, std::cw<false>};
 		constexpr static auto struct_template = js::struct_template{};
 };
 

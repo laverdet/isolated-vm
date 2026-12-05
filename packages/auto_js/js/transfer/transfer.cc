@@ -11,49 +11,51 @@ namespace js {
 
 // Tag message descriptions for error messages.
 constexpr auto message_for_tag = util::overloaded{
-	[](bigint_tag /*tag*/) -> auto { return util::cw<u"bigint">; },
-	[](bigint_tag_of<std::int64_t> /*tag*/) -> auto { return util::cw<u"bigint[int64]">; },
-	[](boolean_tag /*tag*/) -> auto { return util::cw<u"boolean">; },
-	[](null_tag /*tag*/) -> auto { return util::cw<u"null">; },
-	[](number_tag /*tag*/) -> auto { return util::cw<u"number">; },
-	[](number_tag_of<std::int32_t> /*tag*/) -> auto { return util::cw<u"number[int32]">; },
-	[](string_tag /*tag*/) -> auto { return util::cw<u"string">; },
-	[](string_tag_of<char> /*tag*/) -> auto { return util::cw<u"string[latin1]">; },
-	[](symbol_tag /*tag*/) -> auto { return util::cw<u"symbol">; },
-	[](undefined_tag /*tag*/) -> auto { return util::cw<u"undefined">; },
-	[](value_tag /*tag*/) -> auto { return util::cw<u"value">; },
+	[](bigint_tag /*tag*/) -> auto { return util::str<u"bigint">; },
+	[](bigint_tag_of<std::int64_t> /*tag*/) -> auto { return util::str<u"bigint[int64]">; },
+	[](boolean_tag /*tag*/) -> auto { return util::str<u"boolean">; },
+	[](null_tag /*tag*/) -> auto { return util::str<u"null">; },
+	[](number_tag /*tag*/) -> auto { return util::str<u"number">; },
+	[](number_tag_of<std::int32_t> /*tag*/) -> auto { return util::str<u"number[int32]">; },
+	[](string_tag /*tag*/) -> auto { return util::str<u"string">; },
+	[](string_tag_of<char> /*tag*/) -> auto { return util::str<u"string[latin1]">; },
+	[](symbol_tag /*tag*/) -> auto { return util::str<u"symbol">; },
+	[](undefined_tag /*tag*/) -> auto { return util::str<u"undefined">; },
+	[](value_tag /*tag*/) -> auto { return util::str<u"value">; },
 
-	[](array_buffer_tag /*tag*/) -> auto { return util::cw<u"ArrayBuffer">; },
-	[](array_buffer_view_tag /*tag*/) -> auto { return util::cw<u"array buffer view">; },
-	[](data_block_tag /*tag*/) -> auto { return util::cw<u"data block">; },
-	[](data_view_tag /*tag*/) -> auto { return util::cw<u"DataView">; },
-	[](date_tag /*tag*/) -> auto { return util::cw<u"Date">; },
-	[](error_tag /*tag*/) -> auto { return util::cw<u"Error">; },
-	[](external_tag /*tag*/) -> auto { return util::cw<u"external">; },
-	[](host_object_tag /*tag*/) -> auto { return util::cw<u"host object">; },
-	[](function_tag /*tag*/) -> auto { return util::cw<u"function">; },
-	[](list_tag /*tag*/) -> auto { return util::cw<u"Array">; },
-	[](object_tag /*tag*/) -> auto { return util::cw<u"object">; },
-	[](promise_tag /*tag*/) -> auto { return util::cw<u"Promise">; },
-	[](shared_array_buffer_tag /*tag*/) -> auto { return util::cw<u"SharedArrayBuffer">; },
-	[](typed_array_tag /*tag*/) -> auto { return util::cw<u"TypedArray">; },
-	[](vector_tag /*tag*/) -> auto { return util::cw<u"array">; },
+	[](array_buffer_tag /*tag*/) -> auto { return util::str<u"ArrayBuffer">; },
+	[](array_buffer_view_tag /*tag*/) -> auto { return util::str<u"array buffer view">; },
+	[](data_block_tag /*tag*/) -> auto { return util::str<u"data block">; },
+	[](data_view_tag /*tag*/) -> auto { return util::str<u"DataView">; },
+	[](date_tag /*tag*/) -> auto { return util::str<u"Date">; },
+	[](error_tag /*tag*/) -> auto { return util::str<u"Error">; },
+	[](external_tag /*tag*/) -> auto { return util::str<u"external">; },
+	[](host_object_tag /*tag*/) -> auto { return util::str<u"host object">; },
+	[](function_tag /*tag*/) -> auto { return util::str<u"function">; },
+	[](list_tag /*tag*/) -> auto { return util::str<u"Array">; },
+	[](object_tag /*tag*/) -> auto { return util::str<u"object">; },
+	[](promise_tag /*tag*/) -> auto { return util::str<u"Promise">; },
+	[](shared_array_buffer_tag /*tag*/) -> auto { return util::str<u"SharedArrayBuffer">; },
+	[](typed_array_tag /*tag*/) -> auto { return util::str<u"TypedArray">; },
+	[](vector_tag /*tag*/) -> auto { return util::str<u"array">; },
 };
 
 template <class Accept>
 constexpr auto expected_tag_message() {
-	// `std::get` (instead of `std::tuple_element_t`) fails in gcc
-	using accept_tag_type = decltype(accept_tags_of_v<Accept>);
-	constexpr auto size = std::tuple_size_v<accept_tag_type>;
-	if constexpr (size == 0) {
-		return util::cw<u"unknown">;
+	using accept_tag_type = std::remove_cv_t<decltype(accept_tags_of_v<Accept>)>;
+	if constexpr (std::tuple_size_v<accept_tag_type> == 0) {
+		return util::str<u"unknown">;
 	} else {
-		// "a", "a or b", "a or b or c", ...
-		constexpr auto [... ii ] = util::sequence<size - 1>;
-		return util::consteval_strcat(
-			message_for_tag(std::tuple_element_t<0, accept_tag_type>{}),
-			util::consteval_strcat(util::cw<u" or ">, message_for_tag(std::tuple_element_t<ii + 1, accept_tag_type>{}))...
-		);
+		constexpr auto [... rest, last ] = util::make_type_pack(type<accept_tag_type>);
+		if constexpr (sizeof...(rest) == 0) {
+			return message_for_tag(type_t<last>{});
+		} else {
+			// "a", "a or b", "a, b or c", ...
+			constexpr auto [... tags, second_to_last ] = util::type_pack{rest...};
+			constexpr auto a_b_c = (util::str<u""> + ... + (message_for_tag(type_t<tags>{}) + util::str<u", ">));
+			constexpr auto d_or_e = message_for_tag(type_t<second_to_last>{}) + util::str<u" or "> + message_for_tag(type_t<last>{});
+			return a_b_c + d_or_e;
+		}
 	}
 }
 
@@ -81,7 +83,7 @@ struct accept_with_throw::accept_throw : Accept {
 		using Accept::operator();
 		constexpr auto operator()(auto tag, auto& visit, auto&& subject) const -> accept_target_type
 			requires(!std::invocable<const Accept&, decltype(tag), decltype(visit), decltype(subject)>) {
-			throw js::type_error{util::consteval_strcat(util::cw<u"expected ">, expected_tag_message<Accept>(), util::cw<u", but got ">, message_for_tag(tag))};
+			throw js::type_error{util::str<u"expected "> + expected_tag_message<Accept>() + util::str<u", but got "> + message_for_tag(tag)};
 		}
 };
 

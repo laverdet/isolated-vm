@@ -63,8 +63,8 @@ struct point {
 		double y{};
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"x">, &point::x},
-			js::struct_member{util::cw<"y">, &point::y},
+			js::struct_member{util::str<"x">, &point::x},
+			js::struct_member{util::str<"y">, &point::y},
 		};
 };
 
@@ -78,9 +78,9 @@ struct color_rgb {
 		auto set_r(std::uint32_t v) -> void { r = v; }
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_accessor{util::cw<"r">, util::fn<&color_rgb::get_r>, util::fn<&color_rgb::set_r>},
-			js::struct_member{util::cw<"g">, &color_rgb::g},
-			js::struct_member{util::cw<"b">, &color_rgb::b},
+			js::struct_accessor{util::str<"r">, util::fn<&color_rgb::get_r>, util::fn<&color_rgb::set_r>},
+			js::struct_member{util::str<"g">, &color_rgb::g},
+			js::struct_member{util::str<"b">, &color_rgb::b},
 		};
 };
 
@@ -90,10 +90,10 @@ struct circle {
 		point center;
 		double radius{};
 
-		constexpr static auto variant = js::discriminated_alternative{util::cw<"type">, util::cw<"circle">};
+		constexpr static auto variant = js::discriminated_alternative{util::str<"type">, util::str<"circle">};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"center">, &circle::center},
-			js::struct_member{util::cw<"radius">, &circle::radius},
+			js::struct_member{util::str<"center">, &circle::center},
+			js::struct_member{util::str<"radius">, &circle::radius},
 		};
 };
 
@@ -102,11 +102,11 @@ struct rectangle {
 		double width{};
 		double height{};
 
-		constexpr static auto variant = js::discriminated_alternative{util::cw<"type">, util::cw<"rectangle">};
+		constexpr static auto variant = js::discriminated_alternative{util::str<"type">, util::str<"rectangle">};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"topLeft">, &rectangle::top_left},
-			js::struct_member{util::cw<"width">, &rectangle::width},
-			js::struct_member{util::cw<"height">, &rectangle::height},
+			js::struct_member{util::str<"topLeft">, &rectangle::top_left},
+			js::struct_member{util::str<"width">, &rectangle::width},
+			js::struct_member{util::str<"height">, &rectangle::height},
 		};
 };
 
@@ -138,12 +138,12 @@ class canvas {
 			return env.class_template(
 				std::type_identity<canvas>{},
 				js::class_template{
-					js::class_constructor{util::cw<"Canvas">},
-					js::class_method{util::cw<"add">, util::fn<&canvas::add>},
-					js::class_method{util::cw<"count">, util::fn<&canvas::count>},
-					js::class_method{util::cw<"getName">, util::fn<&canvas::get_name>},
-					js::class_method{util::cw<"getCreatedAt">, util::fn<&canvas::get_created_at>},
-					js::class_static{util::cw<"create">, canvas::create},
+					js::class_constructor{util::str<"Canvas">},
+					js::class_method{util::str<"add">, util::fn<&canvas::add>},
+					js::class_method{util::str<"count">, util::fn<&canvas::count>},
+					js::class_method{util::str<"getName">, util::fn<&canvas::get_name>},
+					js::class_method{util::str<"getCreatedAt">, util::fn<&canvas::get_created_at>},
+					js::class_static{util::str<"create">, canvas::create},
 				}
 			);
 		}
@@ -254,39 +254,39 @@ js::napi::napi_js_module module_namespace{
 	[](environment& env) -> auto {
 		return std::tuple{
 			// Strings
-			std::pair{util::cw<"echoAscii">, js::free_function{echo_ascii}},
-			std::pair{util::cw<"echoUtf8">, js::free_function{echo_utf8}},
-			std::pair{util::cw<"echoUtf16">, js::free_function{echo_utf16}},
+			std::pair{util::str<"echoAscii">, js::free_function{echo_ascii}},
+			std::pair{util::str<"echoUtf8">, js::free_function{echo_utf8}},
+			std::pair{util::str<"echoUtf16">, js::free_function{echo_utf16}},
 
 			// Integrals
-			std::pair{util::cw<"addInts">, js::free_function{add_ints}},
-			std::pair{util::cw<"addUints">, js::free_function{add_uints}},
-			std::pair{util::cw<"negateBool">, js::free_function{negate_bool}},
+			std::pair{util::str<"addInts">, js::free_function{add_ints}},
+			std::pair{util::str<"addUints">, js::free_function{add_uints}},
+			std::pair{util::str<"negateBool">, js::free_function{negate_bool}},
 
 			// Bigints
-			std::pair{util::cw<"bigintAdd">, js::free_function{bigint_add}},
+			std::pair{util::str<"bigintAdd">, js::free_function{bigint_add}},
 
 			// Optional + enum
-			std::pair{util::cw<"describeDirection">, js::free_function{describe_direction}},
+			std::pair{util::str<"describeDirection">, js::free_function{describe_direction}},
 
 			// Structs
-			std::pair{util::cw<"midpoint">, js::free_function{midpoint}},
-			std::pair{util::cw<"mixColors">, js::free_function{mix_colors}},
+			std::pair{util::str<"midpoint">, js::free_function{midpoint}},
+			std::pair{util::str<"mixColors">, js::free_function{mix_colors}},
 
 			// Arrays
-			std::pair{util::cw<"centroid">, js::free_function{centroid}},
+			std::pair{util::str<"centroid">, js::free_function{centroid}},
 
 			// Discriminated union
-			std::pair{util::cw<"area">, js::free_function{area}},
+			std::pair{util::str<"area">, js::free_function{area}},
 
 			// Variant
-			std::pair{util::cw<"describeValue">, js::free_function{describe_value}},
+			std::pair{util::str<"describeValue">, js::free_function{describe_value}},
 
 			// Date
-			std::pair{util::cw<"elapsedMs">, js::free_function{elapsed_ms}},
+			std::pair{util::str<"elapsedMs">, js::free_function{elapsed_ms}},
 
 			// Class (object wrap)
-			std::pair{util::cw<"Canvas">, js::forward{canvas::class_template(env)}},
+			std::pair{util::str<"Canvas">, js::forward{canvas::class_template(env)}},
 		};
 	}
 };

@@ -283,11 +283,11 @@ auto reference_handle::class_template(const environment::lock& lock) -> js::napi
 		std::type_identity<reference_handle>{},
 		lock,
 		js::class_template{
-			js::class_constructor{util::cw<"Reference">},
-			js::class_method{util::cw<"copy">, util::fn<&reference_handle::copy>},
-			js::class_method{util::cw<"get">, util::fn<&reference_handle::get>},
-			js::class_method{util::cw<"set">, util::fn<&reference_handle::set>},
-			js::class_method{util::cw<"invoke">, util::fn<&reference_handle::invoke>},
+			js::class_constructor{util::str<"Reference">},
+			js::class_method{util::str<"copy">, util::fn<&reference_handle::copy>},
+			js::class_method{util::str<"get">, util::fn<&reference_handle::get>},
+			js::class_method{util::str<"set">, util::fn<&reference_handle::set>},
+			js::class_method{util::str<"invoke">, util::fn<&reference_handle::invoke>},
 		}
 	);
 }

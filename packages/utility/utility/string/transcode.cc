@@ -1,45 +1,7 @@
-export module util:utility.string;
-import :type_traits;
-import :utility.constant_wrapper;
-import :utility.sequence;
+export module util:utility.string.transcode;
 import std;
 
 namespace util {
-
-// UTF-8 code points as `char`
-export auto as_chars(std::u8string_view utf8) -> std::string_view {
-	return {reinterpret_cast<const char*>(utf8.data()), utf8.size()};
-}
-
-export template <class Char, std::size_t Size>
-// NOLINTNEXTLINE(modernize-avoid-c-arrays)
-consteval auto make_consteval_string_view(const Char (&string)[ Size ]) -> std::basic_string_view<Char> {
-	return std::basic_string_view{string, Size - 1};
-}
-
-// NOLINTNEXTLINE(modernize-avoid-c-arrays)
-export template <class Char, std::size_t Size, fixed_value<Char[ Size ]> Value>
-consteval auto make_consteval_string_view(constant_wrapper<Value> /*cw*/) -> std::basic_string_view<Char> {
-	return make_consteval_string_view(constant_wrapper<Value>::value);
-}
-
-// Concatenate a pack of util::cw<"xyz">
-// NOLINTBEGIN(cppcoreguidelines-pro-bounds-array-to-pointer-decay, cppcoreguidelines-pro-bounds-pointer-arithmetic, modernize-avoid-c-arrays)
-export template <auto... Strings>
-consteval auto consteval_strcat(constant_wrapper<Strings>... /*strings*/) {
-	using char_type = identical_type_t<std::remove_extent_t<typename constant_wrapper<Strings>::value_type>...>;
-	constexpr auto chars = [ & ] -> auto {
-		constexpr auto size = (... + (std::extent_v<typename constant_wrapper<Strings>::value_type> - 1));
-		std::array<char_type, size + 1> chars{};
-		std::size_t offset = 0;
-		(..., (std::ranges::copy(Strings.value, chars.data() + offset), offset += std::extent_v<typename constant_wrapper<Strings>::value_type> - 1));
-		return chars;
-	}();
-	constexpr auto [... indices ] = sequence<chars.size()>;
-	constexpr char_type string[ chars.size() ] = {chars[ indices ]...};
-	return cw<string>;
-}
-// NOLINTEND(cppcoreguidelines-pro-bounds-array-to-pointer-decay, cppcoreguidelines-pro-bounds-pointer-arithmetic, modernize-avoid-c-arrays)
 
 // Helper for `codepoint_char_sequence` which stores an array of the most characters it will take to
 // represent a codepoint in a given character type.
@@ -90,6 +52,7 @@ class codepoint_utf8_range : public codepoint_char_container<Char, 4> {
 			constexpr auto to = [](unsigned segment) -> Char {
 				return std::bit_cast<Char>(static_cast<Char>(segment));
 			};
+			// NOLINTBEGIN(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 			if (codepoint < 0x80) {
 				data()[ 0 ] = to(codepoint);
 				data()[ 1 ] = 0;
@@ -110,6 +73,7 @@ class codepoint_utf8_range : public codepoint_char_container<Char, 4> {
 			} else {
 				std::unreachable();
 			}
+			// NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 		}
 };
 
@@ -125,20 +89,18 @@ class codepoint_char_range<char16_t> : public codepoint_char_container<char16_t,
 		constexpr static char32_t max = std::numeric_limits<char32_t>::max();
 
 		explicit constexpr codepoint_char_range(char32_t codepoint) {
+			// NOLINTBEGIN(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 			if (codepoint < 0x1'0000) {
-				// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 				data()[ 0 ] = static_cast<char16_t>(codepoint);
-				// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 				data()[ 1 ] = 0;
 			} else if (codepoint < 0x11'0000) {
 				auto twenty_bits = codepoint - 0x1'0000;
-				// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 				data()[ 0 ] = static_cast<char16_t>((twenty_bits / 0x400) + 0xd800);
-				// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 				data()[ 1 ] = static_cast<char16_t>((twenty_bits % 0x400) + 0xdc00);
 			} else {
 				std::unreachable();
 			}
+			// NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 		}
 };
 
@@ -317,46 +279,12 @@ constexpr auto transcode_string(std::basic_string_view<From> from) -> std::basic
 		while (!reader.eof()) {
 			auto chunk = codepoint_char_range<To>{reader.read()};
 			std::ranges::copy(chunk, result);
+			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 			result += chunk.size();
 		}
 		return result - first;
 	});
 	return result;
 };
-
-// NOLINTNEXTLINE(modernize-avoid-c-arrays)
-export template <class To, class From, std::size_t Extent, fixed_value<From[ Extent ]> Value>
-constexpr auto transcode_string(util::constant_wrapper<Value> /*cw*/) {
-	constexpr auto make = [] { return transcode_string<To>(std::basic_string_view{Value.value, Extent - 1}); };
-	constexpr auto chars = [ = ] {
-		std::array<To, make().size()> result{};
-		std::ranges::copy(make(), result.data());
-		return result;
-	}();
-	return [ & ]<std::size_t... Indices>(std::index_sequence<Indices...>) {
-		// NOLINTNEXTLINE(modernize-avoid-c-arrays)
-		constexpr To string[ chars.size() + 1 ] = {chars[ Indices ]..., 0};
-		return util::cw<string>;
-	}(std::make_index_sequence<chars.size()>());
-};
-
-// Invokes `function` with the UTF-8 encoding of `string` as a `std::string_view`
-export template <class Char>
-auto with_utf8(std::basic_string_view<Char> string, const auto& invoke) {
-	return invoke(as_chars(transcode_string<char8_t>(string)));
-}
-
-export auto with_utf8(std::string_view latin1, const auto& invoke) {
-	const auto is_ascii = [](char character) -> bool { return static_cast<unsigned>(character) < 0x80; };
-	if (std::ranges::all_of(latin1, is_ascii)) {
-		return invoke(latin1);
-	} else {
-		return invoke(as_chars(transcode_string<char8_t>(latin1)));
-	}
-}
-
-export auto with_utf8(std::u8string_view utf8, const auto& invoke) {
-	return invoke(as_chars(utf8));
-}
 
 } // namespace util

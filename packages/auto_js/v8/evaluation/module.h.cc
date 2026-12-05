@@ -31,8 +31,8 @@ export class module_request {
 
 	public:
 		GCC_ABI_TAG constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"attributes">, &module_request::attributes_},
-			js::struct_member{util::cw<"specifier">, &module_request::specifier_},
+			js::struct_member{util::str<"attributes">, &module_request::attributes_},
+			js::struct_member{util::str<"specifier">, &module_request::specifier_},
 		};
 };
 

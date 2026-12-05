@@ -304,8 +304,8 @@ auto initialize_host_environment(napi_env env) -> void {
 			// Get `globalThis.process`
 			auto* process_global = [ & ] -> napi_value {
 				auto* global = napi::invoke(napi_get_global, env);
-				constexpr auto process_cw = util::make_consteval_string_view(util::cw<"process">);
-				auto* process_str = napi::invoke(node_api_create_property_key_latin1, env, process_cw.data(), process_cw.length());
+				constexpr auto process_sv = std::string_view{"process"};
+				auto* process_str = napi::invoke(node_api_create_property_key_latin1, env, process_sv.data(), process_sv.length());
 				auto* process = napi::invoke(napi_get_property, env, global, process_str);
 				if (napi::invoke(napi_typeof, env, process) == napi_object) {
 					return process;
@@ -316,8 +316,8 @@ auto initialize_host_environment(napi_env env) -> void {
 
 			// Detect bun via `process.isBun`
 			auto is_bun = process_global == nullptr ? false : [ & ] -> bool {
-				constexpr auto is_bun_cw = util::make_consteval_string_view(util::cw<"isBun">);
-				auto* is_bun_str = napi::invoke(node_api_create_property_key_latin1, env, is_bun_cw.data(), is_bun_cw.length());
+				constexpr auto is_bun_sv = std::string_view{"isBun"};
+				auto* is_bun_str = napi::invoke(node_api_create_property_key_latin1, env, is_bun_sv.data(), is_bun_sv.length());
 				auto* is_bun = napi::invoke(napi_get_property, env, process_global, is_bun_str);
 				auto* is_bun_bool = napi::invoke(napi_coerce_to_bool, env, is_bun);
 				return napi::invoke(napi_get_value_bool, env, is_bun_bool);

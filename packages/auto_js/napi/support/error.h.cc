@@ -92,8 +92,8 @@ template <class Environment>
 auto externalize_caught_error(const environment_lock_witness_of<Environment>& lock, napi_value value) -> js::error_value {
 	auto* env = napi_env{lock};
 	if (napi::invoke(napi_typeof, env, value) == napi_object) {
-		const auto message_key = js::transfer_in_strict<napi_value>(util::cw<"message">, lock);
-		const auto stack_key = js::transfer_in_strict<napi_value>(util::cw<"stack">, lock);
+		const auto message_key = js::transfer_in_strict<napi_value>(util::str<"message">, lock);
+		const auto stack_key = js::transfer_in_strict<napi_value>(util::str<"stack">, lock);
 		auto message = take_maybe_string(lock, napi::invoke(napi_get_property, env, value, message_key));
 		auto stack = take_maybe_string(lock, napi::invoke(napi_get_property, env, value, stack_key));
 		return js::error_value{js::error_name::error, std::move(message), std::move(stack)};

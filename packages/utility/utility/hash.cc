@@ -1,5 +1,4 @@
 export module util:utility.hash;
-import :utility.string;
 import std;
 
 namespace util {

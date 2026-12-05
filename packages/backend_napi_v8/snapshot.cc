@@ -82,11 +82,11 @@ auto snapshot_handle_value::class_template(const environment::lock& lock) -> js:
 		std::type_identity<snapshot_handle_value>{},
 		lock,
 		js::class_template{
-			js::class_constructor{util::cw<"SnapshotCreator">},
-			js::class_method{util::cw<"compileModule">, util::fn<&snapshot_handle_value::compile_module>},
-			js::class_method{util::cw<"createSnapshot">, util::fn<&snapshot_handle_value::create_snapshot>},
-			js::class_method{util::cw<"disposeAsync">, util::fn<&snapshot_handle_value::dispose_async>},
-			js::class_static{util::cw<"create">, &create},
+			js::class_constructor{util::str<"SnapshotCreator">},
+			js::class_method{util::str<"compileModule">, util::fn<&snapshot_handle_value::compile_module>},
+			js::class_method{util::str<"createSnapshot">, util::fn<&snapshot_handle_value::create_snapshot>},
+			js::class_method{util::str<"disposeAsync">, util::fn<&snapshot_handle_value::dispose_async>},
+			js::class_static{util::str<"create">, &create},
 		}
 	);
 }

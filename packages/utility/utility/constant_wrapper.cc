@@ -1,33 +1,12 @@
+module;
+#include <version>
 export module util:utility.constant_wrapper;
 import std;
 
-// Lifted from P2781R8:
-// https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p2781r8.html
-
-// NOLINTBEGIN(cppcoreguidelines-pro-bounds-array-to-pointer-decay, modernize-avoid-c-arrays)
-namespace util {
-
-export template <class Type>
-struct fixed_value {
-		using type = Type;
-		// NOLINTNEXTLINE(google-explicit-constructor)
-		consteval fixed_value(type value) noexcept : value{value} {}
-		type value;
-};
-
-template <class Type, std::size_t Extent>
-struct fixed_value<Type[ Extent ]> {
-		using type = Type[ Extent ];
-		// NOLINTNEXTLINE(google-explicit-constructor)
-		consteval fixed_value(const type& init) noexcept { std::copy_n(init, Extent, value); }
-		// NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
-		type value;
-};
-
-template <class Type, std::size_t Extent>
-fixed_value(const Type (&)[ Extent ]) -> fixed_value<Type[ Extent ]>;
-
-export template <fixed_value Value>
+// Minimal polyfill for `std::cw`
+#if __cpp_lib_constant_wrapper < 202606L
+namespace std {
+export template <auto Value>
 struct constant_wrapper;
 
 template <class Value>
@@ -36,21 +15,31 @@ concept constexpr_param = requires { typename constant_wrapper<Value::value>; };
 struct cw_operators {
 		template <constexpr_param Left, constexpr_param Right>
 		constexpr friend auto operator==(Left, Right) noexcept -> constant_wrapper<(Left::value == Right::value)> { return {}; }
+		template <constexpr_param Left, constexpr_param Right>
+		constexpr friend auto operator+(Left, Right) noexcept -> constant_wrapper<(Left::value + Right::value)> { return {}; }
 };
 
-template <fixed_value Value>
+template <auto Value>
 struct constant_wrapper : cw_operators {
-		using value_type = decltype(Value)::type;
+		using value_type = decltype(Value);
 		using type = constant_wrapper;
-
-		constexpr static auto& value = Value.value;
-
+		const constexpr static auto& value = Value;
 		// NOLINTNEXTLINE(google-explicit-constructor)
-		consteval operator const value_type&() const noexcept { return value; }
+		constexpr operator decltype(value)() const noexcept { return value; }
 };
 
-export template <fixed_value Value>
+export template <auto Value>
 constexpr auto cw = constant_wrapper<Value>{};
+} // namespace std
+#endif
+
+namespace util {
+
+// `std::constant_wrapper` meta-wrapper
+export template <auto Value>
+struct constant_wrapper_view : std::constant_wrapper<Value> {
+		constant_wrapper_view() = default;
+		explicit constexpr constant_wrapper_view(std::constant_wrapper<Value> /*cw*/) noexcept {}
+};
 
 } // namespace util
-// NOLINTEND(cppcoreguidelines-pro-bounds-array-to-pointer-decay, modernize-avoid-c-arrays)

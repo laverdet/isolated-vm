@@ -22,8 +22,8 @@ class class_template_references {
 	public:
 		template <class Environment, class Type>
 		auto class_template(this Environment& self, std::type_identity<Type> /*type*/, const environment_lock_witness_of<Environment>& lock, const auto& class_template) -> local_of<class_tag_of<Type>> {
-			constexpr auto name_sv = util::make_consteval_string_view(class_template.constructor.name);
-			constexpr auto index = class_template_references_of<Strings>.lookup(name_sv);
+			constexpr auto name_cv = util::constant_wrapper_view{class_template.constructor.name};
+			constexpr auto index = class_template_references_of<Strings>.lookup(name_cv);
 			if constexpr (!index) {
 				// nb: This fails while linking against STL for some reason. So the `constexpr` if works
 				// around the issue.
@@ -31,7 +31,7 @@ class class_template_references {
 				//    error: invalid operands to binary expression ('string' (aka 'basic_string<char,
 				//    char_traits<char>, allocator<char>>') and 'const std::basic_string_view<char>')
 				//    38 |                         static_assert(index, "Class template '"s + name_sv + "' is missing in storage"s);
-				static_assert(index, "Class template '"s + name_sv + "' is missing in storage"s);
+				static_assert(index, "Class template '"s + name_cv + "' is missing in storage"s);
 			}
 			auto& reference = self.class_template_references_.at(index).second;
 			using value_type = js::napi::local_of<class_tag_of<Type>>;

@@ -69,11 +69,11 @@ auto local_for_class_of<Type>::make(const environment_lock_witness_of<Environmen
 	// Member function property descriptor
 	const auto make_member_function_descriptor = [ & ]<class Property>(const Property& property) -> napi_property_descriptor
 		requires(Property::scope == class_property_scope::prototype && Property::disposition == property_disposition::function) {
-			constexpr auto u8_name = util::make_consteval_string_view(util::transcode_string<char>(property.name));
+			constexpr auto u8_name = util::constant_wrapper_view{util::transcode_string<char8_t>(property.name)};
 			auto [ callback, data ] = make_callback_storage(lock, make_member_function<Environment, Type>(property.function));
 			static_assert(!requires { typename decltype(data)::element_type; });
 			return {
-				.utf8name = u8_name.data(),
+				.utf8name = util::as_chars(u8_name.data()),
 				.name{},
 
 				.method = callback,
@@ -90,11 +90,11 @@ auto local_for_class_of<Type>::make(const environment_lock_witness_of<Environmen
 	// Member getter property descriptor
 	const auto make_member_getter_descriptor = [ & ]<class Property>(const Property& property) -> napi_property_descriptor
 		requires(Property::scope == class_property_scope::prototype && Property::disposition == property_disposition::accessor) {
-			constexpr auto u8_name = util::make_consteval_string_view(util::transcode_string<char>(property.name));
+			constexpr auto u8_name = util::constant_wrapper_view{util::transcode_string<char8_t>(property.name)};
 			auto [ callback, data ] = make_callback_storage(lock, make_member_function<Environment, Type>(property.function));
 			static_assert(!requires { typename decltype(data)::element_type; });
 			return {
-				.utf8name = u8_name.data(),
+				.utf8name = util::as_chars(u8_name.data()),
 				.name{},
 
 				.method{},
@@ -110,11 +110,11 @@ auto local_for_class_of<Type>::make(const environment_lock_witness_of<Environmen
 	// Static function property descriptor
 	const auto make_static_function_descriptor = [ & ]<class Property>(const Property& property) -> napi_property_descriptor
 		requires(Property::scope == class_property_scope::constructor && Property::disposition == property_disposition::function) {
-			constexpr auto u8_name = util::make_consteval_string_view(util::transcode_string<char>(property.name));
+			constexpr auto u8_name = util::constant_wrapper_view{util::transcode_string<char8_t>(property.name)};
 			auto [ callback, data ] = make_callback_storage(lock, make_free_function<Environment>(property.function));
 			static_assert(!requires { typename decltype(data)::element_type; });
 			return {
-				.utf8name = u8_name.data(),
+				.utf8name = util::as_chars(u8_name.data()),
 				.name{},
 
 				.method = callback,
@@ -141,12 +141,13 @@ auto local_for_class_of<Type>::make(const environment_lock_witness_of<Environmen
 	};
 
 	// Finally, define the class
-	constexpr auto u8_name = util::make_consteval_string_view(util::transcode_string<char>(class_template.constructor.name));
+	constexpr auto u8_name = util::constant_wrapper_view{util::transcode_string<char8_t>(class_template.constructor.name)};
+	auto u8_c_name = util::as_chars(u8_name);
 	auto result = napi::invoke(
 		napi_define_class,
 		napi_env{lock},
-		u8_name.data(),
-		u8_name.length(),
+		u8_c_name.data(),
+		u8_c_name.length(),
 		construct_ptr,
 		constructor_data,
 		property_descriptors.size(),

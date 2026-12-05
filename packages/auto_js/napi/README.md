@@ -23,7 +23,7 @@ js::napi::napi_js_module module_namespace{
 	[](environment& env) -> auto {
 		return std::tuple{
 			std::in_place,
-			std::pair{util::cw<"log">, js::free_function{log}},
+			std::pair{util::str<"log">, js::free_function{log}},
 		};
 	}
 };
@@ -60,8 +60,8 @@ struct point {
 		int y;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"x">, &point::x},
-			js::struct_member{util::cw<"y">, &point::y},
+			js::struct_member{util::str<"x">, &point::x},
+			js::struct_member{util::str<"y">, &point::y},
 		};
 };
 
@@ -88,7 +88,7 @@ js::napi::napi_js_module module_namespace{
 	[](environment& env) -> auto {
 		return std::tuple{
 			std::in_place,
-			std::pair{util::cw<"take_points">, js::free_function{take_points}},
+			std::pair{util::str<"take_points">, js::free_function{take_points}},
 		};
 	}
 };
@@ -259,8 +259,8 @@ struct point {
 		int y;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"x">, &point::x},
-			js::struct_member{util::cw<"y">, &point::y},
+			js::struct_member{util::str<"x">, &point::x},
+			js::struct_member{util::str<"y">, &point::y},
 		};
 };
 ```
@@ -276,8 +276,8 @@ struct point {
 			// getter/setter. If an accessor is missing the type would only be transferable
 			// one way, for example a type missing a setter could only be `return`ed and not
 			// accepted as a function parameter.
-			js::struct_accessor{util::cw<"x">, util::fn<&point::get_x>, util::fn<&point::set_x>},
-			js::struct_member{util::cw<"y">, &point::y},
+			js::struct_accessor{util::str<"x">, util::fn<&point::get_x>, util::fn<&point::set_x>},
+			js::struct_member{util::str<"y">, &point::y},
 		};
 };
 ```
@@ -298,7 +298,7 @@ struct horse; // imagine it defines: hay
 namespace js {
 template <>
 struct union_of<std::variant<bear, horse>> {
-		constexpr static auto& discriminant = util::cw<"type">;
+		constexpr static auto& discriminant = util::str<"type">;
 		constexpr static auto alternatives = std::tuple{
 			alternative<bear>{"bear"},
 			alternative<horse>{"horse"},

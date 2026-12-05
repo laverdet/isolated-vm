@@ -36,32 +36,32 @@ struct agent_handle_value::clock_deterministic {
 		js::js_clock::time_point epoch;
 		double interval{};
 
-		constexpr static auto variant = js::discriminated_alternative{util::cw<"type">, util::cw<"deterministic">};
+		constexpr static auto variant = js::discriminated_alternative{util::str<"type">, util::str<"deterministic">};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"epoch">, &clock_deterministic::epoch},
-			js::struct_member{util::cw<"interval">, &clock_deterministic::interval},
+			js::struct_member{util::str<"epoch">, &clock_deterministic::epoch},
+			js::struct_member{util::str<"interval">, &clock_deterministic::interval},
 		};
 };
 
 struct agent_handle_value::clock_microtask {
 		std::optional<js::js_clock::time_point> epoch;
 
-		constexpr static auto variant = js::discriminated_alternative{util::cw<"type">, util::cw<"microtask">};
+		constexpr static auto variant = js::discriminated_alternative{util::str<"type">, util::str<"microtask">};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"epoch">, &clock_microtask::epoch},
+			js::struct_member{util::str<"epoch">, &clock_microtask::epoch},
 		};
 };
 struct agent_handle_value::clock_realtime {
 		js::js_clock::time_point epoch;
 
-		constexpr static auto variant = js::discriminated_alternative{util::cw<"type">, util::cw<"realtime">};
+		constexpr static auto variant = js::discriminated_alternative{util::str<"type">, util::str<"realtime">};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"epoch">, &clock_realtime::epoch},
+			js::struct_member{util::str<"epoch">, &clock_realtime::epoch},
 		};
 };
 
 struct agent_handle_value::clock_system {
-		constexpr static auto variant = js::discriminated_alternative{util::cw<"type">, util::cw<"system">};
+		constexpr static auto variant = js::discriminated_alternative{util::str<"type">, util::str<"system">};
 		constexpr static auto struct_template = js::struct_template{};
 };
 
@@ -76,11 +76,11 @@ struct agent_handle_value::create_options {
 		std::optional<js::napi::value_of<js::typed_array_tag_of<std::uint8_t>>> snapshot;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"clock">, &create_options::clock},
-			js::struct_member{util::cw<"memoryLimitBytes">, &create_options::memory_limit_bytes},
-			js::struct_member{util::cw<"onCatastrophicError">, &create_options::on_catastrophic_error},
-			js::struct_member{util::cw<"randomSeed">, &create_options::random_seed},
-			js::struct_member{util::cw<"snapshot">, &create_options::snapshot},
+			js::struct_member{util::str<"clock">, &create_options::clock},
+			js::struct_member{util::str<"memoryLimitBytes">, &create_options::memory_limit_bytes},
+			js::struct_member{util::str<"onCatastrophicError">, &create_options::on_catastrophic_error},
+			js::struct_member{util::str<"randomSeed">, &create_options::random_seed},
+			js::struct_member{util::str<"snapshot">, &create_options::snapshot},
 		};
 };
 

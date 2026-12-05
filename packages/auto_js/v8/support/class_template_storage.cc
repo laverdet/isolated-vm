@@ -23,8 +23,8 @@ class class_template_references {
 		template <class Template>
 		auto class_template(const auto& lock, const Template& class_template) {
 			using class_type = Template::type;
-			constexpr auto name_sv = util::make_consteval_string_view(class_template.constructor.name);
-			constexpr auto index = class_template_indices_of<Strings>.lookup(name_sv);
+			constexpr auto name_cv = util::constant_wrapper_view{class_template.constructor.name};
+			constexpr auto index = class_template_indices_of<Strings>.lookup(name_cv);
 			static_assert(index, "Class template is missing in storage");
 			auto& reference = references_.at(*index);
 			if (reference.IsEmpty()) {

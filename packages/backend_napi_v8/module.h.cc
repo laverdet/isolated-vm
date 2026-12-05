@@ -18,7 +18,7 @@ struct compile_module_options : js::optional_constructible {
 		std::optional<js::iv8::source_origin> origin;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"origin">, &compile_module_options::origin},
+			js::struct_member{util::str<"origin">, &compile_module_options::origin},
 		};
 };
 
@@ -27,7 +27,7 @@ struct evaluate_module_options : js::optional_constructible {
 		std::optional<double> timeout;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"timeout">, &evaluate_module_options::timeout},
+			js::struct_member{util::str<"timeout">, &evaluate_module_options::timeout},
 		};
 };
 
@@ -35,7 +35,7 @@ struct create_capability_options {
 		std::u16string origin;
 
 		GCC_ABI_TAG constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"origin">, &create_capability_options::origin},
+			js::struct_member{util::str<"origin">, &create_capability_options::origin},
 		};
 };
 
@@ -47,8 +47,8 @@ struct module_handle_link_record {
 		std::vector<unsigned> payload;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"modules">, &module_handle_link_record::modules},
-			js::struct_member{util::cw<"payload">, &module_handle_link_record::payload},
+			js::struct_member{util::str<"modules">, &module_handle_link_record::modules},
+			js::struct_member{util::str<"payload">, &module_handle_link_record::payload},
 		};
 };
 

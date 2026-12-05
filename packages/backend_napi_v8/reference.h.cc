@@ -17,8 +17,8 @@ struct invoke_options : js::optional_constructible {
 		std::optional<double> timeout;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"transfer">, &invoke_options::transfer},
-			js::struct_member{util::cw<"timeout">, &invoke_options::timeout},
+			js::struct_member{util::str<"transfer">, &invoke_options::transfer},
+			js::struct_member{util::str<"timeout">, &invoke_options::timeout},
 		};
 };
 
@@ -44,7 +44,7 @@ export class reference_handle {
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
 				std::type_identity<reference_handle>{},
-				js::class_constructor{util::cw<"Reference">, util::fn<&reference_handle::construct>},
+				js::class_constructor{util::str<"Reference">, util::fn<&reference_handle::construct>},
 			};
 		}
 

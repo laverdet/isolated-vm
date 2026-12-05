@@ -50,7 +50,9 @@ target_sources(utility_js
 		utility/hash.cc
 		utility/ranges.cc
 		utility/sequence.cc
-		utility/string.cc
+		utility/string/fixed_string.cc
+		utility/string/transcode.cc
+		utility/string/utility.cc
 		utility/utility.cc
 		utility/variant.cc
 )

@@ -201,9 +201,9 @@ auto capability_handle::class_template(const environment::lock& lock) -> js::nap
 		std::type_identity<capability_handle>{},
 		lock,
 		js::class_template{
-			js::class_constructor{util::cw<"Capability">},
-			js::class_static{util::cw<"sync">, &sync},
-			js::class_static{util::cw<"void">, &void_},
+			js::class_constructor{util::str<"Capability">},
+			js::class_static{util::str<"sync">, &sync},
+			js::class_static{util::str<"void">, &void_},
 		}
 	);
 }

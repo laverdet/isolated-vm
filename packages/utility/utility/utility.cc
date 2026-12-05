@@ -6,7 +6,9 @@ export import :utility.facade;
 export import :utility.hash;
 export import :utility.ranges;
 export import :utility.sequence;
-export import :utility.string;
+export import :utility.string.fixed_string;
+export import :utility.string.transcode;
+export import :utility.string.utility;
 // export import :utility.variant;
 import std;
 

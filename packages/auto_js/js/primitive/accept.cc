@@ -158,9 +158,9 @@ struct accept_with_casted_string {
 		}
 
 		template <class Subject, auto Value>
-		constexpr auto cast(this const auto& /*self*/, std::type_identity<Subject> /*tag*/, const util::constant_wrapper<Value>& subject) -> value_type {
-			using transcoded_type = decltype(util::transcode_string<Char>(subject));
-			return transcoded_type::value;
+		constexpr auto cast(this const auto& /*self*/, std::type_identity<Subject> /*tag*/, util::constant_wrapper_view<Value> /*subject*/) -> value_type {
+			using transcoded_type = decltype(util::transcode_string<Char>(std::cw<Value>));
+			return value_type{transcoded_type::value.value};
 		}
 };
 

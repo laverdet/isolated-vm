@@ -58,7 +58,7 @@ export class array_buffer_transfer {
 
 	private:
 		environment_lock_witness lock_;
-		js::transferee_subject_list<util::cw<u"ArrayBuffer">, local_of<array_buffer_tag>, addressof_equal> buffers_;
+		js::transferee_subject_list<util::str<u"ArrayBuffer">, local_of<array_buffer_tag>, addressof_equal> buffers_;
 };
 
 // Napi 'transferList' delegate

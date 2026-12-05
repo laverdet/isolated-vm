@@ -15,17 +15,18 @@ using accept_discriminant_value_t = accept_discriminant_value<
 	typename std::remove_cvref_t<decltype(variant_discriminator<Type>::value.discriminant_value)>::value_type>;
 
 // String discriminants
-// NOLINTNEXTLINE(modernize-avoid-c-arrays)
 template <class Char, std::size_t Extent>
-struct accept_discriminant_value<Char[ Extent ]> {
+// NOLINTNEXTLINE(modernize-avoid-c-arrays)
+struct accept_discriminant_value<util::fixed_string<Char[ Extent ]>> {
 		using type = std::basic_string<Char>;
 
 		constexpr static auto key_of(const type& value) -> std::uint32_t {
-			return util::fnv1a_hash32(std::basic_string_view<Char>{value});
+			return util::fnv1a_hash32(std::basic_string_view{value});
 		}
 
-		consteval static auto key_of(auto discriminant_value) -> std::uint32_t {
-			return util::fnv1a_hash32(util::make_consteval_string_view(discriminant_value));
+		template <auto Value>
+		consteval static auto key_of(std::constant_wrapper<Value> discriminant_value) -> std::uint32_t {
+			return util::fnv1a_hash32(util::constant_wrapper_view{discriminant_value});
 		}
 
 		static auto describe(const type& value) -> std::u16string {

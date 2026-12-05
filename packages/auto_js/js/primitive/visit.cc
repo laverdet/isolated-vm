@@ -67,25 +67,22 @@ struct visit<void, Char[ Extent ]> {
 };
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays)
-template <std::integral Char, std::size_t Extent, util::fixed_value<Char[ Extent ]> Value>
-struct visit<void, util::constant_wrapper<Value>> {
-		using value_type = std::remove_cvref_t<typename util::constant_wrapper<Value>::value_type>;
-		using visit_type = visit<void, value_type>;
-
+template <std::integral Char, std::size_t Extent, util::fixed_string<Char[ Extent ]> Value>
+struct visit<void, std::constant_wrapper<Value>> {
 		template <class Accept>
-		constexpr auto operator()(const util::constant_wrapper<Value>& subject, const Accept& accept) const -> accept_target_t<Accept> {
-			return accept(string_tag_of<Char>{}, *this, subject);
+		constexpr auto operator()(std::constant_wrapper<Value> subject, const Accept& accept) const -> accept_target_t<Accept> {
+			return accept(string_tag_of<Char>{}, *this, util::constant_wrapper_view{subject});
 		}
 
 		consteval static auto types(auto /*recursive*/) { return util::type_pack{}; }
 };
 
 // Constant boolean visitor
-template <util::fixed_value<bool> Value>
-struct visit<void, util::constant_wrapper<Value>> {
+template <bool Value>
+struct visit<void, std::constant_wrapper<Value>> {
 		template <class Accept>
-		constexpr auto operator()(const util::constant_wrapper<Value>& /*subject*/, const Accept& accept) const -> accept_target_t<Accept> {
-			return accept(boolean_tag{}, *this, Value.value);
+		constexpr auto operator()(std::constant_wrapper<Value> subject, const Accept& accept) const -> accept_target_t<Accept> {
+			return accept(boolean_tag{}, *this, subject);
 		}
 
 		consteval static auto types(auto /*recursive*/) { return util::type_pack{}; }

@@ -19,8 +19,8 @@ NODE_MODULE_INIT(/* exports, module, context */) {
 		context_witness,
 		exports,
 		std::tuple{
-			std::pair{util::cw<"test">, js::free_function{util::fn<test>}},
-			std::pair{util::cw<"constant">, util::cw<"constant string">},
+			std::pair{util::str<"test">, js::free_function{util::fn<test>}},
+			std::pair{util::str<"constant">, util::str<"constant string">},
 		}
 	);
 }

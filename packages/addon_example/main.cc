@@ -20,8 +20,8 @@ auto test(const Lock& /*lock*/, std::string message) -> std::int32_t {
 template <class Lock>
 constexpr auto exports = std::tuple{
 	std::in_place,
-	std::pair{util::cw<"test">, js::free_function{util::fn<test<Lock>>}},
-	std::pair{util::cw<"constant">, util::cw<"constant string">},
+	std::pair{util::str<"test">, js::free_function{util::fn<test<Lock>>}},
+	std::pair{util::str<"constant">, util::str<"constant string">},
 };
 
 // napi module

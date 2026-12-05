@@ -83,8 +83,8 @@ auto script_handle::class_template(const environment::lock& lock) -> js::napi::l
 		std::type_identity<script_handle>{},
 		lock,
 		js::class_template{
-			js::class_constructor{util::cw<"Script">},
-			js::class_method{util::cw<"run">, util::fn<&script_handle::run>},
+			js::class_constructor{util::str<"Script">},
+			js::class_method{util::str<"run">, util::fn<&script_handle::run>},
 		}
 	);
 }

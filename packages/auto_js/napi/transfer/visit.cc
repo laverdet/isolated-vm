@@ -65,7 +65,7 @@ struct visit_napi_key_literal {
 				},
 			};
 			if (local_key_ == napi_value{}) {
-				constexpr auto key = util::make_consteval_string_view(Key);
+				constexpr auto key = util::constant_wrapper_view{Key};
 				const auto& lock = accept_or_visit.lock();
 				auto storage = lock->string_table_storage(Key);
 				if (storage) {

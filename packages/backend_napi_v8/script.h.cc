@@ -12,7 +12,7 @@ struct compile_script_options : js::optional_constructible {
 		std::optional<js::iv8::source_origin> origin;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"origin">, &compile_script_options::origin},
+			js::struct_member{util::str<"origin">, &compile_script_options::origin},
 		};
 };
 
@@ -21,7 +21,7 @@ struct run_script_options : js::optional_constructible {
 		std::optional<double> timeout;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"timeout">, &run_script_options::timeout},
+			js::struct_member{util::str<"timeout">, &run_script_options::timeout},
 		};
 };
 

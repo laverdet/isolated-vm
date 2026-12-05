@@ -62,7 +62,7 @@ export class array_buffer_transfer {
 		}
 
 	private:
-		js::transferee_subject_list<util::cw<u"ArrayBuffer">, v8::Local<v8::ArrayBuffer>> buffers_;
+		js::transferee_subject_list<util::str<u"ArrayBuffer">, v8::Local<v8::ArrayBuffer>> buffers_;
 };
 
 // v8 'transferList' delegate

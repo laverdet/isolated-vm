@@ -10,7 +10,7 @@ namespace util {
 export template <std::size_t Size>
 constexpr auto sequence_cw = [] consteval -> auto {
 	return []<std::size_t... Index>(std::index_sequence<Index...> /*sequence*/) consteval {
-		return std::tuple{util::cw<Index>...};
+		return std::tuple{std::cw<Index>...};
 	}(std::make_index_sequence<Size>());
 }();
 

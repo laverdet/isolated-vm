@@ -14,8 +14,8 @@ struct create_native_module_options {
 		std::optional<std::string> suffix;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"origin">, &create_native_module_options::origin},
-			js::struct_member{util::cw<"suffix">, &create_native_module_options::suffix},
+			js::struct_member{util::str<"origin">, &create_native_module_options::origin},
+			js::struct_member{util::str<"suffix">, &create_native_module_options::suffix},
 		};
 };
 

@@ -92,9 +92,9 @@ auto native_module_handle::class_template(const environment::lock& lock) -> js::
 		std::type_identity<native_module_handle>{},
 		lock,
 		js::class_template{
-			js::class_constructor{util::cw<"NativeModule">},
-			js::class_static{util::cw<"create">, create},
-			js::class_method{util::cw<"instantiate">, util::fn<&native_module_handle::instantiate>},
+			js::class_constructor{util::str<"NativeModule">},
+			js::class_static{util::str<"create">, create},
+			js::class_method{util::str<"instantiate">, util::fn<&native_module_handle::instantiate>},
 		}
 	);
 }

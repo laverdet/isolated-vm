@@ -12,7 +12,8 @@ namespace js::napi {
 
 runtime::runtime(napi_env env) {
 	// Invoke as minimal CommonJS module
-	auto source = std::format("(function(exports, module) {{\n{}\n}})", util::make_consteval_string_view(runtime_dist_runtime_cjs));
+	constexpr auto runtime_sv = util::string_view_from_linked_string_literal(runtime_dist_runtime_cjs);
+	auto source = std::format("(function(exports, module) {{\n{}\n}})", runtime_sv);
 	auto* wrapper = napi::invoke(napi_run_script, env, napi::invoke(napi_create_string_latin1, env, source.data(), source.size()));
 	auto* exports = napi::invoke(napi_create_object, env);
 	auto* module = napi::invoke(napi_create_object, env);

@@ -77,8 +77,7 @@ struct visit_vm_key_literal {
 
 		auto operator()(const auto& /*anything*/, const auto& accept_or_visit) -> local_of<name_tag> {
 			if (!local_key_) {
-				constexpr auto key = util::make_consteval_string_view(Key);
-				local_key_ = transfer_in<local_of<name_tag>>(key, accept_or_visit.lock());
+				local_key_ = transfer_in<local_of<name_tag>>(Key, accept_or_visit.lock());
 			}
 			return local_key_;
 		}

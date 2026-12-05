@@ -100,8 +100,8 @@ struct codec_result {
 		std::uint32_t bytes_read;
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"bytesRead">, &codec_result::bytes_read},
-			js::struct_member{util::cw<"output">, &codec_result::output},
+			js::struct_member{util::str<"bytesRead">, &codec_result::bytes_read},
+			js::struct_member{util::str<"output">, &codec_result::output},
 		};
 };
 
@@ -172,9 +172,9 @@ export class compressor_handle {
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
 				std::type_identity<compressor_handle>{},
-				js::class_constructor{util::cw<"Compressor">, util::fn<&compressor_handle::construct>},
-				js::class_method{util::cw<"flush">, util::fn<&compressor_handle::flush>},
-				js::class_method{util::cw<"write">, util::fn<&compressor_handle::write>},
+				js::class_constructor{util::str<"Compressor">, util::fn<&compressor_handle::construct>},
+				js::class_method{util::str<"flush">, util::fn<&compressor_handle::flush>},
+				js::class_method{util::str<"write">, util::fn<&compressor_handle::write>},
 			};
 		}
 
@@ -197,9 +197,9 @@ export class decompressor_handle {
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
 				std::type_identity<decompressor_handle>{},
-				js::class_constructor{util::cw<"Decompressor">, util::fn<&decompressor_handle::construct>},
-				js::class_method{util::cw<"flush">, util::fn<&decompressor_handle::flush>},
-				js::class_method{util::cw<"write">, util::fn<&decompressor_handle::write>},
+				js::class_constructor{util::str<"Decompressor">, util::fn<&decompressor_handle::construct>},
+				js::class_method{util::str<"flush">, util::fn<&decompressor_handle::flush>},
+				js::class_method{util::str<"write">, util::fn<&decompressor_handle::write>},
 			};
 		}
 

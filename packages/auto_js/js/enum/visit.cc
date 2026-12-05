@@ -16,7 +16,7 @@ struct visit<void, Enum> {
 			constexpr auto& [... entries ] = enum_values<Enum>::values;
 			return util::template_switch(
 				subject,
-				std::tuple{util::cw<entries.second>...},
+				std::tuple{util::str<entries.second>...},
 				util::overloaded{
 					[ & ](auto value) {
 						constexpr auto sv = values.at(values.lookup(value)).second;

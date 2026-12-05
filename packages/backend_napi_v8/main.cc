@@ -29,13 +29,13 @@ js::napi::napi_js_module module_namespace{
 		ada::set_max_input_length(2 << 20);
 		return std::tuple{
 			std::in_place,
-			std::pair{util::cw<"Agent">, js::forward{agent_handle_value::class_template(lock)}},
-			std::pair{util::cw<"Capability">, js::forward{capability_handle::class_template(lock)}},
-			std::pair{util::cw<"Module">, js::forward{module_handle::class_template(lock)}},
-			std::pair{util::cw<"NativeModule">, js::forward{native_module_handle::class_template(lock)}},
-			std::pair{util::cw<"Realm">, js::forward{realm_handle::class_template(lock)}},
-			std::pair{util::cw<"Script">, js::forward{script_handle::class_template(lock)}},
-			std::pair{util::cw<"SnapshotCreator">, js::forward{snapshot_handle_value::class_template(lock)}},
+			std::pair{util::str<"Agent">, js::forward{agent_handle_value::class_template(lock)}},
+			std::pair{util::str<"Capability">, js::forward{capability_handle::class_template(lock)}},
+			std::pair{util::str<"Module">, js::forward{module_handle::class_template(lock)}},
+			std::pair{util::str<"NativeModule">, js::forward{native_module_handle::class_template(lock)}},
+			std::pair{util::str<"Realm">, js::forward{realm_handle::class_template(lock)}},
+			std::pair{util::str<"Script">, js::forward{script_handle::class_template(lock)}},
+			std::pair{util::str<"SnapshotCreator">, js::forward{snapshot_handle_value::class_template(lock)}},
 		};
 	}
 };

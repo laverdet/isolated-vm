@@ -97,7 +97,7 @@ struct visit_key_literal<Key, void> {
 
 		template <class Accept>
 		constexpr auto operator()(const auto& /*could_be_literally_anything*/, const Accept& accept) -> accept_target_t<Accept> {
-			auto key_view = util::make_consteval_string_view(Key);
+			constexpr auto key_view = util::constant_wrapper_view{Key};
 			using character_type = decltype(key_view)::value_type;
 			return accept(string_tag_of<character_type>{}, *this, key_view);
 		}
@@ -171,7 +171,7 @@ class transferee_subject_list {
 				if (auto projected = project_transferee(*ii)) {
 					auto is_duplicate = [ & ](const Subject& subject) -> bool { return equal_(subject, *projected); };
 					if (std::ranges::any_of(subjects_, is_duplicate)) {
-						throw js::type_error{util::consteval_strcat(util::cw<u"Transfer list contains duplicate ">, Name)};
+						throw js::type_error{util::str<u"Transfer list contains duplicate "> + Name};
 					}
 					subjects_.push_back(*std::move(projected));
 					*ii = entries.back();
@@ -200,7 +200,7 @@ class transferee_subject_list {
 				finalize(subject);
 			}
 			if (claimed != subjects.size()) {
-				throw js::runtime_error{util::consteval_strcat(util::cw<u"Transfer list contains unvisited ">, Name)};
+				throw js::runtime_error{util::str<u"Transfer list contains unvisited "> + Name};
 			}
 		}
 

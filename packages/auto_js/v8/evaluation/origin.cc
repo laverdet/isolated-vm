@@ -12,8 +12,8 @@ export struct source_location {
 		int column{};
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"line">, &source_location::line},
-			js::struct_member{util::cw<"column">, &source_location::column},
+			js::struct_member{util::str<"line">, &source_location::line},
+			js::struct_member{util::str<"column">, &source_location::column},
 		};
 };
 
@@ -22,8 +22,8 @@ export struct source_origin {
 		std::optional<source_location> location;
 
 		GCC_ABI_TAG constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::cw<"name">, &source_origin::name},
-			js::struct_member{util::cw<"location">, &source_origin::location},
+			js::struct_member{util::str<"name">, &source_origin::name},
+			js::struct_member{util::str<"location">, &source_origin::location},
 		};
 };
 
