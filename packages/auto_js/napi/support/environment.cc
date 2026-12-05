@@ -21,7 +21,7 @@ environment::environment(napi_env env) :
 			napi::invoke0_noexcept(napi_remove_async_cleanup_hook, handle);
 		}>;
 		auto& env = *static_cast<environment*>(data);
-		env.scheduler().close(util::function_ref{finalizer, handle});
+		env.scheduler().close(std::function_ref<auto() noexcept -> void>{finalizer, handle});
 	};
 	napi::invoke0_noexcept(napi_add_async_cleanup_hook, env, release_scheduler, this, &cleanup_hook_handle_);
 }

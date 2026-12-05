@@ -8,7 +8,7 @@ namespace backend_napi_v8 {
 environment::environment(napi_env env) :
 		napi::environment{env},
 		cluster_{
-			util::function_ref{std::cw<&environment::destroy_orphan_scheduler>, *this},
+			std::function_ref{std::cw<&environment::destroy_orphan_scheduler>, *this},
 			napi::available_parallelism(),
 		} {}
 

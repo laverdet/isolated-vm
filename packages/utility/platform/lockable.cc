@@ -161,7 +161,7 @@ class lock_waitable : public Lock {
 				auto callback = inplace_stop_callback{
 					std::defer_lock,
 					stop_token,
-					[ this ] -> void {
+					[ this ] noexcept -> void {
 						auto lock = std::scoped_lock{*mutex()};
 						cv_->notify_all();
 					}

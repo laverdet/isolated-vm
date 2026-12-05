@@ -11,7 +11,7 @@ namespace js::napi {
 export template <class Context, class Message>
 class threadsafe_function_of : util::non_copyable {
 	public:
-		using close_callback = util::function_ref<auto() noexcept -> void>;
+		using close_callback = std::function_ref<auto() noexcept -> void>;
 
 		threadsafe_function_of() = default;
 		explicit threadsafe_function_of(auto& env, napi_value value, auto&&... args);

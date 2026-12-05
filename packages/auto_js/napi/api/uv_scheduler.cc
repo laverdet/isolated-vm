@@ -5,7 +5,7 @@ import std;
 
 namespace js::napi {
 
-auto uv_scheduler::close(util::function_ref<auto() noexcept -> void> close_hook) -> void {
+auto uv_scheduler::close(std::function_ref<auto() noexcept -> void> close_hook) -> void {
 	auto& async = *async_;
 	assert(async->thread_id == std::this_thread::get_id());
 	std::ignore = [ & ] -> auto {

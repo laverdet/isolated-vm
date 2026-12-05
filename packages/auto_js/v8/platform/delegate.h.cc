@@ -25,7 +25,7 @@ export class platform_handle {
 		[[nodiscard]] auto shared() const -> auto& { return platform_; }
 
 	private:
-		using make_type = util::function_ref<auto()->std::shared_ptr<void>>;
+		using make_type = std::function_ref<auto()->std::shared_ptr<void>>;
 		platform_handle(util::type_tag type, make_type make);
 
 		[[nodiscard]] auto get(util::type_tag type) const -> void*;

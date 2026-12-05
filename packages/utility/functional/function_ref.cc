@@ -1,67 +1,59 @@
+module;
+#include <version>
 export module util:functional.function_ref;
-import :functional.elide;
 import :type_traits;
 import std;
 
-namespace util {
+// Minimal polyfill for `std::function_ref`
+#if __cpp_lib_function_ref < 202603L
+namespace std {
 
 export template <class Signature>
 class function_ref;
 
 template <class Result, bool Nx, class... Args>
 class function_ref<auto(Args...) noexcept(Nx)->Result> {
-	private:
-		template <class Type>
-		constexpr explicit function_ref(std::type_identity<Type> /*tag*/, void* ptr) :
-				invoke_{[](void* ptr, Args... args) noexcept(Nx) -> Result {
-					auto& object = *static_cast<Type*>(ptr);
-					return object(std::forward<Args>(args)...);
-				}},
-				ptr_{ptr} {}
-
 	public:
-		using signature_type = auto(Args...) noexcept(Nx) -> Result;
-
+		template <class Function>
 		// NOLINTNEXTLINE(google-explicit-constructor)
-		constexpr function_ref(signature_type* function) :
+		function_ref(Function* function) noexcept :
 				invoke_{[](void* ptr, Args... args) noexcept(Nx) -> Result {
-					auto& fn = *reinterpret_cast<signature_type*>(ptr);
-					return fn(std::forward<Args>(args)...);
+					return std::invoke_r<Result>(reinterpret_cast<Function*>(ptr), std::forward<Args>(args)...);
 				}},
 				ptr_{reinterpret_cast<void*>(function)} {}
 
-		template <std::invocable<Args...> Object>
-			requires(type<Object> != type<function_ref>)
+		template <class Object, class Value = std::remove_reference_t<Object>>
+			requires(!std::is_same_v<std::remove_cv_t<Value>, function_ref>)
 		// NOLINTNEXTLINE(google-explicit-constructor)
-		constexpr function_ref(Object& object) :
-				function_ref{std::type_identity<Object>{}, static_cast<void*>(&object)} {}
-
-		// Explicit to avoid automatic binding to temporary objects
-		template <std::invocable<Args...> Object>
-			requires(type<Object> != type<function_ref>)
-		constexpr explicit function_ref(const Object& object) :
-				// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-				function_ref{std::type_identity<const Object>{}, const_cast<void*>(static_cast<const void*>(&object))} {}
-
-		// Bound function constant
-		template <class Object, std::invocable<Object&, Args...> Function>
-			requires std::is_empty_v<Function>
-		constexpr explicit function_ref(Function /*function*/, Object& bound) :
+		constexpr function_ref(Object&& object) noexcept :
 				invoke_{[](void* ptr, Args... args) noexcept(Nx) -> Result {
-					auto& object = *static_cast<Object*>(ptr);
-					constexpr auto function = Function{};
-					return function(object, std::forward<Args>(args)...);
+					return std::invoke_r<Result>(*static_cast<Value*>(ptr), std::forward<Args>(args)...);
 				}},
 				// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-				ptr_{const_cast<void*>(static_cast<const void*>(&bound))} {}
+				ptr_{const_cast<void*>(static_cast<const void*>(std::addressof(object)))} {}
 
-		template <class Object, std::invocable<Object*, Args...> Function>
-			requires std::is_empty_v<Function>
-		constexpr explicit function_ref(Function /*function*/, Object* bound) :
+		// Function constant
+		template <auto Function>
+		// NOLINTNEXTLINE(google-explicit-constructor)
+		constexpr function_ref(constant_wrapper<Function> /*function*/) noexcept :
+				invoke_{[](void* /*ptr*/, Args... args) noexcept(Nx) -> Result {
+					return std::invoke_r<Result>(Function, std::forward<Args>(args)...);
+				}},
+				ptr_{} {}
+
+		// Bound function constant
+		template <auto Function, class Object, class Value = std::remove_reference_t<Object>>
+		constexpr function_ref(constant_wrapper<Function> /*function*/, Object&& bound) noexcept :
 				invoke_{[](void* ptr, Args... args) noexcept(Nx) -> Result {
-					auto* object = static_cast<Object*>(ptr);
-					constexpr auto function = Function{};
-					return function(object, std::forward<Args>(args)...);
+					return std::invoke_r<Result>(Function, *static_cast<Value*>(ptr), std::forward<Args>(args)...);
+				}},
+				// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+				ptr_{const_cast<void*>(static_cast<const void*>(std::addressof(bound)))} {}
+
+		template <auto Function, class Object>
+		constexpr function_ref(constant_wrapper<Function> /*function*/, Object* bound) noexcept :
+				invoke_{[](void* ptr, Args... args) noexcept(Nx) -> Result {
+					return std::invoke_r<Result>(Function, static_cast<Object*>(ptr), std::forward<Args>(args)...);
 				}},
 				// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
 				ptr_{const_cast<void*>(static_cast<const void*>(bound))} {}
@@ -86,10 +78,14 @@ struct function_ref_deduction_guide<auto(Object, Args...) noexcept(Nx)->Result>
 		: std::type_identity<auto(Args...) noexcept(Nx)->Result> {};
 
 export template <class Function>
-function_ref(Function, auto&&)
-	-> function_ref<typename function_ref_deduction_guide<function_signature_t<Function>>::type>;
+function_ref(Function*) -> function_ref<Function>;
 
-export template <class Function>
-function_ref(Function) -> function_ref<function_signature_t<Function>>;
+export template <auto Function>
+function_ref(constant_wrapper<Function>) -> function_ref<std::remove_pointer_t<decltype(Function)>>;
 
-} // namespace util
+export template <auto Function>
+function_ref(constant_wrapper<Function>, auto&&)
+	-> function_ref<typename function_ref_deduction_guide<util::function_signature_t<decltype(Function)>>::type>;
+
+} // namespace std
+#endif

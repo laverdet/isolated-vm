@@ -120,7 +120,7 @@ agent_host::~agent_host() {
 	}
 }
 
-auto agent_host::destroy_handles(util::function_ref<auto(isolate_lock_witness)->void> destroy) -> void {
+auto agent_host::destroy_handles(std::function_ref<auto(isolate_lock_witness) noexcept -> void> destroy) -> void {
 	// Terminate foreground runner
 	auto& scheduler = storage_->foreground_runner().scheduler();
 	scheduler.reset();

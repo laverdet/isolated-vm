@@ -11,7 +11,7 @@ namespace js::iv8::isolated {
 
 export class cluster {
 	public:
-		using synchronize_destroy = util::function_ref<auto(std::any)->void>;
+		using synchronize_destroy = std::function_ref<auto(std::any)->void>;
 
 		explicit cluster(synchronize_destroy destroy, unsigned concurrency) :
 				destroy_{destroy},

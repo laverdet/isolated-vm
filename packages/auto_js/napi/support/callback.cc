@@ -28,7 +28,7 @@ constexpr auto unwrap_member_this = [](environment_lock_witness lock, napi_value
 };
 
 // Function type for internal host object construction
-using internal_constructor = util::function_ref<auto(napi_value)->napi_value>;
+using internal_constructor = std::function_ref<auto(napi_value)->napi_value>;
 
 // Make callback for plain free function
 template <auto_environment Environment>
@@ -154,7 +154,7 @@ constexpr auto make_constructor_function(auto constructor) {
 
 	// This part is really silly. We want the ability to create runtime host values through direct C++
 	// invocation not available to JavaScript. This is done with a tagged external value to a
-	// `util::function_ref`.
+	// `std::function_ref`.
 	return util::bind{
 		[](runtime_constructor_type& constructor, const lock_type& lock, const callback_info& info) -> napi_value {
 			auto arguments = info.arguments();

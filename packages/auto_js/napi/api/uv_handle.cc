@@ -40,7 +40,7 @@ class uv_handle_of
 				explicit private_constructor() = default;
 		};
 		using shared_ptr_type = std::shared_ptr<uv_handle_of>;
-		using close_callback = util::function_ref<auto() noexcept -> void>;
+		using close_callback = std::function_ref<auto() noexcept -> void>;
 
 	public:
 		explicit uv_handle_of(const private_constructor& /*private*/, auto&&... args) :

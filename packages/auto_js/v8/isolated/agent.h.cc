@@ -96,7 +96,7 @@ export class agent_host
 		using dispose_callback_type = util::move_only_function<auto() noexcept -> void>;
 
 	protected:
-		auto destroy_handles(util::function_ref<auto(isolate_lock_witness)->void> destroy) -> void;
+		auto destroy_handles(std::function_ref<auto(isolate_lock_witness) noexcept -> void> destroy) -> void;
 
 	private:
 		friend class agent_handle;
@@ -233,7 +233,7 @@ auto agent_handle_of<Type>::try_lock(const std::invocable<lock> auto& task) cons
 
 template <class Type>
 agent_host_of<Type>::~agent_host_of() {
-	destroy_handles(util::function_ref{[ & ](isolate_lock_witness /*lock*/) -> void { environment_.reset(); }});
+	destroy_handles([ & ](isolate_lock_witness /*lock*/) noexcept -> void { environment_.reset(); });
 }
 
 template <class Type>

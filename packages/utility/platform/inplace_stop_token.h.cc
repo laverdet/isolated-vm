@@ -31,7 +31,7 @@ class inplace_stop_callback_head : non_moveable {
 // Type-erased node used by `inplace_stop_callback`
 class inplace_stop_callback_base : inplace_stop_callback_head {
 	protected:
-		using invoke_type = function_ref<auto() noexcept -> void>;
+		using invoke_type = std::function_ref<auto() noexcept -> void>;
 
 		explicit inplace_stop_callback_base(inplace_stop_token token, invoke_type invoke);
 
