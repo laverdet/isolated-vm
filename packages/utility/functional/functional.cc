@@ -1,5 +1,6 @@
 export module util:functional;
 export import :functional.bind;
+export import :functional.c_function_ref;
 export import :functional.elide;
 export import :functional.function_ref;
 export import :functional.invoke_regular;

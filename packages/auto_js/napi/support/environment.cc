@@ -16,14 +16,14 @@ environment::environment(napi_env env) :
 		runtime_{env} {
 	// nb: Closing the scheduler needs to be the first thing we do, and deleting it needs to be the
 	// last thing we do. Otherwise we get deadlocks or use-after-free problems.
-	auto release_scheduler = [](napi_async_cleanup_hook_handle handle, void* data) -> void {
+	constexpr auto schedule = std::cw<[](environment& env, napi_async_cleanup_hook_handle handle) -> void {
 		constexpr auto finalizer = std::cw<[](napi_async_cleanup_hook_handle handle) noexcept -> void {
 			napi::invoke0_noexcept(napi_remove_async_cleanup_hook, handle);
 		}>;
-		auto& env = *static_cast<environment*>(data);
 		env.scheduler().close(std::function_ref<auto() noexcept -> void>{finalizer, handle});
-	};
-	napi::invoke0_noexcept(napi_add_async_cleanup_hook, env, release_scheduler, this, &cleanup_hook_handle_);
+	}>;
+	auto schedule_c_fn = util::c_function_ref<napi_async_cleanup_hook>{schedule, *this};
+	napi::invoke0_noexcept(napi_add_async_cleanup_hook, env, schedule_c_fn.function(), schedule_c_fn.data(), &cleanup_hook_handle_);
 }
 
 } // namespace js::napi

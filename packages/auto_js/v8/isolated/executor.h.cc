@@ -71,7 +71,7 @@ class executor::timeout : util::non_moveable {
 				auto operator()() const noexcept -> void;
 
 			private:
-				static auto interrupt(v8::Isolate* isolate, void* data) -> void;
+				static auto interrupt(executor& executor, v8::Isolate* isolate) -> void;
 				executor* executor_;
 		};
 

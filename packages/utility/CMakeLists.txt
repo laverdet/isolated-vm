@@ -19,6 +19,7 @@ target_sources(utility_js
 		container/segmented_priority_queue.cc
 		container/tinker_queue.cc
 		functional/bind.cc
+		functional/c_function_ref.cc
 		functional/elide.cc
 		functional/flat_tuple.cc
 		functional/function_ref.cc

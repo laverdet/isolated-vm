@@ -13,14 +13,8 @@ auto memory_policy::none::make_create_params() -> create_params {
 
 // memory_policy::limited
 auto memory_policy::limited::initialize(v8::Isolate* isolate) -> void {
-	isolate->AddNearHeapLimitCallback(
-		// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-		[](void* data, std::size_t current_heap_limit, std::size_t initial_heap_limit) -> std::size_t {
-			auto& self = *static_cast<memory_policy::limited*>(data);
-			return self.near_heap_limit_callback(current_heap_limit, initial_heap_limit);
-		},
-		this
-	);
+	auto callback = util::c_function_ref<v8::NearHeapLimitCallback>{std::cw<&limited::near_heap_limit_callback>, *this};
+	isolate->AddNearHeapLimitCallback(callback.function(), callback.data());
 }
 
 auto memory_policy::limited::make_create_params() -> create_params {

@@ -105,12 +105,13 @@ auto executor::timeout::deactivate() noexcept -> void {
 auto executor::timeout::expire::operator()() const noexcept -> void {
 	auto isolate = executor_->isolate_.read();
 	if (*isolate) {
-		(*isolate)->RequestInterrupt(&interrupt, executor_);
+		auto interrupt = util::c_function_ref<v8::InterruptCallback>{std::cw<&expire::interrupt>, *executor_};
+		(*isolate)->RequestInterrupt(interrupt.function(), interrupt.data());
 	}
 }
 
-auto executor::timeout::expire::interrupt(v8::Isolate* isolate, void* data) -> void {
-	auto* current = static_cast<executor*>(data)->current_timeout_;
+auto executor::timeout::expire::interrupt(executor& executor, v8::Isolate* isolate) -> void {
+	auto* current = executor.current_timeout_;
 	if (current != nullptr && current->timer_.stop_requested()) {
 		isolate->TerminateExecution();
 	}
