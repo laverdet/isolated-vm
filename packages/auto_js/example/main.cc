@@ -78,7 +78,7 @@ struct color_rgb {
 		auto set_r(std::uint32_t v) -> void { r = v; }
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_accessor{util::str<"r">, util::fn<&color_rgb::get_r>, util::fn<&color_rgb::set_r>},
+			js::struct_accessor{util::str<"r">, std::cw<&color_rgb::get_r>, std::cw<&color_rgb::set_r>},
 			js::struct_member{util::str<"g">, &color_rgb::g},
 			js::struct_member{util::str<"b">, &color_rgb::b},
 		};
@@ -139,10 +139,10 @@ class canvas {
 				std::type_identity<canvas>{},
 				js::class_template{
 					js::class_constructor{util::str<"Canvas">},
-					js::class_method{util::str<"add">, util::fn<&canvas::add>},
-					js::class_method{util::str<"count">, util::fn<&canvas::count>},
-					js::class_method{util::str<"getName">, util::fn<&canvas::get_name>},
-					js::class_method{util::str<"getCreatedAt">, util::fn<&canvas::get_created_at>},
+					js::class_method{util::str<"add">, std::cw<&canvas::add>},
+					js::class_method{util::str<"count">, std::cw<&canvas::count>},
+					js::class_method{util::str<"getName">, std::cw<&canvas::get_name>},
+					js::class_method{util::str<"getCreatedAt">, std::cw<&canvas::get_created_at>},
 					js::class_static{util::str<"create">, canvas::create},
 				}
 			);

@@ -1,5 +1,5 @@
 export module util:memory.header_array;
-import :functional.function_constant;
+import :utility.constant_wrapper;
 import std;
 
 namespace util {
@@ -20,7 +20,7 @@ class header_array {
 		static auto make(std::size_t size, auto&&... args) -> std::unique_ptr<header_array>
 			requires std::constructible_from<Header, decltype(args)...> {
 			// Temporary `unique_ptr` in case the constructor throws
-			auto memory = std::unique_ptr<header_array, function_constant<&std::free>>{allocate(nullptr, size)};
+			auto memory = std::unique_ptr<header_array, std::constant_wrapper<std::free>>{allocate(nullptr, size)};
 			if (!memory) {
 				throw std::bad_alloc{};
 			}

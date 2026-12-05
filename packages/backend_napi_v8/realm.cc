@@ -124,9 +124,9 @@ auto realm_handle::class_template(const environment::lock& lock) -> js::napi::lo
 		lock,
 		js::class_template{
 			js::class_constructor{util::str<"Realm">},
-			js::class_method{util::str<"acquireGlobalObject">, util::fn<&realm_handle::acquire_global_object>},
-			js::class_method{util::str<"createCapability">, util::fn<&realm_handle::create_capability>},
-			js::class_method{util::str<"snapshotModules">, util::fn<&realm_handle::snapshot_modules>},
+			js::class_method{util::str<"acquireGlobalObject">, std::cw<&realm_handle::acquire_global_object>},
+			js::class_method{util::str<"createCapability">, std::cw<&realm_handle::create_capability>},
+			js::class_method{util::str<"snapshotModules">, std::cw<&realm_handle::snapshot_modules>},
 		}
 	);
 }

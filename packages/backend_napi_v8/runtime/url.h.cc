@@ -47,15 +47,15 @@ export struct url_record {
 		}
 
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_accessor{util::str<"hashStart">, util::fn<&url_record::hash_start>},
-			js::struct_accessor{util::str<"hostEnd">, util::fn<&url_record::host_end>},
-			js::struct_accessor{util::str<"hostStart">, util::fn<&url_record::host_start>},
-			js::struct_accessor{util::str<"href">, util::fn<&url_record::href>},
-			js::struct_accessor{util::str<"pathnameStart">, util::fn<&url_record::pathname_start>},
-			js::struct_accessor{util::str<"port">, util::fn<&url_record::port>},
-			js::struct_accessor{util::str<"protocolEnd">, util::fn<&url_record::protocol_end>},
-			js::struct_accessor{util::str<"searchStart">, util::fn<&url_record::search_start>},
-			js::struct_accessor{util::str<"usernameEnd">, util::fn<&url_record::username_end>},
+			js::struct_accessor{util::str<"hashStart">, std::cw<&url_record::hash_start>},
+			js::struct_accessor{util::str<"hostEnd">, std::cw<&url_record::host_end>},
+			js::struct_accessor{util::str<"hostStart">, std::cw<&url_record::host_start>},
+			js::struct_accessor{util::str<"href">, std::cw<&url_record::href>},
+			js::struct_accessor{util::str<"pathnameStart">, std::cw<&url_record::pathname_start>},
+			js::struct_accessor{util::str<"port">, std::cw<&url_record::port>},
+			js::struct_accessor{util::str<"protocolEnd">, std::cw<&url_record::protocol_end>},
+			js::struct_accessor{util::str<"searchStart">, std::cw<&url_record::search_start>},
+			js::struct_accessor{util::str<"usernameEnd">, std::cw<&url_record::username_end>},
 		};
 };
 

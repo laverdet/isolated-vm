@@ -153,14 +153,14 @@ zlib_deflate::zlib_deflate(compression_format format) :
 		}} {}
 
 auto zlib_deflate::write(std::span<const std::byte> input, output_chunk_list& output) -> void {
-	const auto result = stream_.pump(util::fn<deflate>, Z_NO_FLUSH, input, output);
+	const auto result = stream_.pump(std::cw<deflate>, Z_NO_FLUSH, input, output);
 	if (result != Z_OK) {
 		stream_.throw_zlib_error(result);
 	}
 }
 
 auto zlib_deflate::flush(output_chunk_list& output) -> void {
-	const auto result = stream_.pump(util::fn<deflate>, Z_FINISH, {}, output);
+	const auto result = stream_.pump(std::cw<deflate>, Z_FINISH, {}, output);
 	if (result != Z_STREAM_END) {
 		stream_.throw_zlib_error(result);
 	}
@@ -181,7 +181,7 @@ auto zlib_inflate::write(std::span<const std::byte> input, output_chunk_list& ou
 		// Pending error from a previous write
 		throw_state();
 	}
-	state_ = stream_.pump(util::fn<inflate>, Z_NO_FLUSH, input, output);
+	state_ = stream_.pump(std::cw<inflate>, Z_NO_FLUSH, input, output);
 	switch (state_) {
 		case Z_OK:
 		case Z_STREAM_END:

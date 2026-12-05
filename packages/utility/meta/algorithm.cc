@@ -1,5 +1,6 @@
 export module util:meta.algorithm;
 import :functional;
+import :utility.constant_wrapper;
 import std;
 
 namespace util {
@@ -29,7 +30,7 @@ export constexpr auto pack_transform = [](auto pack, auto unary) consteval -> au
 };
 
 // Return a new `type_pack` with types matching the predicate
-// nb: `predicate` must be `util::fn<...>`
+// nb: `predicate` must be `std::cw<...>`
 export constexpr auto pack_filter = [](auto pack, auto predicate) consteval -> auto {
 	constexpr auto filter = [ = ](auto type) {
 		if constexpr (predicate(type)) {
@@ -42,9 +43,9 @@ export constexpr auto pack_filter = [](auto pack, auto predicate) consteval -> a
 };
 
 // Return a nested `type_pack` of two `tuple_pack`'s containing types filtered by the predicate.
-export constexpr auto pack_partition = []<auto Predicate>(auto pack, function_constant<Predicate> predicate) consteval -> auto {
+export constexpr auto pack_partition = []<auto Predicate>(auto pack, std::constant_wrapper<Predicate> predicate) consteval -> auto {
 	// `std::not_fn()` doesn't work
-	constexpr auto not_fn = util::fn<[](auto type) -> bool { return !Predicate(type); }>;
+	constexpr auto not_fn = std::cw<[](auto type) -> bool { return !Predicate(type); }>;
 	const auto left = pack_filter(pack, predicate);
 	const auto right = pack_filter(pack, not_fn);
 	return type_pack_of{left, right};

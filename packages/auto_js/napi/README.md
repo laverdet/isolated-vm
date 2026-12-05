@@ -276,7 +276,7 @@ struct point {
 			// getter/setter. If an accessor is missing the type would only be transferable
 			// one way, for example a type missing a setter could only be `return`ed and not
 			// accepted as a function parameter.
-			js::struct_accessor{util::str<"x">, util::fn<&point::get_x>, util::fn<&point::set_x>},
+			js::struct_accessor{util::str<"x">, std::cw<&point::get_x>, std::cw<&point::set_x>},
 			js::struct_member{util::str<"y">, &point::y},
 		};
 };

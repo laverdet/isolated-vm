@@ -109,7 +109,7 @@ struct accessor_getter_signature;
 
 template <class Get>
 struct accessor_getter_delegate : Get, accessor_getter_signature<util::function_signature_t<Get>> {
-		// nb: This would fail for plain function pointers
+		using typename accessor_getter_signature<util::function_signature_t<Get>>::value_type;
 		constexpr explicit accessor_getter_delegate(Get get) : Get{std::move(get)} {}
 };
 

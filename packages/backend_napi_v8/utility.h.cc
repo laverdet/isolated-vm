@@ -29,7 +29,7 @@ struct normal_completion_record {
 
 		constexpr static auto variant = js::discriminated_alternative{util::str<"complete">, std::cw<true>};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_accessor{util::str<"result">, util::fn<&normal_completion_record::value>},
+			js::struct_accessor{util::str<"result">, std::cw<&normal_completion_record::value>},
 		};
 
 	private:
@@ -43,7 +43,7 @@ struct throw_completion_record {
 
 		constexpr static auto variant = js::discriminated_alternative{util::str<"complete">, std::cw<false>};
 		constexpr static auto struct_template = js::struct_template{
-			js::struct_accessor{util::str<"error">, util::fn<&throw_completion_record::error>},
+			js::struct_accessor{util::str<"error">, std::cw<&throw_completion_record::error>},
 		};
 
 	private:

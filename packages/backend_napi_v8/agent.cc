@@ -158,11 +158,11 @@ auto agent_handle_value::class_template(const environment::lock& lock) -> js::na
 		lock,
 		js::class_template{
 			js::class_constructor{util::str<"Agent">},
-			js::class_method{util::str<"compileModule">, util::fn<&agent_handle_value::compile_module>},
-			js::class_method{util::str<"compileScript">, util::fn<&agent_handle_value::compile_script>},
-			js::class_method{util::str<"createRealm">, util::fn<&agent_handle_value::create_realm>},
-			js::class_method{util::str<"disposeAsync">, util::fn<&agent_handle_value::dispose_async>},
-			js::class_method{util::str<"instantiateRuntime">, util::fn<&agent_handle_value::instantiate_runtime>},
+			js::class_method{util::str<"compileModule">, std::cw<&agent_handle_value::compile_module>},
+			js::class_method{util::str<"compileScript">, std::cw<&agent_handle_value::compile_script>},
+			js::class_method{util::str<"createRealm">, std::cw<&agent_handle_value::create_realm>},
+			js::class_method{util::str<"disposeAsync">, std::cw<&agent_handle_value::dispose_async>},
+			js::class_method{util::str<"instantiateRuntime">, std::cw<&agent_handle_value::instantiate_runtime>},
 			js::class_static{util::str<"create">, &create},
 		}
 	);

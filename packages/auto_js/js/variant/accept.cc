@@ -10,7 +10,7 @@ namespace js {
 // Returns a `util::type_pack` of `util::type_pack`'s: { plain, discriminators }.
 // 'discriminators' is pack of packs `{ discriminator, subjects... }`.
 constexpr auto collect_alternatives_by_type = []<class Meta>(std::type_identity<Meta>, auto types) consteval {
-	constexpr auto is_discriminated_type = util::fn<[]<class Type>(std::type_identity<Type> /*type*/) -> bool {
+	constexpr auto is_discriminated_type = std::cw<[]<class Type>(std::type_identity<Type> /*type*/) -> bool {
 		return requires { variant_discriminator<Type>::value; };
 	}>;
 	constexpr auto [ discriminated, plain ] = util::pack_partition(types, is_discriminated_type);
@@ -78,7 +78,7 @@ struct accept_plain_covariants : accept_plain_covariant<Meta, Variant, Types>...
 			) {
 			constexpr auto [... accept_types ] = util::pack_filter(
 				util::type_pack<accept<Meta, Types>...>{},
-				util::fn<[]<class Accept>(std::type_identity<Accept> /*type*/) consteval -> bool {
+				std::cw<[]<class Accept>(std::type_identity<Accept> /*type*/) consteval -> bool {
 					return std::invocable<const Accept&, Tag, Visit&, Subject>;
 				}>
 			);

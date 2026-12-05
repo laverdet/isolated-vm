@@ -20,7 +20,7 @@ auto test(const Lock& /*lock*/, std::string message) -> std::int32_t {
 template <class Lock>
 constexpr auto exports = std::tuple{
 	std::in_place,
-	std::pair{util::str<"test">, js::free_function{util::fn<test<Lock>>}},
+	std::pair{util::str<"test">, js::free_function{std::cw<test<Lock>>}},
 	std::pair{util::str<"constant">, util::str<"constant string">},
 };
 

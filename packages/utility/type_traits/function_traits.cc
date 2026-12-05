@@ -1,5 +1,6 @@
 export module util:type_traits.function_traits;
 import :type_traits.transform;
+import :utility.constant_wrapper;
 import std;
 
 namespace util {
@@ -119,6 +120,10 @@ template <class Function>
 	requires requires { typename remove_function_cvref_t<std::remove_pointer_t<std::decay_t<Function>>>; }
 struct function_signature<Function>
 		: remove_function_cvref<std::remove_pointer_t<std::decay_t<Function>>> {};
+
+// `std::constant_wrapper` of an invocable
+template <auto Value>
+struct function_signature<std::constant_wrapper<Value>> : function_signature<std::remove_cvref_t<decltype(Value)>> {};
 
 // Explicit function signature for `util::bind`
 // https://gcc.gnu.org/bugzilla/show_bug.cgi?id=125779

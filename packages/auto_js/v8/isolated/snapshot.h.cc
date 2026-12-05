@@ -119,7 +119,7 @@ export class snapshot_agent_storage final : public platform::task_runner_of<snap
 		auto wait() -> task_type;
 
 		util::lockable_with<storage, {.notifiable = true}> storage_;
-		reset_handle_type reset_handle_{util::fn<&snapshot_agent_storage::expire>, *this};
+		reset_handle_type reset_handle_{std::cw<&snapshot_agent_storage::expire>, *this};
 };
 
 // ---

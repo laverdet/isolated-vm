@@ -26,6 +26,12 @@ struct constant_wrapper : cw_operators {
 		const constexpr static auto& value = Value;
 		// NOLINTNEXTLINE(google-explicit-constructor)
 		constexpr operator decltype(value)() const noexcept { return value; }
+
+		template <class... Args>
+			requires std::invocable<const value_type&, Args...>
+		constexpr static auto operator()(Args&&... args) noexcept(std::is_nothrow_invocable_v<const value_type&, Args...>) -> decltype(auto) {
+			return std::invoke(value, std::forward<Args>(args)...);
+		}
 };
 
 export template <auto Value>

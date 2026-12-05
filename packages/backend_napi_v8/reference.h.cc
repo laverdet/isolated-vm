@@ -44,7 +44,7 @@ export class reference_handle {
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
 				std::type_identity<reference_handle>{},
-				js::class_constructor{util::str<"Reference">, util::fn<&reference_handle::construct>},
+				js::class_constructor{util::str<"Reference">, std::cw<&reference_handle::construct>},
 			};
 		}
 

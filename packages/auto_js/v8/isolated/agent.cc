@@ -87,7 +87,7 @@ agent_host::agent_host(
 		snapshot_{std::move(params.snapshot)},
 		memory_policy_{std::move(params.memory_policy)},
 		clock_{params.clock},
-		reset_handle_callback_{reset_handle_type{util::fn<&agent_host::remote_expiration_callback>, *this}},
+		reset_handle_callback_{reset_handle_type{std::cw<&agent_host::remote_expiration_callback>, *this}},
 		random_seed_{params.random_seed},
 		on_fatal_error_{std::move(params.on_fatal_error)} {
 	executor_.initialize(storage_->isolate_group(), [ & ](v8::Isolate* isolate) noexcept -> auto {

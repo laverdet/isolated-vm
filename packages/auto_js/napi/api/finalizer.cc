@@ -30,7 +30,7 @@ auto make_finalizer(std::type_identity<Env> /*type*/, std::unique_ptr<Type, Dele
 template <class Env, class Type>
 auto make_finalizer(std::type_identity<Env> /*type*/, std::shared_ptr<Type> shared) {
 	// The `shared_ptr` control block is passed as the finalizer hint
-	using releasable_type = std::unique_ptr<void, util::function_constant<&util::destroy_shared_ptr_control_block>>;
+	using releasable_type = std::unique_ptr<void, std::constant_wrapper<util::destroy_shared_ptr_control_block>>;
 	auto releasable = releasable_type{util::release_shared_ptr_control_block(std::move(shared))};
 	auto finalize = [](Env /*env*/, void* /*data*/, void* hint) -> void {
 		util::destroy_shared_ptr_control_block(hint);

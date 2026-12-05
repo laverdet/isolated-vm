@@ -54,9 +54,9 @@ export class string_reader_handle {
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
 				std::type_identity<string_reader_handle>{},
-				js::class_constructor{util::str<"StringReader">, util::fn<&string_reader_handle::construct>},
-				js::class_getter{util::str<"encoding">, util::fn<&string_reader_handle::encoding>},
-				js::class_method{util::str<"read">, util::fn<&string_reader_handle::read>},
+				js::class_constructor{util::str<"StringReader">, std::cw<&string_reader_handle::construct>},
+				js::class_getter{util::str<"encoding">, std::cw<&string_reader_handle::encoding>},
+				js::class_method{util::str<"read">, std::cw<&string_reader_handle::read>},
 			};
 		}
 
@@ -69,7 +69,7 @@ export class string_reader_handle {
 		string_reader_handle(std::span<char> label, bool fatal, bool ignore_bom);
 
 		std::string_view encoding_;
-		std::unique_ptr<UConverter, util::function_constant<&ucnv_close>> converter_;
+		std::unique_ptr<UConverter, std::constant_wrapper<ucnv_close>> converter_;
 		bool utf8_;
 		bool unicode_;
 		bool fatal_;
@@ -90,8 +90,8 @@ export class string_writer_handle {
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
 				std::type_identity<string_writer_handle>{},
-				js::class_constructor{util::str<"StringWriter">, util::fn<&string_writer_handle::construct>},
-				js::class_method{util::str<"write">, util::fn<&string_writer_handle::write>},
+				js::class_constructor{util::str<"StringWriter">, std::cw<&string_writer_handle::construct>},
+				js::class_method{util::str<"write">, std::cw<&string_writer_handle::write>},
 			};
 		}
 

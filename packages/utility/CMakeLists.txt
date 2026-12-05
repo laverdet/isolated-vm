@@ -21,7 +21,6 @@ target_sources(utility_js
 		functional/bind.cc
 		functional/elide.cc
 		functional/flat_tuple.cc
-		functional/function_constant.cc
 		functional/function_ref.cc
 		functional/functional.cc
 		functional/invoke_regular.cc

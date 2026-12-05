@@ -22,7 +22,7 @@ class remote : protected reference_handle {
 		static auto expire(remote* ptr) -> void;
 
 	public:
-		using unique_remote = std::unique_ptr<remote, util::function_constant<expire>>;
+		using unique_remote = std::unique_ptr<remote, std::constant_wrapper<&expire>>;
 
 		remote() = default;
 		remote(private_constructor /*private*/, environment_lock_witness lock, local_of<Tag> value, napi_scheduler scheduler) :
