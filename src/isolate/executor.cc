@@ -94,7 +94,9 @@ void Executor::CpuTimer::Resume() {
 #if USE_CLOCK_THREAD_CPUTIME_ID
 auto Executor::CpuTimer::Now() -> TimePoint {
 	timespec ts{};
-	assert(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) == 0);
+	[[maybe_unused]] int ret = clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+	assert(ret == 0);
+
 	return TimePoint{std::chrono::duration_cast<std::chrono::system_clock::duration>(
 		std::chrono::seconds{ts.tv_sec} + std::chrono::nanoseconds{ts.tv_nsec}
 	)};
