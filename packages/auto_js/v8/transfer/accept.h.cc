@@ -410,7 +410,9 @@ struct accept_v8_template_with : accept_value_with<Meta, accept_as<v8::Local<v8:
 		// class template, cached by the host
 		template <class Type>
 		auto operator()(class_tag_of<Type> /*tag*/, visit_holder /*visit*/, const auto& /*class_template*/) const -> v8::Local<v8::FunctionTemplate> {
-			return Type::class_template(lock_.get());
+			const auto& lock = lock_.get();
+			static_assert(requires { Type::class_template(lock); }, "No class template storage for this lock");
+			return Type::class_template(lock);
 		}
 
 		// existing primitives, as they are

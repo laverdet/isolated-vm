@@ -32,6 +32,7 @@ export import :isolated.agent;
 export import :isolated.clock;
 export import :isolated.cluster;
 export import :isolated.executor;
+export import :isolated.external_references;
 export import :isolated.memory_policy;
 export import :isolated.platform;
 export import :isolated.snapshot;

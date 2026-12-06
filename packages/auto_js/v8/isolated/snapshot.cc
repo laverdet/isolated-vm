@@ -1,43 +1,77 @@
+module;
+#include <cassert>
 module v8_js;
 import :isolated.snapshot;
 
 namespace js::iv8::isolated {
 
 // `snapshot_blob`
-snapshot_blob::snapshot_blob(js::array_buffer bytes) :
+struct snapshot_blob::preamble {
+		std::uint64_t magic;
+		std::uint64_t identity;
+};
+
+snapshot_blob::snapshot_blob(js::array_buffer bytes, const isolated::external_references& references) :
 		bytes_{std::move(bytes)},
-		data_{.data = reinterpret_cast<const char*>(bytes_.data()), .raw_size = static_cast<int>(bytes_.byte_length())} {
+		external_references_{std::from_range, references.table()} {
+	// Preamble: [ magic, identity, v8 blob ]
+	auto view = std::span<const std::byte>{bytes_};
+	auto header = preamble{};
+	if (view.size() < sizeof(header)) {
+		throw js::runtime_error{u"Invalid snapshot"};
+	}
+	std::memcpy(&header, view.data(), sizeof(header));
+	if (header.magic != magic) {
+		throw js::runtime_error{u"Invalid snapshot"};
+	}
+	if (header.identity != references.identity()) {
+		throw js::runtime_error{u"Invalid snapshot"};
+	}
+
 	// `IsValid` aborts the process on a short blob
 	constexpr auto minimum_size = 128UZ;
-	if (bytes_.byte_length() < minimum_size || !data_.IsValid()) {
+	auto blob = view.subspan(sizeof(header));
+	data_ = v8::StartupData{.data = reinterpret_cast<const char*>(blob.data()), .raw_size = static_cast<int>(blob.size())};
+	if (blob.size() < minimum_size || !data_.IsValid()) {
 		throw js::runtime_error{u"Invalid snapshot"};
 	}
 }
 
-snapshot_blob::snapshot_blob(v8::StartupData data) :
-		snapshot_blob{js::array_buffer{js::data_block{
-			static_cast<std::size_t>(data.raw_size),
-			{
+snapshot_blob::snapshot_blob(v8::StartupData data, const isolated::external_references& references) :
+		snapshot_blob{
+			[ & ] -> js::array_buffer {
 				// v8-allocated blob from `CreateBlob`, allocated with `new char[]`
-				// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-				reinterpret_cast<std::byte*>(const_cast<char*>(data.data)),
-				[](std::byte* bytes) -> void { delete[] reinterpret_cast<char*>(bytes); },
-			},
-		}}} {}
+				// NOLINTNEXTLINE(modernize-avoid-c-arrays)
+				auto owner = std::unique_ptr<const char[]>{data.data};
+				auto header = preamble{.magic = magic, .identity = references.identity()};
+				auto blob = std::as_bytes(std::span{data.data, static_cast<std::size_t>(data.raw_size)});
+				auto size = sizeof(header) + blob.size();
+				// NOLINTNEXTLINE(modernize-avoid-c-arrays)
+				auto block = std::make_shared_for_overwrite<std::byte[]>(size);
+				auto bytes = std::span{block.get(), size};
+				std::memcpy(bytes.data(), &header, sizeof(header));
+				std::ranges::copy(blob, bytes.subspan(sizeof(header)).begin());
+				return js::array_buffer{js::share_block, size, std::move(block)};
+			}(),
+			references
+		} {}
 
 // `snapshot_remote_handle_lock`
 snapshot_remote_handle_lock::snapshot_remote_handle_lock(isolate_lock_witness lock, snapshot_agent& agent) :
 		remote_handle_lock{agent.make_remote_handle_lock(lock)} {}
 
 // `snapshot_agent`
-snapshot_agent::snapshot_agent() :
+snapshot_agent::snapshot_agent(isolated::external_references references) :
+		isolated_platform_agent{util::type_tag::of<snapshot_agent>()},
 		isolate_group_{v8::IsolateGroup::Create()},
 		queue_{std::make_shared<snapshot_agent_storage>()},
 		allocator_{v8::ArrayBuffer::Allocator::NewDefaultAllocator()},
+		external_references_{std::move(references)},
 		isolate_{v8::Isolate::Allocate(isolate_group_)} {
 	set_platform_isolate(isolate_.get());
 	auto params = v8::Isolate::CreateParams{};
 	params.array_buffer_allocator_shared = allocator_;
+	params.external_references = external_references_.table().data();
 	// nb: Enters the isolate
 	creator_.emplace(isolate_.get(), params);
 	auto lock = witness();
@@ -48,6 +82,7 @@ snapshot_agent::snapshot_agent() :
 snapshot_agent::~snapshot_agent() {
 	// Reset everything which might be held by an abandoned handle
 	remote_handle_list_.clear(witness());
+	reset_class_templates();
 	context_.Reset();
 	// Exits the isolate
 	creator_.reset();
@@ -92,16 +127,30 @@ auto snapshot_agent::scratch_context() -> v8::Local<v8::Context> {
 }
 
 auto snapshot_agent::revive(isolate_lock_witness lock) -> snapshot_agent& {
-	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
-	return static_cast<snapshot_agent&>(isolated_platform_agent::revive(lock));
+	auto* agent = isolated_platform_agent::revive(lock).as<snapshot_agent>();
+	assert(agent != nullptr);
+	return *agent;
 }
 
 auto snapshot_agent::finish(snapshot_params params) -> std::expected<snapshot_blob, js::error_value> {
 	using expected_type = std::expected<void, js::error_value>;
+	using serialize_api_callback = auto(v8::Local<v8::Object>, void*, util::c_function_data)->v8::StartupData;
 	auto lock = witness();
+
+	// API wrapper callback which fails if any host objects are in the heap
+	auto found_host_object = false;
+	auto serialize_api_wrapper = [ & ](v8::Local<v8::Object> /*holder*/, void* cpp_heap_pointer) -> v8::StartupData {
+		if (cpp_heap_pointer != nullptr) {
+			found_host_object = true;
+		}
+		return {};
+	};
+	auto serialize_c_fn = util::c_function_ref<serialize_api_callback>{serialize_api_wrapper};
+	auto api_wrapper_serializer = v8::SerializeAPIWrapperCallback{serialize_c_fn.function(), serialize_c_fn.data()};
+
 	auto result = [ & ] -> expected_type {
-		auto handle_scope = v8::HandleScope{lock.isolate()};
 		auto agent_lock = snapshot_isolate_lock{lock, *this};
+		auto handle_scope = v8::HandleScope{lock.isolate()};
 		auto context = scratch_context();
 		auto result = context_scope_operation(agent_lock, context, [ & ](const snapshot_context_lock& lock) -> expected_type {
 			auto deref = [ & ](const shared_remote<module_record>& module) -> v8::Local<module_record> { return module->deref(lock); };
@@ -135,16 +184,21 @@ auto snapshot_agent::finish(snapshot_params params) -> std::expected<snapshot_bl
 		});
 		// Clear globals before snapshotting
 		remote_handle_list_.clear(lock);
+		reset_class_templates();
 		context_.Reset();
 		if (result) {
-			creator_->SetDefaultContext(context);
+			creator_->SetDefaultContext(context, {}, {}, api_wrapper_serializer);
 		}
 		return result;
 	}();
 	if (!result) {
 		return std::unexpected{std::move(result).error()};
 	}
-	return snapshot_blob{creator_->CreateBlob(v8::SnapshotCreator::FunctionCodeHandling::kKeep)};
+	auto blob = snapshot_blob{creator_->CreateBlob(v8::SnapshotCreator::FunctionCodeHandling::kKeep), external_references_};
+	if (found_host_object) {
+		return std::unexpected<js::error_value>{js::type_error{u"Snapshot contains a host object"}};
+	}
+	return blob;
 }
 
 // `snapshot_agent_storage`

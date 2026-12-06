@@ -50,6 +50,7 @@ export class string_reader_handle {
 		auto read(const realm_scope& lock, std::span<const char> input, bool flush) -> js::forward<v8::Local<v8::Value>>;
 		static auto construct(js::iv8::value_of<js::string_tag> label, bool fatal, bool ignore_bom) -> string_reader_handle;
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<string_reader_handle>>;
+		static auto class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<string_reader_handle>>;
 
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
@@ -86,6 +87,7 @@ export class string_writer_handle {
 		auto write(const realm_scope& lock, js::forward<v8::Local<v8::String>> input, bool flush, std::optional<uint8_array> destination) -> string_writer_result;
 		static auto construct() -> string_writer_handle;
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<string_writer_handle>>;
+		static auto class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<string_writer_handle>>;
 
 		consteval static auto class_definition() -> auto {
 			return js::class_template{

@@ -91,6 +91,7 @@ export class agent_host
 
 		static auto abandon_for_fatal(const std::shared_ptr<agent_host>& host, const fatal_error& error) noexcept -> void;
 		static auto get_current(v8::Isolate* isolate) -> agent_host&;
+		static auto try_current(v8::Isolate* isolate) -> agent_host*;
 		static auto revive(isolate_lock_witness lock) -> agent_host&;
 		constexpr static auto uses_recovery_frame = true;
 		using dispose_callback_type = util::move_only_function<auto() noexcept -> void>;

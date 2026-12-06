@@ -132,6 +132,8 @@ export namespace Agent {
 /** The part of `Agent` a `Module.Linker` needs. `Agent.createSnapshot` supplies its own. */
 export interface CompilerAgent {
 	compileModule: (code: string, options?: Compiler.CompileModuleOptions) => Promise<MaybeCompletionOf<Module>>;
+	/** Creates the `isolated-vm:runtime` module. See: `runtime.d.ts` */
+	instantiateRuntime: () => Promise<AbstractModule | null>;
 }
 
 /**
@@ -157,9 +159,7 @@ export interface Agent extends backend.Agent, CompilerAgent {
 	disposeAsync: () => Promise<void>;
 
 	// TODO(docs): The runtime module is an article of its own. `backend/runtime.d.ts` has the types.
-	/**
-	 * Creates the `isolated-vm:runtime` module. See: `runtime.d.ts`
-	 */
+	/** Creates the `isolated-vm:runtime` module. See: `runtime.d.ts` */
 	instantiateRuntime: () => Promise<AbstractModule | null>;
 }
 

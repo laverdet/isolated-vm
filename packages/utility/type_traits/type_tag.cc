@@ -16,6 +16,7 @@ export class type_tag {
 		}
 
 		constexpr auto operator==(const type_tag&) const -> bool = default;
+		constexpr auto operator<=>(const type_tag& right) const -> std::strong_ordering { return std::compare_three_way{}(identity_, right.identity_); }
 
 	private:
 		constexpr explicit type_tag(const void* identity) : identity_{identity} {}

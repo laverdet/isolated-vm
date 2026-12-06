@@ -117,6 +117,14 @@ auto zone_handle::class_template(const agent_lock& lock) -> v8::Local<js::iv8::c
 	return lock->environment().class_template(lock, class_definition());
 }
 
+auto zone_handle::class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<zone_handle>> {
+	return js::iv8::isolated::snapshot_agent::revive(util::slice(lock)).class_template(lock, class_definition());
+}
+
+auto zone_handle::class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<zone_handle>> {
+	return class_template(agent_lock{lock});
+}
+
 // zone_frame
 zone_frame::zone_frame(const realm_scope& lock, std::optional<double> timeout) :
 		zone_frame{lock, make_timeout(lock, timeout)} {}

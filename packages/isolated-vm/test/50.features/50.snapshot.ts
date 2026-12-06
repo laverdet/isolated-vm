@@ -20,6 +20,17 @@ const sources: Record<string, string> = {
 	"snapshot:throws": 'throw new Error("snapshot error");',
 	"snapshot:syntax": "export const =;",
 	"snapshot:async": "await 0;",
+	"snapshot:runtime": `
+		import { clockTime, Zone } from "isolated-vm:runtime";
+		export { Zone };
+		export const started = clockTime();
+		export const now = () => clockTime();`,
+	"snapshot:runtime-agent": `
+		import { enqueueMicrotask } from "isolated-vm:runtime";
+		enqueueMicrotask(() => {});`,
+	"snapshot:runtime-object": `
+		import { StringWriter } from "isolated-vm:runtime";
+		export const writer = new StringWriter();`,
 };
 
 /** Compiles from `sources`, once per specifier */
@@ -30,6 +41,13 @@ const loader: Loader = agent => async name => {
 	}
 };
 const linker: Module.Linker = makeLinker(() => specifier => specifier, makeCachedLoader(loader));
+
+/** `linker`, plus the runtime module of the snapshot */
+const runtimeLinker: Module.Linker = creator => {
+	const runtime = creator.instantiateRuntime().then(expect);
+	const link = linker(creator);
+	return (specifier, referrer, attributes) => specifier === "isolated-vm:runtime" ? runtime : link(specifier, referrer, attributes);
+};
 
 await test("snapshot round trip", async () => {
 	let compiler: CompilerAgent | undefined;
@@ -110,6 +128,42 @@ await test("concurrent snapshot creation", async () => {
 		const realm = expect(await agent.createRealm());
 		assert.equal(expect(await realm.snapshotModules()).length, 1);
 	}
+});
+
+await test("runtime module in a snapshot", async () => {
+	const snapshot = await Agent.createSnapshot({ entrypoints: [ "snapshot:runtime" ], linker: runtimeLinker });
+	await using agent = await Agent.create({ snapshot });
+	const realm = expect(await agent.createRealm());
+	const snapshotModules = new Map(expect(await realm.snapshotModules()));
+	// A function and a class from the snapshot's runtime module, called by the restored agent
+	const main = expectComplete(await agent.compileModule(`
+		import { now, started, Zone } from "snapshot:runtime";
+		const zone = new Zone({ timeout: 100 });
+		globalThis.result = { started: typeof started, now: typeof now(), later: now() >= started, zone: zone.timeout <= 100 };`));
+	await main.link(realm, specifier => snapshotModules.get(specifier));
+	expectComplete(await main.evaluate(realm));
+	const global = await realm.acquireGlobalObject();
+	assert.deepEqual(await expect(await global.get("result")).copy(), { started: "number", now: "number", later: true, zone: true });
+
+	// The preamble names the natives the snapshot references. One this build doesn't know is rejected
+	// before v8 sees the blob.
+	const foreign = snapshot.slice();
+	foreign[8] = foreign[8]! ^ 1;
+	assert.throws(() => Agent.create({ snapshot: foreign }), { message: "Invalid snapshot" });
+});
+
+await test("runtime functions which need an agent are unavailable in a snapshot", async () => {
+	await assert.rejects(
+		Agent.createSnapshot({ entrypoints: [ "snapshot:runtime-agent" ], linker: runtimeLinker }),
+		{ message: "Not available during snapshot creation" });
+});
+
+await test("runtime objects cannot be snapshotted", async () => {
+	await assert.rejects(
+		Agent.createSnapshot({ entrypoints: [ "snapshot:runtime-object" ], linker: runtimeLinker }),
+		{ message: "Snapshot contains a host object" });
+	// The creator's thread is not leaked
+	await Agent.createSnapshot({ entrypoints: [ "snapshot:runtime" ], linker: runtimeLinker });
 });
 
 await test("invalid snapshot", () => {

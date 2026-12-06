@@ -168,6 +168,7 @@ export class compressor_handle {
 			return util::elide{std::in_place, util::constructor<compressor_handle>, format};
 		}
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<compressor_handle>>;
+		static auto class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<compressor_handle>>;
 
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
@@ -193,6 +194,7 @@ export class decompressor_handle {
 			return util::elide{std::in_place, util::constructor<decompressor_handle>, format};
 		}
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<decompressor_handle>>;
+		static auto class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<decompressor_handle>>;
 
 		consteval static auto class_definition() -> auto {
 			return js::class_template{

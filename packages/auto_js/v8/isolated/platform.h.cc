@@ -54,19 +54,37 @@ export class isolated_platform_agent {
 		virtual auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> = 0;
 		auto with_random_seed(std::optional<double> seed, const auto& callback);
 
+		template <class Type>
+		auto as() -> Type*;
+
 		auto set_platform_isolate(v8::Isolate* isolate) -> void;
 		static auto get_platform_isolate(v8::Isolate* isolate) -> isolated_platform_agent&;
 		static auto try_platform_isolate(v8::Isolate* isolate) -> isolated_platform_agent*;
 		static auto revive(isolate_lock_witness lock) -> isolated_platform_agent&;
 
+	protected:
+		explicit isolated_platform_agent(util::type_tag type) : type_{type} {}
+
 	private:
+		util::type_tag type_;
 		std::optional<double> random_seed_;
 };
 
-// Context lock from any agent which can make remote handles
+// Generic platform agent locks
+export using platform_isolate_lock = isolate_lock_witness_of<isolated_platform_agent, &isolated_platform_agent::revive>;
 export using platform_realm_scope = context_lock_witness_of<isolated_platform_agent, &isolated_platform_agent::revive, remote_handle_lock>;
 
 // ---
+
+template <class Type>
+auto isolated_platform_agent::as() -> Type* {
+	if (type_ == util::type_tag::of<Type>()) {
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+		return static_cast<Type*>(this);
+	} else {
+		return nullptr;
+	}
+}
 
 auto isolated_platform_agent::with_random_seed(std::optional<double> seed, const auto& callback) {
 	auto scope = util::scope_stack{random_seed_, seed};

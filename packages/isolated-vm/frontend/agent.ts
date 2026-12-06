@@ -9,6 +9,7 @@ export { Agent };
 
 interface SnapshotCreator extends backend.SnapshotCreator, CompilerAgent {
 	compileModule: (code: string, options?: Compiler.CompileModuleOptions) => Promise<MaybeCompletionOf<Module>>;
+	instantiateRuntime: () => Promise<Module>;
 }
 
 interface SnapshotCreatorConstructor {

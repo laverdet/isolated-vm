@@ -35,6 +35,21 @@ constexpr auto make_bound_callback =
 	return util::bind{callback_with_context_witness<Lock, decltype(function)>{}, std::move(function)};
 };
 
+// Bound stateless callback which can be referenced in a snapshot
+template <class Callback>
+constexpr auto stateless_callback = v8::FunctionCallback{[](const v8::FunctionCallbackInfo<v8::Value>& info) -> void {
+	static_assert(std::is_trivially_copyable_v<Callback>);
+	static_assert(std::is_empty_v<Callback>);
+	auto invoke = Callback{};
+	invoke(info);
+}};
+
+constexpr auto stateless_callback_of(auto function) -> v8::FunctionCallback {
+	using signature_type = util::function_signature_t<decltype(function)>;
+	using bound_type = decltype(make_bound_callback(std::type_identity<signature_type>{}, std::move(function)));
+	return stateless_callback<bound_type>;
+}
+
 // Converts any invocable into a `v8::FunctionCallback` and `v8::Value` (data value). The data value
 // may have an attached weak ref callback. This is structured a bit differently from the napi
 // version, because in pure v8 it makes more sense to attach the "finalizer" to the function data
@@ -48,10 +63,7 @@ auto make_callback_storage(const auto& lock, auto function) {
 		if constexpr (std::is_empty_v<bound_type>) {
 			// Constant expression function of 0 size. No data needed at all!
 			auto data = v8::Local<v8::Value>{};
-			constexpr auto callback = v8::FunctionCallback{[](const v8::FunctionCallbackInfo<v8::Value>& info) -> void {
-				auto invoke = bound_type{};
-				invoke(info);
-			}};
+			constexpr auto callback = stateless_callback<bound_type>;
 			return std::tuple{callback, data};
 		} else {
 			if constexpr (sizeof(bound_type) <= sizeof(void*)) {

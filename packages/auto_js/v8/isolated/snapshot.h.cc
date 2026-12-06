@@ -1,6 +1,8 @@
 export module v8_js:isolated.snapshot;
+import :class_;
 import :evaluation.module_record;
 import :isolated.executor;
+import :isolated.external_references;
 import :isolated.platform;
 import :lock;
 import :platform.task_runner;
@@ -14,19 +16,27 @@ namespace js::iv8::isolated {
 export class snapshot_agent;
 export class snapshot_agent_storage;
 
-// `v8::StartupData` holder which owns the snapshot blob bytes
+// `v8::StartupData` holder which owns the snapshot blob bytes. The bytes start with a preamble
+// which names the external references the blob was made with.
 export class snapshot_blob : util::non_copyable {
 	public:
-		explicit snapshot_blob(v8::StartupData data);
-		explicit snapshot_blob(js::array_buffer bytes);
+		// Wraps a blob from `CreateBlob`, taking ownership, and adds the preamble
+		snapshot_blob(v8::StartupData data, const external_references& references);
+		// Parses a blob made by the constructor above, which must have been made with `references`
+		snapshot_blob(js::array_buffer bytes, const external_references& references);
 
 		[[nodiscard]] auto acquire_ownership() && -> js::array_buffer { return std::move(bytes_); }
 		[[nodiscard]] auto bytes() const -> std::span<const std::byte> { return std::span<const std::byte>{bytes_}; }
+		[[nodiscard]] auto external_references() const -> const std::intptr_t* { return external_references_.data(); }
 		[[nodiscard]] auto startup_data() const -> const v8::StartupData& { return data_; }
 
 	private:
+		struct preamble;
+		constexpr static auto magic = std::uint64_t{0x6976'6d73};
+
 		js::array_buffer bytes_;
-		v8::StartupData data_;
+		v8::StartupData data_{};
+		std::vector<std::intptr_t> external_references_;
 };
 
 // Modules to capture in a startup snapshot. All of them were compiled by the same agent.
@@ -48,7 +58,7 @@ class snapshot_remote_handle_lock : public remote_handle_lock {
 // for its whole lifetime, so v8 only ever sees that thread.
 export class snapshot_agent final : util::non_moveable, public isolated_platform_agent {
 	public:
-		snapshot_agent();
+		explicit snapshot_agent(external_references references);
 		~snapshot_agent() override;
 
 		[[nodiscard]] auto queue() const -> auto& { return queue_; }
@@ -56,22 +66,29 @@ export class snapshot_agent final : util::non_moveable, public isolated_platform
 		auto remote_handle_list() -> auto& { return remote_handle_list_; }
 		auto run() -> util::move_only_function<auto()->void>;
 		auto scratch_context() -> v8::Local<v8::Context>;
-		static auto revive(isolate_lock_witness lock) -> snapshot_agent&;
+
+		template <class Template>
+		auto class_template(const platform_isolate_lock& lock, const Template& class_template) -> v8::Local<class_template_of<typename Template::type>>;
 
 		// `isolated::isolated_platform_agent`
 		auto clock_time() -> std::int64_t final;
 		auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> final;
 
+		static auto revive(isolate_lock_witness lock) -> snapshot_agent&;
+
 	private:
 		auto finish(snapshot_params params) -> std::expected<snapshot_blob, js::error_value>;
+		auto reset_class_templates() -> void { class_templates_.clear(); }
 		[[nodiscard]] auto witness() const -> isolate_lock_witness { return isolate_lock_witness::make_witness(isolate_.get()); }
 
 		v8::IsolateGroup isolate_group_;
 		std::shared_ptr<snapshot_agent_storage> queue_;
 		std::shared_ptr<v8::ArrayBuffer::Allocator> allocator_;
+		external_references external_references_;
 		std::unique_ptr<v8::Isolate, dispose_isolate> isolate_;
 		std::optional<v8::SnapshotCreator> creator_;
 		v8::Global<v8::Context> context_;
+		std::map<util::type_tag, v8::Global<v8::FunctionTemplate>> class_templates_;
 		iv8::remote_handle_list remote_handle_list_;
 };
 
@@ -123,6 +140,19 @@ export class snapshot_agent_storage final : public platform::task_runner_of<snap
 };
 
 // ---
+
+template <class Template>
+auto snapshot_agent::class_template(const platform_isolate_lock& lock, const Template& class_template) -> v8::Local<class_template_of<typename Template::type>> {
+	using class_type = Template::type;
+	auto& reference = class_templates_[ util::type_tag::of<class_type>() ];
+	if (reference.IsEmpty()) {
+		auto template_value = class_template_of<class_type>::make(lock, class_template);
+		reference.Reset(lock.isolate(), template_value);
+		return template_value;
+	} else {
+		return reference.Get(lock.isolate()).template As<class_template_of<class_type>>();
+	}
+}
 
 template <class... Args>
 auto snapshot_agent_storage::schedule(std::invocable<const snapshot_isolate_lock&, Args...> auto task, Args... args) -> void {

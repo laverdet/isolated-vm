@@ -39,6 +39,9 @@ class runtime_interface {
 		explicit runtime_interface(std::monostate /*nothing*/, const agent_lock& lock);
 		auto instantiate(const agent_lock& lock) -> v8::Local<js::iv8::module_record>;
 
+		static auto instantiate_for_snapshot(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::module_record>;
+		static auto snapshot_external_references() -> const js::iv8::isolated::external_references&;
+
 	private:
 		js::iv8::unique_remote<v8::ObjectTemplate> exports_;
 };

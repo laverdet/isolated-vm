@@ -180,6 +180,7 @@ export class SnapshotCreator {
 	compileModule(code: string, options?: Compiler.CompileModuleOptions): Promise<MaybeCompletionOf<Module>>;
 	createSnapshot(record: Module.SnapshotRecord): Promise<Uint8Array<ArrayBuffer>>;
 	disposeAsync(): Promise<void>;
+	instantiateRuntime(): Promise<Module>;
 	static create(): Promise<SnapshotCreator>;
 }
 

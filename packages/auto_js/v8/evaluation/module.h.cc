@@ -74,6 +74,8 @@ export class module_record : public v8::Module {
 			v8::Local<v8::ObjectTemplate> exports
 		) -> v8::Local<module_record>;
 
+		static auto synthetic_evaluation_steps(v8::Local<v8::Context> context, v8::Local<v8::Module> module) -> v8::MaybeLocal<v8::Promise>;
+
 	private:
 		static auto compile(context_lock_witness lock, v8::Local<v8::String> source_text, iv8::source_origin origin) -> v8::MaybeLocal<module_record>;
 		static auto create_synthetic(
@@ -82,7 +84,6 @@ export class module_record : public v8::Module {
 			std::span<const v8::Local<v8::String>> export_names,
 			v8::Local<v8::ObjectTemplate> exports
 		) -> v8::Local<module_record>;
-		static auto synthetic_evaluation_steps(v8::Local<v8::Context> context, v8::Local<v8::Module> module) -> v8::MaybeLocal<v8::Promise>;
 };
 
 // ---

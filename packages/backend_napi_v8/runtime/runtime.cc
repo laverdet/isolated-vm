@@ -23,22 +23,20 @@ auto performance_time(js::iv8::context_lock_witness /*lock*/) -> double {
 	return duration_cast<js_clock::duration>(now.time_since_epoch()).count();
 }
 
-// Helper for `enqueue_microtask`
-auto run_microtask(const v8::FunctionCallbackInfo<v8::Value>& info) -> void {
-	auto lock = js::iv8::context_lock_witness{info};
-	auto* isolate = lock.isolate();
-	auto& executor = js::iv8::isolated::agent_host::get_current(isolate).executor();
-	auto* zone = zone_handle::try_cast(util::slice(lock), isolate->GetContinuationPreservedEmbedderData());
-	auto timeout_scope = zone_handle::timeout_type::scope{executor, zone == nullptr ? nullptr : zone->timeout_timer()};
-	auto callback = info.DataV2().As<v8::Value>().As<v8::Function>();
-	std::ignore = callback->Call(lock.context(), v8::Undefined(isolate), 0, nullptr);
-}
-
 // `enqueueMicrotask`
 auto enqueue_microtask(const realm_scope& lock, js::forward<v8::Local<js::iv8::Function>> callback) -> void {
-	auto context = lock.context();
-	auto wrapper = js::iv8::unmaybe(v8::Function::New(context, run_microtask, *callback, 0, v8::ConstructorBehavior::kThrow));
-	context->GetMicrotaskQueue()->EnqueueMicrotask(lock.isolate(), wrapper);
+	constexpr auto run = [](v8::Local<v8::Data> callback) -> void {
+		auto function = callback.As<iv8::Function>();
+		auto* isolate = v8::Isolate::GetCurrent();
+		auto isolate_lock = js::iv8::isolate_lock_witness::make_witness(isolate);
+		auto lock = js::iv8::context_lock_witness::make_witness(isolate_lock, function->GetCreationContextChecked(isolate));
+		auto& executor = js::iv8::isolated::agent_host::get_current(isolate).executor();
+		auto* zone = zone_handle::try_cast(isolate_lock, isolate->GetContinuationPreservedEmbedderData());
+		auto timeout_scope = zone_handle::timeout_type::scope{executor, zone == nullptr ? nullptr : zone->timeout_timer()};
+		// nb: Plain `Call` since v8 is the consumer of any throws
+		std::ignore = function->Call(lock.context(), v8::Undefined(isolate), 0, nullptr);
+	};
+	lock.context()->GetMicrotaskQueue()->EnqueueMicrotask(lock.isolate(), run, *callback);
 }
 
 // `getPromiseInternal`
@@ -54,6 +52,7 @@ auto get_promise_internal(js::iv8::context_lock_witness lock, js::forward<v8::Lo
 	std::unreachable();
 }
 
+// `transfer`
 auto transfer(
 	const realm_scope& lock,
 	js::forward<v8::Local<v8::Value>> subject,
@@ -127,6 +126,17 @@ runtime_interface::runtime_interface(std::monostate /*nothing*/, const agent_loc
 auto runtime_interface::instantiate(const agent_lock& lock) -> v8::Local<js::iv8::module_record> {
 	auto origin = util::str<"isolated-vm:runtime">;
 	return js::iv8::module_record::create_synthetic(lock, origin, runtime_module_interface, exports_->deref(util::slice(lock)));
+}
+
+auto runtime_interface::instantiate_for_snapshot(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::module_record> {
+	auto origin = util::str<"isolated-vm:runtime">;
+	auto exports = js::transfer_in<v8::Local<v8::ObjectTemplate>>(runtime_module_interface, lock);
+	return js::iv8::module_record::create_synthetic(util::slice(lock), origin, runtime_module_interface, exports);
+}
+
+auto runtime_interface::snapshot_external_references() -> const js::iv8::isolated::external_references& {
+	const static auto references = js::iv8::isolated::external_references{runtime_module_interface};
+	return references;
 }
 
 } // namespace backend_napi_v8

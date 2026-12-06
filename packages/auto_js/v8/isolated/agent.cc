@@ -83,6 +83,7 @@ agent_host::agent_host(
 	std::shared_ptr<agent_storage> storage,
 	behavior_params params
 ) :
+		isolated_platform_agent{util::type_tag::of<agent_host>()},
 		storage_{std::move(storage)},
 		snapshot_{std::move(params.snapshot)},
 		memory_policy_{std::move(params.memory_policy)},
@@ -98,6 +99,7 @@ agent_host::agent_host(
 		params.array_buffer_allocator_shared = std::move(memory_params.allocator);
 		if (snapshot_) {
 			params.snapshot_blob = &snapshot_->startup_data();
+			params.external_references = snapshot_->external_references();
 		}
 		return params;
 	});
@@ -217,12 +219,21 @@ auto agent_host::abandon_for_fatal(const std::shared_ptr<agent_host>& host, cons
 }
 
 auto agent_host::get_current(v8::Isolate* isolate) -> agent_host& {
-	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
-	return static_cast<agent_host&>(isolated_platform_agent::get_platform_isolate(isolate));
+	auto* host = try_current(isolate);
+	assert(host != nullptr);
+	return *host;
+}
+
+auto agent_host::try_current(v8::Isolate* isolate) -> agent_host* {
+	return get_platform_isolate(isolate).as<agent_host>();
 }
 
 auto agent_host::revive(isolate_lock_witness lock) -> agent_host& {
-	return get_current(lock.isolate());
+	auto* host = try_current(lock.isolate());
+	if (host == nullptr) {
+		throw js::runtime_error{u"Not available during snapshot creation"};
+	}
+	return *host;
 }
 
 } // namespace js::iv8::isolated

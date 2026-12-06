@@ -224,6 +224,7 @@ using v8::UnboundModuleScript;
 using v8::UnboundScript;
 
 // v8-snapshot.h
+using v8::SerializeAPIWrapperCallback;
 using v8::SnapshotCreator;
 using v8::StartupData;
 

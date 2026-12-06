@@ -36,6 +36,8 @@ export class zone_handle {
 		static auto detach(const realm_scope& lock, js::forward<v8::Local<js::iv8::Function>> callback, zone_options options) -> void;
 		static auto construct(const realm_scope& lock, zone_options options) -> zone_handle;
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<zone_handle>>;
+		static auto class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<zone_handle>>;
+		static auto class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<zone_handle>>;
 
 		static auto promise_hook(v8::PromiseHookType type, v8::Local<v8::Promise> promise, v8::Local<v8::Value> parent) -> void;
 		static auto try_cast(js::iv8::isolate_lock_witness lock, v8::Local<v8::Data> data) -> zone_handle*;

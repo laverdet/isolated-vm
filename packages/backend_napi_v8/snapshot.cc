@@ -1,6 +1,7 @@
 module backend_napi_v8;
 import :environment;
 import :module_;
+import :runtime;
 import :snapshot;
 import :utility;
 import std;
@@ -8,6 +9,14 @@ import std;
 namespace backend_napi_v8 {
 using js::iv8::isolated::snapshot_agent_storage;
 using js::iv8::isolated::snapshot_blob;
+
+// The storage, which is released by `createSnapshot` and `disposeAsync`
+auto open(const std::shared_ptr<snapshot_agent_storage>& storage) -> snapshot_agent_storage& {
+	if (!storage) {
+		throw js::runtime_error{u"Snapshot creator is closed"};
+	}
+	return *storage;
+}
 
 snapshot_handle_value::~snapshot_handle_value() {
 	if (storage_) {
@@ -19,17 +28,14 @@ auto snapshot_handle_value::create(const environment::lock& lock) -> forward_pro
 	auto [ promise, resolver ] = make_promise(lock, [](const environment::lock& lock, std::shared_ptr<snapshot_agent_storage> snapshot) -> auto {
 		return js::forward{class_template(lock)->construct(lock, std::move(snapshot))};
 	});
-	lock->cluster().make_snapshot_agent([ resolver = std::move(resolver) ](std::shared_ptr<snapshot_agent_storage> snapshot) mutable -> void {
+	lock->cluster().make_snapshot_agent(runtime_interface::snapshot_external_references(), [ resolver = std::move(resolver) ](std::shared_ptr<snapshot_agent_storage> snapshot) mutable -> void {
 		resolver(std::move(snapshot));
 	});
 	return js::forward{promise};
 }
 
 auto snapshot_handle_value::compile_module(const environment::lock& lock, js::string_t source_text, compile_module_options options) -> forward_promise_type {
-	if (!storage_) {
-		throw js::runtime_error{u"Snapshot creator is closed"};
-	}
-	return module_handle::compile(lock, *storage_, std::move(source_text), std::move(options));
+	return module_handle::compile(lock, open(storage_), std::move(source_text), std::move(options));
 }
 
 auto snapshot_handle_value::create_snapshot(const environment::lock& lock, create_snapshot_options options) -> forward_promise_type {
@@ -52,16 +58,16 @@ auto snapshot_handle_value::create_snapshot(const environment::lock& lock, creat
 		.payload = std::move(options.link_record.payload),
 	};
 	auto storage = std::exchange(storage_, nullptr);
-	if (!storage) {
-		throw js::runtime_error{u"Snapshot creator is closed"};
-	}
-	storage->finish(std::move(params), [ resolver = std::move(resolver) ](std::expected<snapshot_blob, js::error_value> result) mutable -> void {
-		if (result) {
-			resolver(*std::move(result));
-		} else {
-			resolver.reject(std::move(result).error());
+	open(storage).finish(
+		std::move(params),
+		[ resolver = std::move(resolver) ](std::expected<snapshot_blob, js::error_value> result) mutable -> void {
+			if (result) {
+				resolver(*std::move(result));
+			} else {
+				resolver.reject(std::move(result).error());
+			}
 		}
-	});
+	);
 	return js::forward{promise};
 }
 
@@ -77,6 +83,24 @@ auto snapshot_handle_value::dispose_async(const environment::lock& lock) -> forw
 	return js::forward{promise};
 }
 
+auto snapshot_handle_value::instantiate_runtime(const environment::lock& lock) -> forward_promise_type {
+	auto& storage = open(storage_);
+	auto [ promise, resolver ] = make_promise(
+		lock,
+		[](const environment::lock& lock, js::iv8::shared_remote<js::iv8::module_record> module_record) -> auto {
+			return js::forward{module_handle::class_template(lock)->construct(lock, std::move(module_record))};
+		}
+	);
+	storage.schedule(
+		[](const snapshot_agent_storage::lock& lock, auto resolver) -> void {
+			auto platform_lock = js::iv8::isolated::platform_isolate_lock{util::slice(lock), *lock};
+			resolver(make_shared_remote(lock, runtime_interface::instantiate_for_snapshot(platform_lock)));
+		},
+		std::move(resolver)
+	);
+	return js::forward{promise};
+}
+
 auto snapshot_handle_value::class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<snapshot_handle_value>> {
 	return lock->class_template(
 		std::type_identity<snapshot_handle_value>{},
@@ -86,6 +110,7 @@ auto snapshot_handle_value::class_template(const environment::lock& lock) -> js:
 			js::class_method{util::str<"compileModule">, std::cw<&snapshot_handle_value::compile_module>},
 			js::class_method{util::str<"createSnapshot">, std::cw<&snapshot_handle_value::create_snapshot>},
 			js::class_method{util::str<"disposeAsync">, std::cw<&snapshot_handle_value::dispose_async>},
+			js::class_method{util::str<"instantiateRuntime">, std::cw<&snapshot_handle_value::instantiate_runtime>},
 			js::class_static{util::str<"create">, &create},
 		}
 	);

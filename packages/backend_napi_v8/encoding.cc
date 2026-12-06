@@ -399,6 +399,10 @@ auto string_reader_handle::class_template(const agent_lock& lock) -> v8::Local<j
 	return lock->environment().class_template(lock, class_definition());
 }
 
+auto string_reader_handle::class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<string_reader_handle>> {
+	return js::iv8::isolated::snapshot_agent::revive(util::slice(lock)).class_template(lock, class_definition());
+}
+
 // string_writer_handle
 auto string_writer_handle::write(const realm_scope& lock, js::forward<v8::Local<v8::String>> input, bool flush, std::optional<uint8_array> destination) -> string_writer_result {
 	auto* isolate = lock.isolate();
@@ -456,6 +460,10 @@ auto string_writer_handle::construct() -> string_writer_handle {
 
 auto string_writer_handle::class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<string_writer_handle>> {
 	return lock->environment().class_template(lock, class_definition());
+}
+
+auto string_writer_handle::class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<string_writer_handle>> {
+	return js::iv8::isolated::snapshot_agent::revive(util::slice(lock)).class_template(lock, class_definition());
 }
 
 } // namespace backend_napi_v8

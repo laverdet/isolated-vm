@@ -69,14 +69,14 @@ class isolate_lock_witness_of
 		auto operator=(isolate_lock_witness_of&&) -> isolate_lock_witness_of& = delete;
 
 		// Downgrade from a context lock, taking its `Implements`
-		template <class Derived, auto DerivedRevive, class... More>
+		template <std::derived_from<Agent> Derived, auto DerivedRevive, class... More>
 		// NOLINTNEXTLINE(google-explicit-constructor)
 		isolate_lock_witness_of(const context_lock_witness_of<Derived, DerivedRevive, More...>& lock) :
 				isolate_lock_witness{lock},
 				isolate_lock_implements<Agent, Implements>{lock}...,
 				agent_{*lock} {}
 
-		template <class Derived, auto DerivedRevive, class... More>
+		template <std::derived_from<Agent> Derived, auto DerivedRevive, class... More>
 		// NOLINTNEXTLINE(google-explicit-constructor)
 		isolate_lock_witness_of(context_lock_witness_of<Derived, DerivedRevive, More...>&& lock) :
 				isolate_lock_witness{lock},
@@ -184,14 +184,14 @@ class context_lock_witness_of
 		auto operator=(context_lock_witness_of&&) -> context_lock_witness_of& = delete;
 
 		// Downgrade to a base agent, taking the `Implements`
-		template <class Derived, auto DerivedRevive, class... More>
+		template <std::derived_from<Agent> Derived, auto DerivedRevive, class... More>
 		// NOLINTNEXTLINE(google-explicit-constructor)
 		context_lock_witness_of(const context_lock_witness_of<Derived, DerivedRevive, More...>& lock) :
 				context_lock_witness{lock},
 				Implements{lock}...,
 				agent_{*lock} {}
 
-		template <class Derived, auto DerivedRevive, class... More>
+		template <std::derived_from<Agent> Derived, auto DerivedRevive, class... More>
 		// NOLINTNEXTLINE(google-explicit-constructor)
 		context_lock_witness_of(context_lock_witness_of<Derived, DerivedRevive, More...>&& lock) :
 				context_lock_witness{lock},

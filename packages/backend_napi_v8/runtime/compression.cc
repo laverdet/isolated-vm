@@ -239,6 +239,10 @@ auto compressor_handle::class_template(const agent_lock& lock) -> v8::Local<js::
 	return lock->environment().class_template(lock, class_definition());
 }
 
+auto compressor_handle::class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<compressor_handle>> {
+	return js::iv8::isolated::snapshot_agent::revive(util::slice(lock)).class_template(lock, class_definition());
+}
+
 // decompressor_handle
 auto decompressor_handle::write(js::local_span<const char> input) -> codec_result {
 	auto output = output_chunk_list{};
@@ -257,6 +261,10 @@ auto decompressor_handle::flush() const -> output_chunk_list::range_type {
 
 auto decompressor_handle::class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<decompressor_handle>> {
 	return lock->environment().class_template(lock, class_definition());
+}
+
+auto decompressor_handle::class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<decompressor_handle>> {
+	return js::iv8::isolated::snapshot_agent::revive(util::slice(lock)).class_template(lock, class_definition());
 }
 
 } // namespace backend_napi_v8

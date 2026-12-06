@@ -210,7 +210,7 @@ template <class Name>
 class_constructor(Name) -> class_constructor<Name, std::nullptr_t>;
 
 // Class instance functions
-// `util::fn` required for member function pointers:
+// `std::fn` required for member function pointers:
 // https://devblogs.microsoft.com/oldnewthing/20040209-00/
 // (otherwise they are `> sizeof(void*)` which would break C-style runtime callbacks)
 export template <class Name, class Function>

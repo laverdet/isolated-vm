@@ -1,6 +1,7 @@
 module backend_napi_v8;
 import :agent;
 import :realm;
+import :runtime;
 import :utility;
 import std;
 import util;
@@ -87,7 +88,10 @@ auto agent_handle_value::create(const environment::lock& lock, std::optional<cre
 			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 			auto* data = block.data() + view.byte_offset();
 			auto slice = js::data_block{bytes.size(), {std::move(block).acquire_ownership(), data}};
-			return snapshot_blob{js::array_buffer{js::share_block, std::move(slice)}};
+			return snapshot_blob{
+				js::array_buffer{js::share_block, std::move(slice)},
+				runtime_interface::snapshot_external_references(),
+			};
 		});
 	};
 

@@ -40,6 +40,8 @@ export class reference_handle {
 		// Runtime [v8] `Reference` class
 		static auto construct(const realm_scope& lock, js::forward<v8::Local<v8::Value>> value) -> reference_handle;
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>>;
+		static auto class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>>;
+		static auto class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>>;
 
 		consteval static auto class_definition() -> auto {
 			return js::class_template{
