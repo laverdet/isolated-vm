@@ -9,4 +9,14 @@ using realm_scope = js::iv8::isolated::realm_scope_of<agent_environment>;
 
 using remote_scope = js::iv8::isolated::platform_realm_scope;
 
+// Like `js::iv8::invoke_externalized_error_scope`, but an operation which terminated the agent is
+// reported as terminated even if another externalize error bubbles out.
+export auto invoke_completion_scope(const auto& lock, const auto& operation) {
+	auto result = js::iv8::invoke_externalized_error_scope(lock, operation);
+	if (lock->executor().is_terminated()) {
+		result.reset();
+	}
+	return result;
+}
+
 } // namespace backend_napi_v8

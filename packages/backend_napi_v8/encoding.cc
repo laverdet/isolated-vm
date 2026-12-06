@@ -342,8 +342,8 @@ auto string_reader_handle::read(const realm_scope& lock, std::span<const char> i
 		if (!ignore_bom_ && input.size() >= bom.size() && std::ranges::equal(input.first(bom.size()), bom)) {
 			input = input.subspan(bom.size());
 		}
-		auto string = js::iv8::unmaybe(v8::String::NewFromUtf8(isolate, input.data(), v8::NewStringType::kNormal, static_cast<int>(input.size())));
-		return js::forward{string};
+		auto view = std::u8string_view{reinterpret_cast<const char8_t*>(input.data()), input.size()};
+		return js::forward{js::transfer_in<v8::Local<v8::String>>(view, lock)};
 	}
 
 	auto output = std::u16string{};

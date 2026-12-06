@@ -1,4 +1,5 @@
 export module v8_js:isolated.memory_policy;
+import :transfer_allocator;
 import std;
 import util;
 import v8;
@@ -11,6 +12,7 @@ export class memory_policy {
 
 	public:
 		struct create_params;
+		class allocator : public v8::ArrayBuffer::Allocator, public transfer_allocator {};
 
 		// NOLINTNEXTLINE(cppcoreguidelines-virtual-class-destructor)
 		class none;
@@ -19,12 +21,11 @@ export class memory_policy {
 
 		virtual auto initialize(v8::Isolate* isolate) -> void = 0;
 		virtual auto make_create_params() -> create_params = 0;
-		// virtual auto check_soft_limit(v8::Isolate* isolate) -> bool = 0;
 		using covariant = util::covariant_value<memory_policy, none, limited>;
 };
 
 struct memory_policy::create_params {
-		std::shared_ptr<v8::ArrayBuffer::Allocator> allocator;
+		std::shared_ptr<memory_policy::allocator> allocator;
 		v8::ResourceConstraints constraints;
 };
 
@@ -32,17 +33,22 @@ class memory_policy::none final : public memory_policy {
 	public:
 		auto initialize(v8::Isolate* isolate) -> void override {};
 		auto make_create_params() -> create_params override;
+
+	private:
+		class allocator;
 };
 
 class memory_policy::limited final : public memory_policy {
 	public:
-		explicit limited(std::size_t memory_limit_bytes) : memory_limit_{memory_limit_bytes} {}
+		explicit limited(std::size_t memory_limit_bytes);
 		auto initialize(v8::Isolate* isolate) -> void override;
 		auto make_create_params() -> create_params override;
 
 	private:
+		class allocator;
+
 		std::size_t memory_limit_;
-		[[nodiscard]] auto near_heap_limit_callback(std::size_t current_heap_limit, std::size_t initial_heap_limit) const -> std::size_t;
+		std::shared_ptr<allocator> allocator_;
 };
 
 } // namespace js::iv8::isolated

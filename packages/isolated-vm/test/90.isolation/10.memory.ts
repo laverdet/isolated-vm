@@ -33,3 +33,54 @@ await test("realm limits", async () => {
 	}
 	assert.ok(realms.length > 0);
 });
+
+await test("array buffer over limit", async () => {
+	await using vm = await makeTestAgent({ memoryLimitBytes: 128 << 20 });
+	// Refused with a RangeError instead of terminating the isolate
+	assert.strictEqual(await vm.unsafeScript(() => {
+		assert.throws(() => new ArrayBuffer(192 << 20), RangeError);
+		return true;
+	}), true);
+	// Retained buffers add up to the limit. 7 fit, with 16mb to spare for the heap.
+	assert.strictEqual(await vm.unsafeScript(() => {
+		const buffers: ArrayBuffer[] = [];
+		assert.throws(() => {
+			for (;;) buffers.push(new ArrayBuffer(16 << 20));
+		}, RangeError);
+		return buffers.length;
+	}), 7);
+});
+
+await test("array buffer garbage", async () => {
+	await using vm = await makeTestAgent({ memoryLimitBytes: 32 << 20 });
+	// Buffers which are dropped are collected to make room for new ones. v8 may keep a couple of
+	// recent ones alive for a while, so these are small relative to the limit.
+	assert.strictEqual(await vm.unsafeScript(() => {
+		let sum = 0;
+		for (let ii = 0; ii < 256; ++ii) {
+			const array = new Uint8Array(4 << 20);
+			array[ii] = 1;
+			sum += array[ii]!;
+		}
+		return sum;
+	}), 256);
+});
+
+await test("external string over limit", async () => {
+	await using vm = await makeTestAgent({ memoryLimitBytes: 64 << 20 });
+	const fn = await vm.defineFunction((string: string) => string.length);
+	// The transfer terminates the agent, which the invocation reports
+	assert.strictEqual(await fn.invoke([ "a".repeat(96 << 20) ]), null);
+	assert.strictEqual(await vm.agent.createRealm(), null);
+});
+
+await test("string over limit", async () => {
+	await using vm = await makeTestAgent({ memoryLimitBytes: 32 << 20 });
+	// The decoded string is reserved on the heap up front, which terminates the agent when it
+	// exceeds the limit
+	assert.strictEqual(await vm.unsafeScript(() => {
+		const bytes = new Uint8Array(24 << 20);
+		const reader = new rt.StringReader("utf-8", false, false);
+		return reader.read(bytes, true)?.length;
+	}), null);
+});

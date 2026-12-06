@@ -81,7 +81,7 @@ auto agent_handle::lock_host() const -> std::shared_ptr<agent_host> {
 // `agent_host`
 agent_host::agent_host(
 	std::shared_ptr<agent_storage> storage,
-	behavior_params params
+	behavior_params&& params
 ) :
 		isolated_platform_agent{util::type_tag::of<agent_host>()},
 		storage_{std::move(storage)},
@@ -96,7 +96,8 @@ agent_host::agent_host(
 		v8::Isolate::CreateParams params;
 		auto memory_params = memory_policy_->make_create_params();
 		params.constraints = memory_params.constraints;
-		params.array_buffer_allocator_shared = std::move(memory_params.allocator);
+		params.array_buffer_allocator_shared = memory_params.allocator;
+		transfer_allocator_ = std::move(memory_params.allocator);
 		if (snapshot_) {
 			params.snapshot_blob = &snapshot_->startup_data();
 			params.external_references = snapshot_->external_references();

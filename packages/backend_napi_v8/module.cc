@@ -139,7 +139,7 @@ auto module_handle::evaluate(const environment::lock& lock, realm_handle* realm,
 			using result_type = std::expected<std::optional<bool>, js::error_value>;
 			auto result = realm_scope_operation(agent, realm, [ & ](const realm_scope& realm) -> auto {
 				auto frame = zone_frame{realm, timeout};
-				return iv8::invoke_externalized_error_scope(realm, [ & ] -> result_type {
+				return invoke_completion_scope(realm, [ & ] -> result_type {
 					return iv8::recovery_frame::invoke([ & ] -> result_type {
 						auto completion = module_record->deref(realm)->evaluate(realm, std::move(on_evaluated));
 						if (completion) {
@@ -204,7 +204,7 @@ auto module_handle::link(const environment::lock& lock, realm_handle* realm, mod
 			remote_module_link_record link_record
 		) -> void {
 			auto result = context_scope_operation(agent, realm->deref(agent), [ & ](const realm_scope& lock) -> auto {
-				return iv8::invoke_externalized_error_scope(lock, [ & ] -> auto {
+				return invoke_completion_scope(lock, [ & ] -> auto {
 					auto module_local = module->deref(lock);
 					auto local_link_record = deref_remote_link_record(lock, std::move(link_record));
 					module_local->link(lock, std::move(local_link_record));

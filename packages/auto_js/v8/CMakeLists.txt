@@ -20,6 +20,7 @@ target_sources(${v8_js}
 		support/lock.cc
 		support/recovery.cc
 		transfer/accept.cc
+		transfer/transfer_allocator.cc
 		value/array_buffer.cc
 		value/array.cc
 		value/fixed_array.cc
@@ -44,6 +45,7 @@ target_sources(${v8_js}
 		support/recovery.h.cc
 		support/unmaybe.cc
 		transfer/accept.h.cc
+		transfer/transfer_allocator.h.cc
 		transfer/transfer_list.cc
 		transfer/visit.cc
 		value/array_buffer.h.cc

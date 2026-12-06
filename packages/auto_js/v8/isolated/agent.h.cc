@@ -74,7 +74,7 @@ export class agent_host
 			public isolated_platform_agent,
 			public std::enable_shared_from_this<agent_host> {
 	protected:
-		explicit agent_host(std::shared_ptr<agent_storage> storage, behavior_params params);
+		explicit agent_host(std::shared_ptr<agent_storage> storage, behavior_params&& params);
 
 	public:
 		~agent_host() override;
@@ -85,7 +85,9 @@ export class agent_host
 		auto make_collected_handle_lock(isolate_lock_witness lock) -> collected_handle_lock;
 		auto make_context() -> v8::Local<v8::Context>;
 		auto make_remote_handle_lock(isolate_lock_witness lock) -> remote_handle_lock;
+		auto memory_policy() -> auto& { return *memory_policy_; }
 		auto scratch_context() -> v8::Local<v8::Context>;
+		auto transfer_allocator() -> const std::shared_ptr<iv8::transfer_allocator>& { return transfer_allocator_; }
 		auto storage() -> auto& { return storage_; }
 		auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> final;
 
@@ -115,6 +117,7 @@ export class agent_host
 		remote_handle_list remote_handle_list_;
 		dispose_callback_type dispose_callback_;
 		reset_handle_type reset_handle_callback_;
+		std::shared_ptr<iv8::transfer_allocator> transfer_allocator_;
 		std::atomic<unsigned> handle_count_;
 		std::optional<double> random_seed_;
 		util::autorelease_pool autorelease_pool_;
@@ -180,7 +183,7 @@ agent_handle_of(agent_host_of<Type>&) -> agent_handle_of<Type>;
 export template <class Type>
 class agent_host_of final : public agent_host {
 	public:
-		explicit agent_host_of(std::shared_ptr<agent_storage> storage, behavior_params params) :
+		explicit agent_host_of(std::shared_ptr<agent_storage> storage, behavior_params&& params) :
 				agent_host{std::move(storage), std::move(params)} {}
 		agent_host_of(const agent_host_of&) = delete;
 		~agent_host_of() override;
@@ -204,6 +207,7 @@ auto agent_handle_of<Type>::schedule(Task task, Args... args) const -> void {
 		scheduler.schedule_client_task(
 			[](util::inplace_stop_token /*stop_token*/, const auto& host, const auto& task, auto&&... args) -> void {
 				auto isolate_lock = isolate_lock_witness::make_witness(host->executor().isolate());
+				auto allocator_scope = iv8::transfer_allocator::scope{host->transfer_allocator()};
 				try {
 					task(lock{isolate_lock, static_cast<agent_host_of<Type>&>(*host)}, std::forward<decltype(args)>(args)...);
 				} catch (const fatal_error& error) {
@@ -222,6 +226,7 @@ auto agent_handle_of<Type>::try_lock(const std::invocable<lock> auto& task) cons
 	using value_type = std::expected<std::invoke_result_t<decltype(task), lock>, bool>;
 	if (auto host = lock_host()) {
 		if (auto isolate_lock = isolate_execution_lock::try_lock(host->executor().isolate())) {
+			auto allocator_scope = iv8::transfer_allocator::scope{host->transfer_allocator()};
 			auto agent_lock = lock{*isolate_lock, static_cast<agent_host_of<Type>&>(*host)};
 			auto [... result ] = util::invoke_elide_pack(task, std::cref(agent_lock));
 			return value_type{std::in_place, std::move(result)...};

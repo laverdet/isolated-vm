@@ -2,11 +2,13 @@ import type { Reference } from "@isolated-vm/experimental";
 import type { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { expectComplete, makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { expectComplete, isBun, makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
 
-// The agent is created with a heap limit much lower than the externalized string. So this would
-// fail if they weren't externalized.
-const memoryLimitBytes = 32 << 20;
+const hasLatin1Detection = { skip: isBun };
+
+// Externalized strings count against the agent's memory limit but live outside of the heap, so
+// `allocate` still has the heap to itself afterwards.
+const memoryLimitBytes = 128 << 20;
 const stringBytes = 96 << 20;
 const allocate = () => {
 	const array: { ii: number }[] = [];
@@ -30,7 +32,7 @@ async function makeRetain(vm: TestAgent) {
 	return expectComplete(await make.invoke([])) as unknown as Reference<Retain>;
 }
 
-await test("large latin1 string is externalized", async () => {
+await test("large latin1 string is externalized", hasLatin1Detection, async () => {
 	await using vm = await makeTestAgent({ memoryLimitBytes });
 	const fn = await makeRetain(vm);
 	const string = "a".repeat(stringBytes);

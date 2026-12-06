@@ -93,7 +93,7 @@ auto zone_handle::detach(const realm_scope& lock, js::forward<v8::Local<js::iv8:
 			// TODO: Errors thrown by a detached task have nowhere to go, and are dropped
 			std::ignore = realm_scope_operation(agent, realm, [ & ](const realm_scope& lock) -> auto {
 				auto frame = zone_frame{lock, timeout};
-				return js::iv8::invoke_externalized_error_scope(lock, [ & ] -> std::monostate {
+				return invoke_completion_scope(lock, [ & ] -> std::monostate {
 					std::ignore = callback->deref(lock)->invoke(lock, std::span<v8::Local<v8::Value>>{});
 					return {};
 				});
