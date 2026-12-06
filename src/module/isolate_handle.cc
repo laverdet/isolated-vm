@@ -8,6 +8,7 @@
 #include "external_copy/external_copy.h"
 #include "lib/lockable.h"
 #include "isolate/allocator.h"
+#include <limits>
 #include "isolate/functor_runners.h"
 #include "isolate/platform_delegate.h"
 #include "isolate/remote_handle.h"
@@ -83,10 +84,16 @@ auto IsolateHandle::New(MaybeLocal<Object> maybe_options) -> unique_ptr<ClassHan
 	if (maybe_options.ToLocal(&options)) {
 
 		// Check memory limits
-		memory_limit = ReadOption<double>(options, "memoryLimit", 128);
-		if (memory_limit < 8) {
+		auto limit = ReadOption<double>(options, "memoryLimit", 128);
+		if(!(limit >= 8)) {
 			throw RuntimeGenericError("`memoryLimit` must be at least 8");
 		}
+
+		if(limit > static_cast<double>(std::numeric_limits<size_t>::max() / (1024 * 1024))) {
+			throw RuntimeGenericError("`memoryLimit` is too large");
+		}
+
+		memory_limit = static_cast<size_t>(limit);
 
 		// Set snapshot
 		auto maybe_snapshot = ReadOption<MaybeLocal<Object>>(options, StringTable::Get().snapshot, {});
