@@ -45,7 +45,7 @@ struct type_pack : std::type_identity<type_pack<Types...>> {
 		template <std::size_t Index>
 		// https://gcc.gnu.org/bugzilla/show_bug.cgi?id=126796
 		[[nodiscard]] consteval auto get() const -> auto {
-			return type_of<hidden_t<Types... [ Index ]>>{};
+			return type_of<hidden_t<Types... [ Index ]>> {};
 		}
 
 		// Find the index of the given type, or `size()` if not found
@@ -86,26 +86,22 @@ struct type_pack : std::type_identity<type_pack<Types...>> {
 
 } // namespace util
 
-namespace std {
-
 // `util::type_pack` destructuring specializations
 template <std::size_t Index, class... Types>
-struct tuple_element<Index, util::type_pack<Types...>> {
+struct std::tuple_element<Index, util::type_pack<Types...>> {
 		using type = util::type_of<util::hidden_t<Types...[ Index ]>>;
 };
 
 template <class... Types>
-struct tuple_size<util::type_pack<Types...>> {
+struct std::tuple_size<util::type_pack<Types...>> {
 		constexpr static auto value = sizeof...(Types);
 };
 
 // `util::type_pack_of` destructuring specializations
 template <std::size_t Index, class... Hidden>
-struct tuple_element<Index, util::type_pack_of<Hidden...>>
-		: tuple_element<Index, util::type_pack<typename Hidden::type...>> {};
+struct std::tuple_element<Index, util::type_pack_of<Hidden...>>
+		: std::tuple_element<Index, util::type_pack<typename Hidden::type...>> {};
 
 template <class... Hidden>
-struct tuple_size<util::type_pack_of<Hidden...>>
-		: tuple_size<util::type_pack<typename Hidden::type...>> {};
-
-} // namespace std
+struct std::tuple_size<util::type_pack_of<Hidden...>>
+		: std::tuple_size<util::type_pack<typename Hidden::type...>> {};

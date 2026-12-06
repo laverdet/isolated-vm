@@ -26,15 +26,13 @@ constexpr auto get(const constexpr_array<Type, Size>& array) -> Type {
 
 } // namespace util
 
-namespace std {
 // `util::constexpr_array` destructuring specializations
 template <std::size_t Index, class Type, std::size_t Size>
-struct tuple_element<Index, util::constexpr_array<Type, Size>> {
+struct std::tuple_element<Index, util::constexpr_array<Type, Size>> {
 		using type = Type;
 };
 
 template <class Type, std::size_t Size>
-struct tuple_size<util::constexpr_array<Type, Size>> {
+struct std::tuple_size<util::constexpr_array<Type, Size>> {
 		constexpr static auto value = Size;
 };
-} // namespace std
