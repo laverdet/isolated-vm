@@ -24,9 +24,11 @@ struct compile_module_options : js::optional_constructible {
 
 struct evaluate_module_options : js::optional_constructible {
 		using js::optional_constructible::optional_constructible;
+		std::optional<forward_callback_type> on_evaluated;
 		std::optional<double> timeout;
 
 		constexpr static auto struct_template = js::struct_template{
+			js::struct_member{util::str<"onEvaluated">, &evaluate_module_options::on_evaluated},
 			js::struct_member{util::str<"timeout">, &evaluate_module_options::timeout},
 		};
 };

@@ -168,14 +168,13 @@ struct accept_v8_value : accept_v8_primitive {
 			return (*this)(tag, visit, js::error_value{subject});
 		}
 
-		// function instantiation (from template)
-		auto operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, v8::Local<v8::FunctionTemplate> subject) const -> v8::Local<iv8::Function>;
-
-		// function instantiation (from native type)
-		auto operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, auto subject) const -> v8::Local<iv8::Function> {
-			auto [ function, length ] = make_free_function<context_lock_witness>(std::move(subject).callback);
-			auto [ callback, data ] = make_callback_storage(witness(), std::move(function));
-			auto fn = unmaybe(v8::Function::New(context_, callback, data, length, v8::ConstructorBehavior::kThrow));
+		// function instantiation
+		template <class Function>
+		auto operator()(this const auto& self, function_prototype_tag /*tag*/, visit_holder /*visit*/, js::free_function<Function> subject)
+			-> v8::Local<iv8::Function> {
+			auto [ function, length ] = make_free_function<decltype(self.witness())>(std::move(subject).callback);
+			auto [ callback, data ] = make_callback_storage(self.witness(), std::move(function));
+			auto fn = unmaybe(v8::Function::New(self.context_, callback, data, length, v8::ConstructorBehavior::kThrow));
 			return v8::Local<v8::Function>{fn}.As<iv8::Function>();
 		}
 
@@ -401,7 +400,8 @@ struct accept_v8_template_with : accept_value_with<Meta, accept_as<v8::Local<v8:
 		}
 
 		// function template
-		auto operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, auto subject) const -> v8::Local<v8::FunctionTemplate> {
+		template <class Function>
+		auto operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, js::free_function<Function> subject) const -> v8::Local<v8::FunctionTemplate> {
 			auto [ function, length ] = make_free_function<Lock>(std::move(subject).callback);
 			auto [ callback, data ] = make_callback_storage(lock_.get(), std::move(function));
 			return v8::FunctionTemplate::New(lock_.get().isolate(), callback, data, v8::Local<v8::Signature>{}, length, v8::ConstructorBehavior::kThrow);

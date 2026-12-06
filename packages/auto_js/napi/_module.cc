@@ -16,6 +16,7 @@ export import :promise;
 export import :reference;
 export import :remote;
 export import :runtime;
+export import :scheduler_callback;
 export import :string_table;
 export import :support.host;
 export import :transfer_list;

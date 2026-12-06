@@ -116,7 +116,7 @@ export namespace Agent {
 	}
 
 	// TODO(docs): Snapshots need a guide: what is captured, how `snapshotModules` hands the
-	// entrypoints back, and the restrictions (no top-level `await`, no capabilities at build time).
+	// entrypoints back, and the restrictions (no capabilities at build time).
 	export interface CreateSnapshotOptions {
 		/**
 		 * Specifiers to compile, link, and evaluate into the snapshot. `realm.snapshotModules` returns
@@ -250,6 +250,9 @@ export namespace Module {
 	) => AbstractModule | undefined | Promise<AbstractModule | undefined>;
 
 	export interface EvaluateOptions extends backend.Module.EvaluateOptions {
+		/** Invoked when, or if, the module's evaluation result settles. */
+		onEvaluated?: ((error: unknown) => void) | undefined;
+
 		/** Same as `Script.RunScriptOptions.timeout`. */
 		timeout?: number | undefined;
 	}
@@ -272,10 +275,11 @@ export interface Module extends AbstractModule {
 	readonly specifier: string | undefined;
 
 	/**
-	 * Runs the module body, and the bodies of any dependencies which have not run yet. A normal
-	 * completion carries no result. Top-level `await` is not supported.
+	 * Evaluates the module and its graph. It returns a completion record of `true` (synchronous
+	 * graph), `undefined` (asynchronous graph), or throw completion. For async graphs, `onEvaluated`
+	 * can wait for module's settlement.
 	 */
-	evaluate: (realm: Realm | null, options?: Module.EvaluateOptions) => Promise<MaybeCompletionOf<unknown>>;
+	evaluate: (realm: Realm | null, options?: Module.EvaluateOptions) => Promise<MaybeCompletionOf<true | undefined>>;
 
 	/**
 	 * Resolves this module's imports, and theirs, through `linker` and instantiates the graph in

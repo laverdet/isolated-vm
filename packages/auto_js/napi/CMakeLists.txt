@@ -58,6 +58,7 @@ target_sources(${napi_js}
 		support/lock.h.cc
 		support/promise.cc
 		support/runtime.h.cc
+		support/scheduler_callback.cc
 		support/string_table.cc
 		support/utility.cc
 		transfer/accept.h.cc

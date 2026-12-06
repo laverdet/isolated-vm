@@ -112,18 +112,41 @@ auto module_handle::evaluate(const environment::lock& lock, realm_handle* realm,
 	if (realm == nullptr) {
 		return js::forward{promise};
 	}
+	// Optional `onEvaluated` callback
+	auto on_evaluated = std::move(options).on_evaluated.transform([ & ](auto callback) -> auto {
+		auto resolve =
+			[ callback = js::napi::scheduler_callback{lock, *callback} ](
+				js::iv8::module_record::expected_value_type completion
+			) mutable -> void {
+			if (completion) {
+				callback();
+			} else {
+				callback(std::unexpect, std::move(completion).error());
+			}
+		};
+		return resolve;
+	});
 	realm->agent().schedule(
 		[ realm = realm->realm(),
 			module_record = module_,
 			timeout = options.timeout ](
 			const agent_handle::lock& agent,
-			auto resolver
+			auto resolver,
+			auto on_evaluated
 		) -> void {
+			// `true` for a synchronous graph, `undefined` for an asynchronous graph, whose outcome
+			// `onEvaluated` reports
+			using result_type = std::expected<std::optional<bool>, js::error_value>;
 			auto result = realm_scope_operation(agent, realm, [ & ](const realm_scope& realm) -> auto {
 				auto frame = zone_frame{realm, timeout};
-				return iv8::invoke_externalized_error_scope(realm, [ & ] -> auto {
-					return iv8::recovery_frame::invoke([ & ] -> auto {
-						return module_record->deref(realm)->evaluate(realm);
+				return iv8::invoke_externalized_error_scope(realm, [ & ] -> result_type {
+					return iv8::recovery_frame::invoke([ & ] -> result_type {
+						auto completion = module_record->deref(realm)->evaluate(realm, std::move(on_evaluated));
+						if (completion) {
+							return std::move(*completion).transform([](js::undefined /*nothing*/) -> std::optional<bool> { return true; });
+						} else {
+							return result_type{std::in_place, std::nullopt};
+						}
 					});
 				});
 			});
@@ -132,7 +155,8 @@ auto module_handle::evaluate(const environment::lock& lock, realm_handle* realm,
 				resolver.resolve(make_completion_record(std::move(expected)));
 			}
 		},
-		std::move(resolver)
+		std::move(resolver),
+		std::move(on_evaluated)
 	);
 	return js::forward{promise};
 }

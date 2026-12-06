@@ -152,19 +152,19 @@ auto module_record::link(context_lock_witness lock) -> void {
 	unmaybe(InstantiateModule(lock.context(), v8_callback));
 }
 
-auto module_record::evaluate(context_lock_witness lock) -> expected_value_type {
-	auto promise = [ & ] -> auto {
+auto module_record::evaluate(context_lock_witness lock) -> std::optional<expected_value_type> {
+	auto promise = [ & ] -> v8::Local<v8::Promise> {
 		auto allow_js = v8::Isolate::AllowJavascriptExecutionScope{lock.isolate()};
-		return unmaybe(Evaluate(lock.context())).As<v8::Promise>();
+		return unmaybe(Evaluate(lock.context()));
 	}();
 	if (IsGraphAsync()) {
-		throw std::runtime_error{"Module is async"};
-	}
-	if (promise->State() == v8::Promise::kRejected) {
-		auto result = promise->Result();
-		return expected_value_type{std::unexpect, externalize_caught_error(lock, result)};
+		return std::nullopt;
 	} else {
-		return expected_value_type{std::in_place};
+		switch (promise->State()) {
+			case v8::Promise::kRejected: return expected_value_type{std::unexpect, externalize_caught_error(lock, promise->Result())};
+			case v8::Promise::kFulfilled: return expected_value_type{std::in_place};
+			default: return std::nullopt;
+		}
 	}
 }
 

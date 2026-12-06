@@ -1,10 +1,11 @@
 declare const Secret: unique symbol;
 export type Secret = typeof Secret;
 
-export type MaybeCompletionOf<Type> =
+export type CompletionOf<Type> =
 	{ complete: true; result: Type } |
-	{ complete: false; error: unknown } |
-	null | undefined;
+	{ complete: false; error: unknown };
+
+export type MaybeCompletionOf<Type> = CompletionOf<Type> | null | undefined;
 
 export namespace Compiler {
 	export interface Location {
@@ -83,6 +84,7 @@ export namespace Module {
 	export type ImportAttributes = Record<string, string>;
 
 	export interface EvaluateOptions {
+		onEvaluated?: ((error: unknown) => void) | undefined;
 		timeout?: number | undefined;
 	}
 
@@ -109,7 +111,7 @@ export class Module {
 	readonly #private;
 	protected constructor(secret: Secret, ...args: unknown[]);
 	_link(realm: Realm | null, linker: Module.LinkRecord): Promise<void>;
-	evaluate(realm: Realm | null, options?: Module.EvaluateOptions): Promise<MaybeCompletionOf<unknown>>;
+	evaluate(realm: Realm | null, options?: Module.EvaluateOptions): Promise<MaybeCompletionOf<true | undefined>>;
 }
 
 export namespace NativeModule {

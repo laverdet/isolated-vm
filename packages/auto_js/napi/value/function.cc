@@ -13,7 +13,7 @@ auto local_for_function::apply(const auto& lock, auto&& args) -> Result {
 
 template <class Result>
 auto local_for_function::call(const auto& lock, auto&&... args) -> Result {
-	auto argv = js::transfer_in_strict<std::array<napi_value, sizeof...(args)>>(std::forward_as_tuple(args...), lock);
+	auto argv = js::transfer_in_strict<std::array<napi_value, sizeof...(args)>>(std::forward_as_tuple(std::forward<decltype(args)>(args)...), lock);
 	return js::transfer_out<Result>(invoke(lock, std::span{argv}), lock);
 }
 

@@ -9,7 +9,7 @@ namespace js::iv8 {
 // After 256 bytes externalized strings tend to beat internalized strings on pure transfer speed.
 // String operations (split, JSON.parse, etc) tend suffer in all cases though. 1kb is a decent
 // cutoff.
-constexpr std::size_t external_string_threshold_bytes = 1'024;
+constexpr std::size_t external_string_threshold_bytes = 1024;
 
 // External memory accounting for externalized strings
 #if V8_HAS_EXTERNAL_MEMORY_ACCOUNTER
@@ -197,11 +197,6 @@ auto accept_v8_value::operator()(error_tag /*tag*/, visit_holder /*visit*/, cons
 		}
 	}()};
 	return js::referenceable_value{error.As<v8::Object>()};
-}
-
-// function
-auto accept_v8_value::operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, v8::Local<v8::FunctionTemplate> subject) const -> v8::Local<iv8::Function> {
-	return unmaybe(subject->GetFunction(context_).As<iv8::Function>());
 }
 
 // data blocks

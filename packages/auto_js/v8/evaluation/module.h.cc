@@ -1,6 +1,7 @@
 module;
 #include "auto_js/gcc_abi_tag.h"
 export module v8_js:evaluation.module_record;
+import :error;
 import :evaluation.origin;
 import :fixed_array;
 import :unmaybe;
@@ -49,7 +50,11 @@ export class module_record : public v8::Module {
 	public:
 		using expected_value_type = std::expected<undefined, js::error_value>;
 
-		auto evaluate(context_lock_witness lock) -> expected_value_type;
+		// Runs the module graph and returns its completion, or `std::nullopt` for pending asynchronous
+		// graphs
+		auto evaluate(context_lock_witness lock) -> std::optional<expected_value_type>;
+		template <class Lock, class Callback>
+		auto evaluate(const Lock& lock, std::optional<Callback> callback) -> std::optional<expected_value_type>;
 		auto link(context_lock_witness lock, module_link_record link_record) -> void;
 		auto link(context_lock_witness lock) -> void;
 		auto requests(context_lock_witness lock) -> std::vector<module_request>;
@@ -87,6 +92,49 @@ export class module_record : public v8::Module {
 };
 
 // ---
+
+template <class Lock, class Callback>
+auto module_record::evaluate(const Lock& lock, std::optional<Callback> callback) -> std::optional<expected_value_type> {
+	auto completion = evaluate(lock);
+	if (callback) {
+		if (completion) {
+			(*callback)(*completion);
+		} else {
+			// `Evaluate` returns the graph's existing top-level promise
+			auto promise = unmaybe(Evaluate(lock.context()));
+			switch (promise->State()) {
+				case v8::Promise::kPending:
+					{
+						auto make_function = [ & ](auto reaction) -> v8::Local<v8::Function> {
+							return js::transfer_in<v8::Local<v8::Function>>(js::free_function{std::move(reaction)}, lock);
+						};
+						auto on_fulfilled = make_function([ callback = *callback ]() mutable -> void {
+							callback(expected_value_type{std::in_place});
+						});
+						auto on_rejected = make_function(
+							[ callback = *std::move(callback) ](
+								context_lock_witness lock,
+								js::forward<v8::Local<v8::Value>> reason
+							) mutable -> void {
+								callback(expected_value_type{std::unexpect, externalize_caught_error(lock, *reason)});
+							}
+						);
+						// `Then` runs PerformPromiseThen (abstract operation) directly
+						auto allow_js = v8::Isolate::AllowJavascriptExecutionScope{lock.isolate()};
+						unmaybe(promise->Then(lock.context(), on_fulfilled, on_rejected));
+					}
+					break;
+				case v8::Promise::kRejected:
+					(*std::move(callback))(expected_value_type{std::unexpect, externalize_caught_error(lock, promise->Result())});
+					break;
+				case v8::Promise::kFulfilled:
+					(*std::move(callback))(expected_value_type{std::in_place});
+					break;
+			}
+		}
+	}
+	return completion;
+}
 
 auto module_record::compile(context_lock_witness lock, auto source_text, iv8::source_origin origin) -> v8::MaybeLocal<module_record> {
 	auto local_source_text = js::transfer_in_strict<v8::Local<v8::String>>(std::move(source_text), lock);

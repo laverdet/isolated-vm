@@ -162,14 +162,13 @@ auto snapshot_agent::finish(snapshot_params params) -> std::expected<snapshot_bl
 			auto result = invoke_externalized_error_scope(lock, [ & ] -> expected_type {
 				for (auto module : roots) {
 					module->link(lock, link_record);
-					if (module->IsGraphAsync()) {
-						return expected_type{std::unexpect, js::type_error{u"Snapshot module is async"}};
-					}
 				}
 				for (auto module : roots) {
-					auto result = module->evaluate(lock);
-					if (!result) {
-						return expected_type{std::unexpect, std::move(result).error()};
+					auto completion = module->evaluate(lock);
+					if (!completion) {
+						throw js::type_error{u"Snapshot module is async"};
+					} else if (!*completion) {
+						return expected_type{std::unexpect, std::move(*completion).error()};
 					}
 				}
 				// Data: [ count, [ module, specifier ]... ]

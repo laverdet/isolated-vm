@@ -19,7 +19,7 @@ const sources: Record<string, string> = {
 	"snapshot:missing": 'import "snapshot:nowhere";',
 	"snapshot:throws": 'throw new Error("snapshot error");',
 	"snapshot:syntax": "export const =;",
-	"snapshot:async": "await 0;",
+	"snapshot:async": 'await undefined; globalThis.asyncResult = "settled";',
 	"snapshot:runtime": `
 		import { clockTime, Zone } from "isolated-vm:runtime";
 		export { Zone };
@@ -113,7 +113,7 @@ await test("snapshot creation errors", async () => {
 		{ message: "Unexpected token '='" });
 	await assert.rejects(
 		Agent.createSnapshot({ entrypoints: [ "snapshot:async" ], linker }),
-		TypeError);
+		{ message: "Snapshot module is async" });
 	await assert.rejects(
 		Agent.createSnapshot({ entrypoints: [ "snapshot:counter" ], linker: () => () => { throw new Error("linker error"); } }),
 		{ message: "linker error" });

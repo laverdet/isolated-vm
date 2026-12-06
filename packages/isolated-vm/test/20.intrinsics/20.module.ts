@@ -1,3 +1,4 @@
+import type { Reference } from "@isolated-vm/experimental";
 import * as assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { Capability } from "@isolated-vm/experimental";
@@ -85,4 +86,75 @@ await test("missing imports", async () => {
 	const left = expectComplete(await vm.agent.compileModule('import { nothing } from "right";'));
 	const right = expectComplete(await vm.agent.compileModule("export {};"));
 	await assert.rejects(left.link(vm.realm, () => right));
+});
+
+await test("onEvaluated with synchronous module", async () => {
+	await using vm = await makeTestAgent();
+	const module = expectComplete(await vm.agent.compileModule("export {};"));
+	await module.link(vm.realm, vm.linker);
+	const onEvaluated = mock.fn<(error: unknown) => void>();
+	assert.equal(expectComplete(await module.evaluate(vm.realm, { onEvaluated })), true);
+	assert.deepEqual(onEvaluated.mock.calls.map(call => call.arguments), [ [ null ] ]);
+});
+
+await test("onEvaluated with top-level await", async () => {
+	await using vm = await makeTestAgent();
+	const module = expectComplete(await vm.agent.compileModule(`
+		const { promise, resolve } = Promise.withResolvers();
+		globalThis.resolve = resolve;
+		globalThis.result = "pending";
+		await promise;
+		globalThis.result = "settled";`));
+	await module.link(vm.realm, vm.linker);
+	const { promise: evaluated, resolve: onEvaluated } = Promise.withResolvers<unknown>();
+	// The synchronous portion completes normally while the module is suspended
+	assert.equal(expectComplete(await module.evaluate(vm.realm, { onEvaluated })), undefined);
+	assert.equal(await vm.copy("result"), "pending");
+	const resolve = await vm.get("resolve") as Reference<() => void>;
+	expectComplete(await resolve.invoke([]));
+	assert.equal(await evaluated, null);
+	assert.equal(await vm.copy("result"), "settled");
+});
+
+await test("onEvaluated with rejected top-level await", async () => {
+	await using vm = await makeTestAgent();
+	const module = expectComplete(await vm.agent.compileModule(`
+		const { promise, reject } = Promise.withResolvers();
+		globalThis.reject = () => reject(new Error("later"));
+		await promise;`));
+	await module.link(vm.realm, vm.linker);
+	const { promise: evaluated, resolve: onEvaluated } = Promise.withResolvers<unknown>();
+	assert.equal(expectComplete(await module.evaluate(vm.realm, { onEvaluated })), undefined);
+	const reject = await vm.get("reject") as Reference<() => void>;
+	expectComplete(await reject.invoke([]));
+	const error = await evaluated as Error;
+	assert.equal(error.message, "later");
+});
+
+await test("onEvaluated with settled top-level await", async () => {
+	await using vm = await makeTestAgent();
+	const module = expectComplete(await vm.agent.compileModule('await undefined; throw new Error("settled");'));
+	await module.link(vm.realm, vm.linker);
+	const { promise: evaluated, resolve: onEvaluated } = Promise.withResolvers<unknown>();
+	// The graph settles in a microtask, so the throw is reported by `onEvaluated` alone
+	assert.equal(expectComplete(await module.evaluate(vm.realm, { onEvaluated })), undefined);
+	const error = await evaluated as Error;
+	assert.equal(error.message, "settled");
+});
+
+await test("top-level await without onEvaluated", async () => {
+	await using vm = await makeTestAgent();
+	const module = expectComplete(await vm.agent.compileModule("await new Promise(() => {});"));
+	await module.link(vm.realm, vm.linker);
+	assert.equal(expectComplete(await module.evaluate(vm.realm)), undefined);
+});
+
+await test("onEvaluated is abandoned with the agent", async () => {
+	const vm = await makeTestAgent();
+	const module = expectComplete(await vm.agent.compileModule("await new Promise(() => {});"));
+	await module.link(vm.realm, vm.linker);
+	const onEvaluated = mock.fn<(error: unknown) => void>();
+	expectComplete(await module.evaluate(vm.realm, { onEvaluated }));
+	await vm.agent.disposeAsync();
+	assert.equal(onEvaluated.mock.callCount(), 0);
 });

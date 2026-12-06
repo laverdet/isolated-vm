@@ -201,8 +201,8 @@ struct accept_napi_value : accept_basic_napi_value {
 		using accept_basic_napi_value::operator();
 
 		// function
-		template <class Callback>
-		auto operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, js::free_function<Callback> subject) const -> local_of<function_tag> {
+		template <class Function>
+		auto operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, js::free_function<Function> subject) const -> local_of<function_tag> {
 			return local_of<function_tag>::make(lock(), std::forward<decltype(subject)>(subject));
 		}
 
