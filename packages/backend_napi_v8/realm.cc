@@ -66,6 +66,11 @@ auto realm_handle::create_capability(const environment::lock& lock, capability_i
 	return module_handle::create_capability(lock, *this, std::move(capability_interface), std::move(options));
 }
 
+auto realm_handle::release() -> void {
+	[[maybe_unused]] auto agent = std::move(agent_);
+	[[maybe_unused]] auto realm = std::move(realm_);
+}
+
 auto realm_handle::snapshot_modules(const environment::lock& lock) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(
 		lock,
@@ -126,6 +131,7 @@ auto realm_handle::class_template(const environment::lock& lock) -> js::napi::lo
 			js::class_constructor{util::str<"Realm">},
 			js::class_method{util::str<"acquireGlobalObject">, std::cw<&realm_handle::acquire_global_object>},
 			js::class_method{util::str<"createCapability">, std::cw<&realm_handle::create_capability>},
+			js::class_method{util::str<"release">, std::cw<&realm_handle::release>},
 			js::class_method{util::str<"snapshotModules">, std::cw<&realm_handle::snapshot_modules>},
 		}
 	);

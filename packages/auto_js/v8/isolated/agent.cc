@@ -139,9 +139,11 @@ auto agent_host::destroy_handles(std::function_ref<auto(isolate_lock_witness) no
 }
 
 auto agent_host::make_context() -> v8::Local<v8::Context> {
-	return with_random_seed(random_seed_, [ & ] -> auto {
-		return v8::Context::New(executor_.isolate());
-	});
+	if (scratch_context_issued_) {
+		scratch_context_.Reset();
+	}
+	scratch_context_issued_ = true;
+	return scratch_context();
 }
 
 auto agent_host::make_collected_handle_lock(isolate_lock_witness lock) -> collected_handle_lock {
@@ -165,9 +167,16 @@ auto agent_host::remote_expiration_callback(expired_remote_type remote) noexcept
 
 auto agent_host::scratch_context() -> v8::Local<v8::Context> {
 	if (scratch_context_.IsEmpty()) {
-		auto context = make_context();
+		auto context = with_random_seed(random_seed_, [ & ] -> auto {
+			return v8::Context::New(executor_.isolate());
+		});
 		scratch_context_.Reset(executor_.isolate(), context);
-		scratch_context_.SetWeak();
+		constexpr auto callback = [](const v8::WeakCallbackInfo<agent_host>& info) -> void {
+			auto& agent = *info.GetParameter();
+			agent.scratch_context_.Reset();
+			agent.scratch_context_issued_ = false;
+		};
+		scratch_context_.SetWeak(this, callback, v8::WeakCallbackType::kParameter);
 		return context;
 	} else {
 		return scratch_context_.Get(executor_.isolate());

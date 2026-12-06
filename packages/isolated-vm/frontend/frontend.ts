@@ -140,10 +140,7 @@ export interface CompilerAgent {
  * A v8 isolate. Everything created from an agent belongs to it and is invalid once the agent is
  * disposed. Dispose agents when you are done with them; `await using` does this for you.
  */
-export interface Agent extends backend.Agent, CompilerAgent {
-	/** Same as `disposeAsync`, for `await using`. */
-	[Symbol.asyncDispose]: () => Promise<void>;
-
+export interface Agent extends backend.Agent, CompilerAgent, AsyncDisposable {
 	/** Compiles a module from source text. Syntax errors arrive as a throw completion. */
 	compileModule: (code: string, options?: Compiler.CompileModuleOptions) => Promise<MaybeCompletionOf<Module>>;
 
@@ -332,7 +329,7 @@ export namespace Realm {
  * A global object and a set of built-ins. The `Agent` is the security and resource boundary;
  * realms within one agent share its thread, heap, and limits.
  */
-export interface Realm extends backend.Realm {
+export interface Realm extends backend.Realm, Disposable {
 	/** Reference to this realm's `globalThis`. */
 	acquireGlobalObject: () => Promise<Reference<Record<string, unknown>>>;
 
@@ -341,6 +338,9 @@ export interface Realm extends backend.Realm {
 	 * used again.
 	 */
 	createCapability: (capability: Realm.CapabilityInterface, options: Realm.CreateCapabilityOptions) => Promise<AbstractModule | null>;
+
+	/** Releases this reference to the context. */
+	release: () => void;
 
 	/**
 	 * Modules evaluated into the agent's snapshot, as `[ specifier, module ]` pairs in `entrypoints`

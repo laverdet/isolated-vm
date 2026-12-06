@@ -142,6 +142,7 @@ export class Realm {
 	protected constructor(secret: Secret, ...args: unknown[]);
 	acquireGlobalObject(): Promise<Reference>;
 	createCapability(capability: Realm.CapabilityInterface, options: Realm.CreateCapabilityOptions): Promise<Module | null>;
+	release(): void;
 	snapshotModules(): Promise<[ specifier: string, module: Module ][] | null>;
 }
 

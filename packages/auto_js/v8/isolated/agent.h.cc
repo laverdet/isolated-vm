@@ -120,6 +120,7 @@ export class agent_host
 		util::autorelease_pool autorelease_pool_;
 		v8::Global<v8::Context> scratch_context_;
 		behavior_params::fatal_error_callback_type on_fatal_error_;
+		bool scratch_context_issued_ = false;
 };
 
 // An `agent_lock_of` is a simple holder for an `agent_host_of` which proves that we are executing
