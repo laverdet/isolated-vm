@@ -79,7 +79,7 @@ export class module_handle {
 		static auto create_capability(const environment::lock& lock, realm_handle& realm, capability_interface_type capability_interface, create_capability_options options) -> forward_promise_type;
 
 	private:
-		static auto compile_source(const remote_scope& lock, js::string_t source_text, compile_module_options options) -> std::expected<module_handle, js::error_value>;
+		static auto compile_source(const remote_scope& lock, js::string_t source_text, compile_module_options options) -> module_handle;
 
 		js::iv8::shared_remote<js::iv8::module_record> module_;
 		std::optional<std::u16string> specifier_;
@@ -111,9 +111,20 @@ auto module_handle::compile(
 			js::string_t source_text,
 			compile_module_options options
 		) -> void {
-			resolver(context_scope_operation(lock, lock->scratch_context(), [ & ](const remote_scope& lock) -> auto {
-				return compile_source(lock, std::move(source_text), std::move(options));
-			}));
+			auto result = context_scope_operation(lock, lock->scratch_context(), [ & ](const remote_scope& lock) -> auto {
+				return js::iv8::invoke_externalized_error_scope(lock, [ & ] -> module_handle {
+					return compile_source(lock, std::move(source_text), std::move(options));
+				});
+			});
+			// The snapshot agent can't be terminated
+			if constexpr (requires { lock->executor(); }) {
+				if (lock->executor().is_terminated()) {
+					return;
+				}
+			}
+			if (result) {
+				resolver(std::move(*result));
+			}
 		},
 		std::move(resolver),
 		std::move(source_text),

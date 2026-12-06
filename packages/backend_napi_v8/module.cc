@@ -18,17 +18,13 @@ module_handle::module_handle(
 		specifier_{std::move(specifier)},
 		requests_{std::move(requests)} {}
 
-auto module_handle::compile_source(const remote_scope& lock, js::string_t source_text, compile_module_options options) -> std::expected<module_handle, js::error_value> {
+auto module_handle::compile_source(const remote_scope& lock, js::string_t source_text, compile_module_options options) -> module_handle {
 	auto origin = std::move(options).origin.value_or(js::iv8::source_origin{});
 	auto specifier = origin.name;
-	auto maybe_module = iv8::unmaybe_one(lock, [ & ] -> v8::MaybeLocal<js::iv8::module_record> {
-		return js::iv8::module_record::compile(lock, std::move(source_text), std::move(origin));
-	});
-	return std::move(maybe_module).transform([ & ](v8::Local<js::iv8::module_record> module_record) -> auto {
-		auto shared_module = make_shared_remote(lock, module_record);
-		auto requests = module_record->requests(lock);
-		return module_handle{shared_module, std::move(specifier), std::move(requests)};
-	});
+	auto module_record = iv8::unmaybe(js::iv8::module_record::compile(lock, std::move(source_text), std::move(origin)));
+	auto shared_module = make_shared_remote(lock, module_record);
+	auto requests = module_record->requests(lock);
+	return module_handle{shared_module, std::move(specifier), std::move(requests)};
 }
 
 auto module_handle::create_capability(

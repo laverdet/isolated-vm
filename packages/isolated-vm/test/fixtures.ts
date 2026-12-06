@@ -52,8 +52,12 @@ export class TestAgent implements AsyncDisposable {
 		const options = typeof first === "function" ? undefined : first;
 		const [ code, ...args ] = typeof first === "function" ? [ first, ...rest ] : rest;
 		const source = `(${String(code)})(${args.map(arg => JSON.stringify(arg)).join(",")})`;
-		const script = expectComplete(await this.agent.compileScript(source));
-		const completion = await script.run(this.realm, options);
+		// Compilation reports `null` too when the agent was terminated in the meantime
+		const compiled = await this.agent.compileScript(source);
+		if (compiled === null) {
+			return null;
+		}
+		const completion = await expectComplete(compiled).run(this.realm, options);
 		return completion === null ? null : expectComplete(completion);
 	}
 

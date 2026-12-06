@@ -74,6 +74,14 @@ await test("external string over limit", async () => {
 	assert.strictEqual(await vm.agent.createRealm(), null);
 });
 
+await test("source over limit", async () => {
+	await using vm = await makeTestAgent({ memoryLimitBytes: 8 << 20 });
+	// The source is transferred into the agent before it is compiled
+	assert.strictEqual(await vm.agent.compileScript("~".repeat(16 << 20)), null);
+	await using vm2 = await makeTestAgent({ memoryLimitBytes: 8 << 20 });
+	assert.strictEqual(await vm2.agent.compileModule("~".repeat(16 << 20)), null);
+});
+
 await test("string over limit", async () => {
 	await using vm = await makeTestAgent({ memoryLimitBytes: 32 << 20 });
 	// The decoded string is reserved on the heap up front, which terminates the agent when it

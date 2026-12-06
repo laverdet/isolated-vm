@@ -32,14 +32,14 @@ auto script_handle::compile_script(const environment::lock& lock, agent_handle& 
 		) -> void {
 			auto origin = std::move(options).origin.value_or(js::iv8::source_origin{});
 			auto maybe_script = context_scope_operation(agent, agent->scratch_context(), [ & ](const realm_scope& lock) -> auto {
-				auto maybe_script = iv8::unmaybe_one(lock, [ & ] -> v8::MaybeLocal<js::iv8::script> {
-					return js::iv8::script::compile(util::slice(lock), std::move(code_string), std::move(origin));
-				});
-				return maybe_script.transform([ & ](v8::Local<js::iv8::script> script) -> auto {
+				return invoke_completion_scope(lock, [ & ] -> script_handle {
+					auto script = iv8::unmaybe(js::iv8::script::compile(util::slice(lock), std::move(code_string), std::move(origin)));
 					return script_handle{make_shared_remote(lock, script)};
 				});
 			});
-			resolver(std::move(maybe_script));
+			if (maybe_script) {
+				resolver(std::move(*maybe_script));
+			}
 		},
 		std::move(resolver),
 		std::move(code_string),
