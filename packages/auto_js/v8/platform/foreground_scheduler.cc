@@ -10,6 +10,9 @@ import v8;
 
 namespace js::iv8::platform {
 
+// Reserve 64kb of stack space for JavaScript invoking into C++
+constexpr auto reserved_native_stack_size = 64UL << 10;
+
 inline thread_local const void* current_foreground_scheduler = nullptr;
 
 template <class Queue>
@@ -122,7 +125,9 @@ auto foreground_scheduler<Queue>::run(auto& lock, runner_thread& thread, util::i
 				this->run_task(lock, *std::move(task));
 			} else {
 				this->run_task(lock, *std::move(task), [ & ](util::inplace_stop_token token, task_entry_type& task) {
-					auto isolate_lock = isolate_execution_lock(lock->isolate);
+					auto* isolate = lock->isolate;
+					auto isolate_lock = isolate_execution_lock(isolate);
+					isolate->SetStackLimit(util::thread_stack_bounds::get().low + reserved_native_stack_size);
 					task(token);
 				});
 			}
