@@ -55,6 +55,7 @@ export class agent_storage {
 		static auto release(std::shared_ptr<agent_storage> storage) -> void;
 
 	private:
+		friend isolated::cluster;
 		using intrusive_safe_mode = boost::intrusive::link_mode<boost::intrusive::safe_link>;
 		using intrusive_list_hook = boost::intrusive::list_member_hook<intrusive_safe_mode>;
 
@@ -62,6 +63,8 @@ export class agent_storage {
 		std::reference_wrapper<isolated::cluster> cluster_;
 		v8::IsolateGroup isolate_group_;
 		platform::foreground_runner foreground_runner_;
+		// Used only by `cluster.cc`
+		std::weak_ptr<agent_host> host_;
 
 	public:
 		using intrusive_hook = boost::intrusive::member_hook<agent_storage, intrusive_list_hook, &agent_storage::list_hook_>;
@@ -87,6 +90,7 @@ export class agent_host
 		auto make_remote_handle_lock(isolate_lock_witness lock) -> remote_handle_lock;
 		auto memory_policy() -> auto& { return *memory_policy_; }
 		auto scratch_context() -> v8::Local<v8::Context>;
+		auto sever() -> bool;
 		auto transfer_allocator() -> const std::shared_ptr<iv8::transfer_allocator>& { return transfer_allocator_; }
 		auto storage() -> auto& { return storage_; }
 		auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> final;

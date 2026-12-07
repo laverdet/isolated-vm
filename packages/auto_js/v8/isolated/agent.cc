@@ -30,7 +30,10 @@ auto agent_storage::release(std::shared_ptr<agent_storage> storage) -> void {
 agent_handle::agent_handle(agent_host& host, std::weak_ptr<agent_host> weak_host) :
 		host_{std::move(weak_host)} {
 	if (host.handle_count_.fetch_add(1, std::memory_order_relaxed) == 0) {
-		host.self_handle_.store(host_.lock(), std::memory_order_relaxed);
+		// A terminated host will not be retained
+		if (!host.executor_.is_terminated()) {
+			host.self_handle_.store(host_.lock(), std::memory_order_relaxed);
+		}
 	}
 }
 
@@ -61,9 +64,7 @@ auto agent_handle::dispose(dispose_callback_type after_callback) -> void {
 	if (auto host = host_.lock()) {
 		assert(!host->dispose_callback_);
 		host->dispose_callback_ = std::move(after_callback);
-		auto terminated = host->executor_.terminate();
-		host->self_handle_.store(nullptr, std::memory_order_release);
-		if (!terminated) {
+		if (!host->sever()) {
 			auto dispose_callback = std::exchange(host->dispose_callback_, {});
 			dispose_callback();
 		}
@@ -185,6 +186,12 @@ auto agent_host::scratch_context() -> v8::Local<v8::Context> {
 	}
 }
 
+auto agent_host::sever() -> bool {
+	auto terminated = executor_.terminate();
+	self_handle_.store(nullptr, std::memory_order_release);
+	return terminated;
+}
+
 auto agent_host::begin_tick() -> void {
 	std::visit([](auto& clock) -> void { clock.begin_tick(); }, clock_);
 }
@@ -212,7 +219,7 @@ auto agent_host::abandon_for_fatal(const std::shared_ptr<agent_host>& host, cons
 	scheduler.terminate();
 	// Retain the `shared_ptr` forever
 	std::ignore = util::release_shared_ptr_control_block(host);
-	host->storage_->cluster().retain_for_fatal();
+	host->storage_->cluster().retain_for_fatal(*host->storage_);
 	// Release the isolate before notifying the client, since the client may respond with `dispose()`
 	auto was_terminated = host->executor_.abandon_for_fatal();
 	// Clear out shared references

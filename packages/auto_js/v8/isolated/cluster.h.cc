@@ -9,13 +9,15 @@ import util;
 
 namespace js::iv8::isolated {
 
-export class cluster {
+// "Cluster" as described in the specification. Owns all isolated agents in a process.
+export class cluster : util::non_moveable {
 	public:
-		using synchronize_destroy = std::function_ref<auto(std::any)->void>;
+		using synchronize_collect = std::function_ref<auto()->void>;
 
-		explicit cluster(synchronize_destroy destroy, unsigned concurrency) :
-				destroy_{destroy},
-				platform_{isolated_platform::acquire(concurrency)} {}
+		explicit cluster(synchronize_collect collect, unsigned concurrency) :
+				platform_{isolated_platform::acquire(concurrency)},
+				registry_{collect} {}
+		~cluster();
 
 		auto foreground_thread_cache() -> platform::thread_cache& {
 			return platform_.get<isolated_platform>().foreground_thread_cache();
@@ -24,17 +26,28 @@ export class cluster {
 		template <class Environment>
 		auto make_agent(std::type_identity<Environment> environment, behavior_params params, auto callback) -> void;
 		auto make_snapshot_agent(external_references references, std::invocable<std::shared_ptr<snapshot_agent_storage>> auto callback) -> void;
+		auto attach_host(agent_storage& storage, const std::shared_ptr<agent_host>& host) -> void;
+		auto collect() -> void;
 		auto release_agent_storage(std::shared_ptr<agent_storage> storage) -> void;
-		auto retain_for_fatal() -> void;
+		auto retain_for_fatal(agent_storage& storage) -> void;
 
 	private:
 		using intrusive_no_size = boost::intrusive::constant_time_size<false>;
 		using agent_storage_list_type = boost::intrusive::list<agent_storage, intrusive_no_size, agent_storage::intrusive_hook>;
+		struct registry {
+				explicit registry(synchronize_collect collect) : collect{collect} {}
+
+				// Cleared by the destructor, after which it collects the orphans itself
+				std::optional<synchronize_collect> collect;
+				agent_storage_list_type agents;
+				// Storage released on its own foreground thread, which can't join itself
+				std::vector<std::shared_ptr<agent_storage>> orphans;
+		};
 		auto acquire_agent_storage() -> std::shared_ptr<agent_storage>;
 
-		synchronize_destroy destroy_;
-		util::lockable<agent_storage_list_type> agent_storage_;
+		// Order matters
 		platform::platform_handle platform_;
+		util::lockable_with<registry, {.notifiable = true}> registry_;
 };
 
 // ---
@@ -51,6 +64,7 @@ auto cluster::make_agent(std::type_identity<Environment> /*environment*/, behavi
 			auto callback
 		) -> auto {
 			auto host = std::make_shared<agent_host_of<Environment>>(std::move(storage), std::move(params));
+			host->storage()->cluster().attach_host(*host->storage(), host);
 			auto isolate_lock = isolate_execution_lock{host->executor().isolate()};
 			auto allocator_scope = iv8::transfer_allocator::scope{host->transfer_allocator()};
 			auto lock = agent_lock_of{isolate_lock, *host};

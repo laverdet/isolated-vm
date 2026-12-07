@@ -66,8 +66,7 @@ export class environment
 		explicit environment(napi_env env);
 
 		auto cluster() -> iv8::isolated::cluster& { return cluster_; }
-		// NOLINTNEXTLINE(performance-unnecessary-value-param)
-		auto destroy_orphan_scheduler(std::any isolate_scheduler) -> void;
+		auto collect_orphans() -> void;
 
 	private:
 		iv8::isolated::cluster cluster_;

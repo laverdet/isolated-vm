@@ -21,7 +21,9 @@ auto invoke0(auto(function)(Params...)->napi_status, auto&&... args) -> void
 	// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
 	switch (function(std::forward<decltype(args)>(args)...)) {
 		case napi_ok: return;
-		case napi_pending_exception: throw napi::pending_error{};
+		case napi_pending_exception:
+		case napi_cannot_run_js:
+			throw napi::pending_error{};
 		default: throw std::runtime_error{"napi dispatch error"};
 	}
 }
@@ -32,7 +34,9 @@ export template <class... Params>
 	requires std::invocable<decltype(function), decltype(args)...> {
 	switch (function(std::forward<decltype(args)>(args)...)) {
 		case napi_ok: return true;
-		case napi_pending_exception: return false;
+		case napi_pending_exception:
+		case napi_cannot_run_js:
+			return false;
 		default: throw std::runtime_error{"napi dispatch error"};
 	}
 }
