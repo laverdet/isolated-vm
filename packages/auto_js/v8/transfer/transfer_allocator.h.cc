@@ -12,10 +12,10 @@ export class transfer_allocator {
 		class scope;
 
 		virtual ~transfer_allocator() = default;
-		// Heap memory which is about to be allocated. Returns `false` if it would exceed the limit.
-		[[nodiscard]] virtual auto reserve(v8::Isolate* isolate, std::size_t bytes) -> bool = 0;
 		// Externally accounted memory
-		[[nodiscard]] virtual auto acquire_external(v8::Isolate* isolate, std::size_t bytes) -> bool = 0;
+		[[nodiscard]] virtual auto acquire_external(std::size_t bytes) -> bool = 0;
+		// Heap memory which is about to be allocated. Returns `false` if it would exceed the limit.
+		[[nodiscard]] virtual auto reserve(std::size_t bytes) -> bool = 0;
 		virtual auto release_external(std::size_t bytes) -> void = 0;
 
 		static auto current() -> const std::shared_ptr<transfer_allocator>&;

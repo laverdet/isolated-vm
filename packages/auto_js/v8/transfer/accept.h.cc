@@ -2,6 +2,7 @@ export module v8_js:accept;
 import :callback_storage;
 import :handle.value;
 import :hash;
+import :transfer_allocator;
 import :value;
 import auto_js;
 import std;
@@ -13,6 +14,25 @@ namespace js::iv8 {
 // Forward declaration from :callback
 template <class Lock>
 constexpr auto make_free_function(auto function);
+
+// Heap size reserved per element of an dictionary or list
+constexpr std::size_t heap_entry_estimate_bytes = 32;
+
+auto reserve_heap_for_range(const auto& range) {
+	constexpr auto reserve = [](std::size_t bytes) -> void {
+		const auto& allocator = transfer_allocator::current();
+		if (allocator && !allocator->reserve(bytes)) {
+			throw js::range_error{u"Memory limit exceeded"};
+		}
+	};
+	auto [... size ] = util::maybe_range_size(range);
+	if constexpr (sizeof...(size) == 0) {
+		return [ reserve ]() -> void { reserve(heap_entry_estimate_bytes); };
+	} else {
+		reserve((size * heap_entry_estimate_bytes)...);
+		return []() -> void {};
+	}
+}
 
 // Reference acceptor
 struct reaccept_v8_value {
@@ -188,7 +208,10 @@ struct accept_v8_value : accept_v8_primitive {
 				v8::Array::New(self.isolate()),
 				std::forward_as_tuple(self, visit, std::forward<decltype(subject)>(subject)),
 				[](v8::Local<v8::Array> array, auto& self, auto& visit, auto /*&&*/ subject) -> void {
-					for (auto&& [ key, value ] : util::into_range(std::forward<decltype(subject)>(subject))) {
+					auto&& range = util::into_range(std::forward<decltype(subject)>(subject));
+					auto reserve = reserve_heap_for_range(range);
+					for (auto&& [ key, value ] : std::forward<decltype(range)>(range)) {
+						reserve();
 						// nb: 'first' must run before 'second'
 						auto name = visit.first(std::forward<decltype(key)>(key), self);
 						auto item = visit.second(std::forward<decltype(value)>(value), self);
@@ -206,8 +229,11 @@ struct accept_v8_value : accept_v8_primitive {
 				v8::Array::New(self.isolate(), size...),
 				std::forward_as_tuple(self, visit, std::forward<decltype(subject)>(subject)),
 				[](v8::Local<v8::Array> array, auto& self, auto& visit, auto /*&&*/ subject) -> void {
+					auto&& range = util::into_range(std::forward<decltype(subject)>(subject));
+					auto reserve = reserve_heap_for_range(range);
 					std::uint32_t ii = 0;
-					for (auto&& element : util::into_range(std::forward<decltype(subject)>(subject))) {
+					for (auto&& element : std::forward<decltype(range)>(range)) {
+						reserve();
 						auto item = visit(std::forward<decltype(element)>(element), self);
 						unmaybe(array->Set(self.context_, ii++, item));
 					}
@@ -236,7 +262,10 @@ struct accept_v8_value : accept_v8_primitive {
 				v8::Object::New(self.isolate()),
 				std::forward_as_tuple(self, visit, std::forward<decltype(subject)>(subject)),
 				[](v8::Local<v8::Object> object, auto& self, auto& visit, auto /*&&*/ subject) -> void {
-					for (auto&& [ key, value ] : util::into_range(std::forward<decltype(subject)>(subject))) {
+					auto&& range = util::into_range(std::forward<decltype(subject)>(subject));
+					auto reserve = reserve_heap_for_range(range);
+					for (auto&& [ key, value ] : std::forward<decltype(range)>(range)) {
+						reserve();
 						// nb: 'first' must run before 'second'
 						auto name = visit.first(std::forward<decltype(key)>(key), self);
 						auto item = visit.second(std::forward<decltype(value)>(value), self);

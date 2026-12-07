@@ -82,6 +82,14 @@ await test("source over limit", async () => {
 	assert.strictEqual(await vm2.agent.compileModule("~".repeat(16 << 20)), null);
 });
 
+await test("object graph over limit", async () => {
+	await using vm = await makeTestAgent({ memoryLimitBytes: 8 << 20 });
+	const fn = await vm.defineFunction((value: unknown[]) => value.length);
+	const value = Array.from({ length: 4e5 }, (_, ii) => ({ ii }));
+	assert.strictEqual(await fn.invoke([ value ]), null);
+	assert.strictEqual(await vm.agent.createRealm(), null);
+});
+
 await test("string over limit", async () => {
 	await using vm = await makeTestAgent({ memoryLimitBytes: 32 << 20 });
 	// The decoded string is reserved on the heap up front, which terminates the agent when it

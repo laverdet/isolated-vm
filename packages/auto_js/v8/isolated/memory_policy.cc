@@ -12,8 +12,8 @@ class memory_policy::none::allocator final : public memory_policy::allocator {
 		auto Allocate(std::size_t length) -> void* final;
 		auto AllocateUninitialized(std::size_t length) -> void* final;
 		auto Free(void* data, std::size_t length) -> void final;
-		[[nodiscard]] auto reserve(v8::Isolate* /*isolate*/, std::size_t /*bytes*/) -> bool final { return true; }
-		[[nodiscard]] auto acquire_external(v8::Isolate* /*isolate*/, std::size_t /*bytes*/) -> bool final { return true; }
+		[[nodiscard]] auto acquire_external(std::size_t /*bytes*/) -> bool final { return true; }
+		[[nodiscard]] auto reserve(std::size_t /*bytes*/) -> bool final { return true; }
 		auto release_external(std::size_t /*bytes*/) -> void final {}
 };
 
@@ -46,7 +46,8 @@ auto memory_policy::none::make_create_params() -> create_params {
 class memory_policy::limited::allocator final : public memory_policy::allocator {
 	public:
 		explicit allocator(std::size_t memory_limit) : memory_limit_{memory_limit} {}
-		auto initialize(v8::Isolate* isolate) -> void;
+		auto initialize(executor& executor) -> void;
+		auto disposed() -> void;
 
 		// v8::ArrayBuffer::Allocator
 		auto Allocate(std::size_t length) -> void* final {
@@ -66,8 +67,8 @@ class memory_policy::limited::allocator final : public memory_policy::allocator 
 		}
 
 		// transfer_allocator
-		[[nodiscard]] auto reserve(v8::Isolate* isolate, std::size_t bytes) -> bool final;
-		[[nodiscard]] auto acquire_external(v8::Isolate* isolate, std::size_t bytes) -> bool final;
+		[[nodiscard]] auto acquire_external(std::size_t bytes) -> bool final;
+		[[nodiscard]] auto reserve(std::size_t bytes) -> bool final;
 		auto release_external(std::size_t bytes) -> void final;
 
 	private:
@@ -85,11 +86,12 @@ class memory_policy::limited::allocator final : public memory_policy::allocator 
 		}
 
 		[[nodiscard]] auto fits(std::size_t bytes) const -> bool;
-		[[nodiscard]] auto fits_or_collect(v8::Isolate* isolate, std::size_t bytes) -> bool;
+		[[nodiscard]] auto fits_or_collect(std::size_t bytes) -> bool;
 		auto add_external(std::size_t bytes) -> void;
 		auto gc_epilogue(v8::Isolate* isolate, v8::GCType type, v8::GCCallbackFlags flags) -> void;
 		[[nodiscard]] auto near_heap_limit_callback(std::size_t current_heap_limit, std::size_t initial_heap_limit) const -> std::size_t;
 
+		executor* executor_ = nullptr;
 		std::size_t memory_limit_;
 		// used heap size as of the last gc
 		std::size_t heap_size_ = 0;
@@ -101,7 +103,9 @@ class memory_policy::limited::allocator final : public memory_policy::allocator 
 		std::atomic<std::size_t> external_ = 0;
 };
 
-auto memory_policy::limited::allocator::initialize(v8::Isolate* isolate) -> void {
+auto memory_policy::limited::allocator::initialize(executor& executor) -> void {
+	executor_ = &executor;
+	auto* isolate = executor.isolate();
 	auto near_heap_limit = util::c_function_ref<v8::NearHeapLimitCallback>{std::cw<&allocator::near_heap_limit_callback>, *this};
 	isolate->AddNearHeapLimitCallback(near_heap_limit.function(), near_heap_limit.data());
 	isolate->AutomaticallyRestoreInitialHeapLimit();
@@ -112,8 +116,12 @@ auto memory_policy::limited::allocator::initialize(v8::Isolate* isolate) -> void
 	heap_size_ = heap.used_heap_size();
 }
 
-auto memory_policy::limited::allocator::reserve(v8::Isolate* isolate, std::size_t bytes) -> bool {
-	if (fits_or_collect(isolate, bytes)) {
+auto memory_policy::limited::allocator::disposed() -> void {
+	executor_ = nullptr;
+}
+
+auto memory_policy::limited::allocator::reserve(std::size_t bytes) -> bool {
+	if (fits_or_collect(bytes)) {
 		pending_ += bytes;
 		return true;
 	} else {
@@ -121,8 +129,8 @@ auto memory_policy::limited::allocator::reserve(v8::Isolate* isolate, std::size_
 	}
 }
 
-auto memory_policy::limited::allocator::acquire_external(v8::Isolate* isolate, std::size_t bytes) -> bool {
-	if (fits_or_collect(isolate, bytes)) {
+auto memory_policy::limited::allocator::acquire_external(std::size_t bytes) -> bool {
+	if (fits_or_collect(bytes)) {
 		add_external(bytes);
 		return true;
 	} else {
@@ -138,17 +146,18 @@ auto memory_policy::limited::allocator::fits(std::size_t bytes) const -> bool {
 	return heap_size_ + pending_ + reserved_ + external_.load(std::memory_order_relaxed) + bytes <= memory_limit_;
 }
 
-auto memory_policy::limited::allocator::fits_or_collect(v8::Isolate* isolate, std::size_t bytes) -> bool {
-	if (fits(bytes)) {
+auto memory_policy::limited::allocator::fits_or_collect(std::size_t bytes) -> bool {
+	if (executor_->is_terminated()) {
+		return false;
+	} else if (fits(bytes)) {
 		return true;
 	} else {
-		isolate->LowMemoryNotification();
+		executor_->isolate()->LowMemoryNotification();
 		if (fits(bytes)) {
 			return true;
 		} else {
 			// Over the memory limit, same as when the heap runs out
-			auto& executor = agent_host::get_current(isolate).executor();
-			std::ignore = executor.terminate();
+			std::ignore = executor_->terminate();
 			return false;
 		}
 	}
@@ -173,8 +182,7 @@ auto memory_policy::limited::allocator::near_heap_limit_callback(std::size_t cur
 	v8::HeapStatistics heap;
 	isolate->GetHeapStatistics(&heap);
 	if (heap.used_heap_size() + external_.load(std::memory_order_relaxed) > memory_limit_) {
-		auto& executor = agent_host::get_current(isolate).executor();
-		std::ignore = executor.terminate();
+		std::ignore = executor_->terminate();
 	}
 	// Increase heap limit 80mb at a time. Experimentally derived.
 	return current_heap_limit + (80 << 20);
@@ -185,8 +193,12 @@ memory_policy::limited::limited(std::size_t memory_limit_bytes) :
 		memory_limit_{memory_limit_bytes},
 		allocator_{std::make_shared<allocator>(memory_limit_bytes)} {}
 
-auto memory_policy::limited::initialize(v8::Isolate* isolate) -> void {
-	allocator_->initialize(isolate);
+auto memory_policy::limited::initialize(executor& executor) -> void {
+	allocator_->initialize(executor);
+}
+
+auto memory_policy::limited::disposed() -> void {
+	allocator_->disposed();
 }
 
 auto memory_policy::limited::make_create_params() -> create_params {

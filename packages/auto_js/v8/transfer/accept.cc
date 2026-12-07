@@ -34,19 +34,19 @@ class external_memory_accounter {
 // the heap
 constexpr std::size_t heap_reservation_threshold_bytes = 64 << 10;
 
-auto reserve_heap(v8::Isolate* isolate, std::size_t bytes) -> void {
+auto reserve_heap_bytes(std::size_t bytes) -> void {
 	if (bytes >= heap_reservation_threshold_bytes) {
 		const auto& allocator = transfer_allocator::current();
-		if (allocator && !allocator->reserve(isolate, bytes)) {
+		if (allocator && !allocator->reserve(bytes)) {
 			throw js::range_error{u"Memory limit exceeded"};
 		}
 	}
 }
 
 // Acquires an external memory reservation account
-auto acquire_external(v8::Isolate* isolate, std::size_t bytes) -> std::shared_ptr<transfer_allocator> {
+auto acquire_external(std::size_t bytes) -> std::shared_ptr<transfer_allocator> {
 	auto allocator = transfer_allocator::current();
-	if (allocator && !allocator->acquire_external(isolate, bytes)) {
+	if (allocator && !allocator->acquire_external(bytes)) {
 		throw js::range_error{u"Memory limit exceeded"};
 	}
 	return allocator;
@@ -75,7 +75,7 @@ class external_string_resource final : public external_string_resource_base<Char
 
 		explicit external_string_resource(v8::Isolate* isolate, std::basic_string<Char>&& value) :
 				value_{std::move(value)},
-				allocator_{acquire_external(isolate, bytes())} {
+				allocator_{acquire_external(bytes())} {
 			accounter_.Increase(isolate, bytes());
 		}
 
@@ -132,7 +132,7 @@ auto accept_v8_primitive::operator()(string_tag_of<char> /*tag*/, visit_holder /
 	-> js::referenceable_value<v8::Local<iv8::StringOneByte>> {
 	const auto* data = reinterpret_cast<const std::uint8_t*>(subject.data());
 	auto size = static_cast<int>(subject.size());
-	reserve_heap(isolate(), subject.size());
+	reserve_heap_bytes(subject.size());
 	auto value = unmaybe(v8::String::NewFromOneByte(isolate(), data, v8::NewStringType::kNormal, size)).As<iv8::StringOneByte>();
 	return js::referenceable_value{value};
 }
@@ -141,7 +141,7 @@ auto accept_v8_primitive::operator()(string_tag_of<char8_t> /*tag*/, visit_holde
 	-> js::referenceable_value<v8::Local<v8::String>> {
 	const auto* data = reinterpret_cast<const char*>(subject.data());
 	auto size = static_cast<int>(subject.size());
-	reserve_heap(isolate(), subject.size() * 2);
+	reserve_heap_bytes(subject.size() * 2);
 	auto value = unmaybe(v8::String::NewFromUtf8(isolate(), data, v8::NewStringType::kNormal, size));
 	return js::referenceable_value{value};
 }
@@ -150,7 +150,7 @@ auto accept_v8_primitive::operator()(string_tag_of<char16_t> /*tag*/, visit_hold
 	-> js::referenceable_value<v8::Local<iv8::StringTwoByte>> {
 	const auto* data = reinterpret_cast<const std::uint16_t*>(subject.data());
 	auto size = static_cast<int>(subject.size());
-	reserve_heap(isolate(), subject.size() * sizeof(char16_t));
+	reserve_heap_bytes(subject.size() * sizeof(char16_t));
 	auto value = unmaybe(v8::String::NewFromTwoByte(isolate(), data, v8::NewStringType::kNormal, size)).As<iv8::StringTwoByte>();
 	return js::referenceable_value{value};
 }

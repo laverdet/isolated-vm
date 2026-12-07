@@ -85,12 +85,12 @@ agent_host::agent_host(
 ) :
 		isolated_platform_agent{util::type_tag::of<agent_host>()},
 		storage_{std::move(storage)},
-		snapshot_{std::move(params.snapshot)},
-		memory_policy_{std::move(params.memory_policy)},
+		snapshot_{std::move(params).snapshot},
+		memory_policy_{std::move(params).memory_policy},
 		clock_{params.clock},
 		reset_handle_callback_{reset_handle_type{std::cw<&agent_host::remote_expiration_callback>, *this}},
 		random_seed_{params.random_seed},
-		on_fatal_error_{std::move(params.on_fatal_error)} {
+		on_fatal_error_{std::move(params).on_fatal_error} {
 	executor_.initialize(storage_->isolate_group(), [ & ](v8::Isolate* isolate) noexcept -> auto {
 		set_platform_isolate(isolate);
 		v8::Isolate::CreateParams params;
@@ -109,11 +109,12 @@ agent_host::agent_host(
 	scheduler.initialize(isolate);
 	isolate->SetCaptureStackTraceForUncaughtExceptions(true);
 	isolate->SetFatalErrorHandler(recovery_frame::fatal_callback);
-	memory_policy_->initialize(isolate);
+	memory_policy_->initialize(executor_);
 }
 
 agent_host::~agent_host() {
 	// Deallocate isolate (before `agent_storage`)
+	memory_policy_->disposed();
 	executor_.reset();
 	// Release storage
 	agent_storage::release(std::move(storage_));
