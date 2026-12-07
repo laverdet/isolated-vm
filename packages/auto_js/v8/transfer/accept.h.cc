@@ -181,6 +181,9 @@ struct accept_v8_value : accept_v8_primitive {
 		// array
 		auto operator()(this const auto& self, list_tag /*tag*/, auto& visit, auto&& subject)
 			-> js::deferred_receiver<v8::Local<v8::Array>, decltype(self), decltype(visit), decltype(subject)> {
+			if (util::thread_stack_bounds::get().remaining() < std::size_t{transfer_stack_floor}) {
+				throw js::range_error{u"Maximum call stack size exceeded"};
+			}
 			return {
 				v8::Array::New(self.isolate()),
 				std::forward_as_tuple(self, visit, std::forward<decltype(subject)>(subject)),
@@ -226,6 +229,9 @@ struct accept_v8_value : accept_v8_primitive {
 		// object
 		auto operator()(this const auto& self, dictionary_tag /*tag*/, auto& visit, auto&& subject)
 			-> js::deferred_receiver<v8::Local<v8::Object>, decltype(self), decltype(visit), decltype(subject)> {
+			if (util::thread_stack_bounds::get().remaining() < std::size_t{transfer_stack_floor}) {
+				throw js::range_error{u"Maximum call stack size exceeded"};
+			}
 			return {
 				v8::Object::New(self.isolate()),
 				std::forward_as_tuple(self, visit, std::forward<decltype(subject)>(subject)),

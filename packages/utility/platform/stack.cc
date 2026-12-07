@@ -10,16 +10,16 @@ import std;
 
 namespace util {
 
-auto thread_stack_bounds::get() -> thread_stack_bounds {
+auto get_() -> thread_stack_bounds {
 #ifdef __APPLE__
 	auto* thread = pthread_self();
 	auto high = reinterpret_cast<std::uintptr_t>(pthread_get_stackaddr_np(thread));
-	return {high - pthread_get_stacksize_np(thread), high};
+	return {.low = high - pthread_get_stacksize_np(thread), .high = high};
 #elifdef _WIN32
 	ULONG_PTR low{};
 	ULONG_PTR high{};
 	GetCurrentThreadStackLimits(&low, &high);
-	return {low, high};
+	return {.low = low, .high = high};
 #else
 	pthread_attr_t attributes{};
 	pthread_getattr_np(pthread_self(), &attributes);
@@ -28,8 +28,25 @@ auto thread_stack_bounds::get() -> thread_stack_bounds {
 	pthread_attr_getstack(&attributes, &address, &size);
 	pthread_attr_destroy(&attributes);
 	auto low = reinterpret_cast<std::uintptr_t>(address);
-	return {low, low + size};
+	return {.low = low, .high = low + size};
 #endif
+}
+
+auto thread_stack_bounds::get() -> thread_stack_bounds {
+	thread_local const auto bounds = get_();
+	return bounds;
+}
+
+auto thread_stack_bounds::remaining() const -> std::size_t {
+	const char marker{};
+	auto current = reinterpret_cast<std::uintptr_t>(&marker);
+	return low > current ? 0 : current - low;
+}
+
+auto thread_stack_bounds::used() const -> std::size_t {
+	const char marker{};
+	auto current = reinterpret_cast<std::uintptr_t>(&marker);
+	return high > current ? high - current : 0;
 }
 
 } // namespace util

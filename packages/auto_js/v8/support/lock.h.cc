@@ -6,6 +6,12 @@ import v8;
 
 namespace js::iv8 {
 
+// There's no great place to put this constant..
+// Throw from entry visitor if less than 64kb of stack space remains
+// Also, this won't provide protection for nodejs addons compiling in v8 mode, but that's not used
+// directly in this project
+constexpr auto transfer_stack_floor = std::cw<64UL << 10>;
+
 // Forward declaration
 export template <class Agent, auto Revive, class... Implements>
 class context_lock_witness_of;

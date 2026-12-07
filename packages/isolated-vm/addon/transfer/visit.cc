@@ -7,6 +7,9 @@ import util;
 namespace isolated_vm {
 using namespace js;
 
+// Throw from entry visitor if less than 128kb of stack space remains
+constexpr auto visit_stack_floor = std::cw<128UL << 10>;
+
 constexpr auto primitive_typeofs = util::constexpr_array{
 	value_typeof::undefined,
 	value_typeof::null,
@@ -226,12 +229,12 @@ struct visit_vm_value {
 					case value_typeof::function: return accept_as(function_tag{}, subject, accept);
 					case value_typeof::array:
 						{
-							auto visit_entry = visit_entry_pair<visit_vm_property_key<visit_vm_value>, visit_vm_value&>{*this};
+							auto visit_entry = visit_entry_pair<visit_vm_property_key<visit_vm_value>, visit_vm_value&>{*this, visit_stack_floor};
 							return accept(list_tag{}, visit_entry, value_of{lock_, local_of<record_tag>::from(subject)});
 						}
 					case value_typeof::dictionary:
 						{
-							auto visit_entry = visit_entry_pair<visit_vm_property_key<visit_vm_value>, visit_vm_value&>{*this};
+							auto visit_entry = visit_entry_pair<visit_vm_property_key<visit_vm_value>, visit_vm_value&>{*this, visit_stack_floor};
 							return accept(dictionary_tag{}, visit_entry, value_of{lock_, local_of<record_tag>::from(subject)});
 						}
 					default: std::unreachable();
@@ -293,14 +296,14 @@ struct visit_vm_value_of {
 		template <class Accept>
 			requires std::is_same_v<Tag, object_tag>
 		constexpr auto operator()(value_of<object_tag> subject, const Accept& accept) -> accept_target_t<Accept> {
-			auto visit_entry = visit_entry_pair<visit_vm_property_key<visit_type>, visit_type&>{visit_};
+			auto visit_entry = visit_entry_pair<visit_vm_property_key<visit_type>, visit_type&>{visit_, std::cw<0>};
 			return accept(object_tag{}, visit_entry, subject);
 		}
 
 		template <class Accept>
 			requires std::is_same_v<Tag, list_tag>
 		constexpr auto operator()(value_of<list_tag> subject, const Accept& accept) -> accept_target_t<Accept> {
-			auto visit_entry = visit_entry_pair<visit_vm_property_key<visit_type>, visit_type&>{visit_};
+			auto visit_entry = visit_entry_pair<visit_vm_property_key<visit_type>, visit_type&>{visit_, std::cw<0>};
 			return accept(list_tag{}, visit_entry, subject);
 		}
 

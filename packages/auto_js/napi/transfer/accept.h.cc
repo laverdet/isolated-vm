@@ -260,6 +260,9 @@ struct accept_napi_value : accept_basic_napi_value {
 		}
 
 		auto accept_entry_pair_vector(this const auto& self, auto& visit, local_of<object_tag> target, auto&& subject) -> void {
+			if (util::thread_stack_bounds::get().used() > std::size_t{-transfer_stack_ceiling}) {
+				throw js::range_error{u"Maximum call stack size exceeded"};
+			}
 			std::vector<napi_property_descriptor> properties;
 			auto&& range = util::into_range(std::forward<decltype(subject)>(subject));
 			properties.reserve(std::size(range));

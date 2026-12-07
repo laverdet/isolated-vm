@@ -5,6 +5,9 @@ import std;
 
 namespace js::napi {
 
+// node's v8 stack is bound to 984kb of total space. "Ceiling" starts from the top of the stack.
+constexpr auto transfer_stack_ceiling = -std::cw<920L << 10>;
+
 // Equality check for underlying handle. False negatives on primitives.
 struct addressof_equal {
 		auto operator()(napi_value left, napi_value right) const noexcept -> bool {

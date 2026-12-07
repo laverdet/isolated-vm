@@ -368,7 +368,7 @@ struct visit_value : visit_flat_value<Target> {
 			} else if (subject->IsFunction()) {
 				return self.immediate(subject.As<iv8::Function>(), accept);
 			} else {
-				auto visit_entry = visit_entry_pair<visit_property_name<Visit>, Visit&>{self};
+				auto visit_entry = visit_entry_pair<visit_property_name<Visit>, Visit&>{self, transfer_stack_floor};
 				return accept(dictionary_tag{}, visit_entry, value_of{self.witness(), subject.As<v8::Object>()});
 			}
 		}
@@ -376,7 +376,7 @@ struct visit_value : visit_flat_value<Target> {
 		// array
 		template <class Visit, class Accept>
 		auto immediate(this Visit& self, v8::Local<v8::Array> subject, const Accept& accept) -> accept_target_t<Accept> {
-			auto visit_entry = visit_entry_pair<visit_property_name<Visit>, Visit&>{self};
+			auto visit_entry = visit_entry_pair<visit_property_name<Visit>, Visit&>{self, transfer_stack_floor};
 			return accept(list_tag{}, visit_entry, value_of{self.witness(), subject.As<v8::Array>()});
 		}
 
@@ -474,14 +474,14 @@ struct visit_v8_value_of {
 		template <class Accept>
 			requires std::is_same_v<Tag, object_tag>
 		constexpr auto operator()(value_of<object_tag> subject, const Accept& accept) -> accept_target_t<Accept> {
-			auto visit_entry = visit_entry_pair<visit_property_name<visit_type>, visit_type&>{visit_};
+			auto visit_entry = visit_entry_pair<visit_property_name<visit_type>, visit_type&>{visit_, std::cw<0>};
 			return accept(object_tag{}, visit_entry, subject);
 		}
 
 		template <class Accept>
 			requires std::is_same_v<Tag, list_tag>
 		constexpr auto operator()(value_of<list_tag> subject, const Accept& accept) -> accept_target_t<Accept> {
-			auto visit_entry = visit_entry_pair<visit_property_name<visit_type>, visit_type&>{visit_};
+			auto visit_entry = visit_entry_pair<visit_property_name<visit_type>, visit_type&>{visit_, std::cw<0>};
 			return accept(list_tag{}, visit_entry, subject);
 		}
 

@@ -386,7 +386,7 @@ struct visit_value : reference_map_t<Reference, reference_map_type> {
 		template <class Visit, class Accept>
 		auto immediate(this Visit& self, local_of<list_tag> subject, const Accept& accept) -> accept_target_t<Accept> {
 			auto target = napi::value_of{self.lock(), local_of<list_tag>::from(subject)};
-			auto visit_entry = visit_entry_pair<visit_property_name<Visit>, Visit&>{self};
+			auto visit_entry = visit_entry_pair<visit_property_name<Visit>, Visit&>{self, transfer_stack_ceiling};
 			return accept(list_tag{}, visit_entry, target);
 		}
 
@@ -394,7 +394,7 @@ struct visit_value : reference_map_t<Reference, reference_map_type> {
 		template <class Visit, class Accept>
 		auto immediate(this Visit& self, local_of<dictionary_tag> subject, const Accept& accept) -> accept_target_t<Accept> {
 			auto target = napi::value_of{self.lock(), local_of<dictionary_tag>::from(subject)};
-			auto visit_entry = visit_entry_pair<visit_property_name<Visit>, Visit&>{self};
+			auto visit_entry = visit_entry_pair<visit_property_name<Visit>, Visit&>{self, transfer_stack_ceiling};
 			return accept(dictionary_tag{}, visit_entry, target);
 		}
 
@@ -450,14 +450,14 @@ struct visit_napi_value_of {
 		template <class Accept>
 			requires std::is_same_v<Tag, object_tag>
 		constexpr auto operator()(value_of<object_tag> subject, const Accept& accept) -> accept_target_t<Accept> {
-			auto visit_entry = visit_entry_pair<visit_property_name<visit_type>, visit_type&>{visit_};
+			auto visit_entry = visit_entry_pair<visit_property_name<visit_type>, visit_type&>{visit_, std::cw<0>};
 			return accept(object_tag{}, visit_entry, subject);
 		}
 
 		template <class Accept>
 			requires std::is_same_v<Tag, list_tag>
 		constexpr auto operator()(value_of<list_tag> subject, const Accept& accept) -> accept_target_t<Accept> {
-			auto visit_entry = visit_entry_pair<visit_property_name<visit_type>, visit_type&>{visit_};
+			auto visit_entry = visit_entry_pair<visit_property_name<visit_type>, visit_type&>{visit_, std::cw<0>};
 			return accept(list_tag{}, visit_entry, subject);
 		}
 

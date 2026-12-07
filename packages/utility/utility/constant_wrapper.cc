@@ -17,6 +17,17 @@ struct cw_operators {
 		constexpr friend auto operator==(Left, Right) noexcept -> constant_wrapper<(Left::value == Right::value)> { return {}; }
 		template <constexpr_param Left, constexpr_param Right>
 		constexpr friend auto operator+(Left, Right) noexcept -> constant_wrapper<(Left::value + Right::value)> { return {}; }
+		template <constexpr_param Left, constexpr_param Right>
+		constexpr friend auto operator<(Left, Right) noexcept -> constant_wrapper<(Left::value < Right::value)> { return {}; }
+		template <constexpr_param Left, constexpr_param Right>
+		constexpr friend auto operator>(Left, Right) noexcept -> constant_wrapper<(Left::value > Right::value)> { return {}; }
+		template <constexpr_param Left, constexpr_param Right>
+		constexpr friend auto operator<=(Left, Right) noexcept -> constant_wrapper<(Left::value <= Right::value)> { return {}; }
+		template <constexpr_param Left, constexpr_param Right>
+		constexpr friend auto operator>=(Left, Right) noexcept -> constant_wrapper<(Left::value >= Right::value)> { return {}; }
+
+		template <constexpr_param Operand>
+		constexpr friend auto operator-(Operand) noexcept -> constant_wrapper<(-Operand::value)> { return {}; }
 };
 
 template <auto Value>

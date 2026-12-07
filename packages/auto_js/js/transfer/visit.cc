@@ -71,9 +71,20 @@ struct visit_proxy_relative : util::reference_wrapper<Visit> {
 // Utility to pass oneself as an object entry visitor
 export template <class First, class Second>
 struct visit_entry_pair {
-		explicit constexpr visit_entry_pair(auto& self) :
+		explicit constexpr visit_entry_pair(auto& self, auto floor_or_ceiling) :
 				first{self},
-				second{self} {}
+				second{self} {
+			if constexpr (floor_or_ceiling > 0) {
+				if (util::thread_stack_bounds::get().remaining() < std::size_t{floor_or_ceiling}) {
+					throw js::range_error{u"Maximum call stack size exceeded"};
+				}
+			}
+			if constexpr (floor_or_ceiling < 0) {
+				if (util::thread_stack_bounds::get().used() > std::size_t{-floor_or_ceiling}) {
+					throw js::range_error{u"Maximum call stack size exceeded"};
+				}
+			}
+		}
 
 		constexpr auto emplace_subject(const auto& subject, const auto& value) -> void {
 			second.emplace_subject(subject, value);
