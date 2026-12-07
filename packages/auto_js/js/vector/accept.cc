@@ -49,24 +49,24 @@ struct accept_range : Accept {
 			const Accept& accept = *this;
 			// nb: This doesn't check for string keys, so like `Object.assign([ 1 ], { foo: 2 })` might
 			// yield `[ 1, 2 ]`
-			return {
-				std::from_range,
-				util::into_range(std::forward<decltype(subject)>(subject)) |
-					std::views::transform([ & ](auto&& entry) -> value_type {
-						return visit.second(std::forward<decltype(entry)>(entry).second, accept);
-					})
-			};
+			auto [... size ] = util::maybe_range_size(subject);
+			auto vector = Type{};
+			(..., vector.reserve(size));
+			for (auto&& entry : util::into_range(std::forward<decltype(subject)>(subject))) {
+				vector.emplace_back(visit.second(std::forward<decltype(entry)>(entry).second, accept));
+			}
+			return vector;
 		}
 
 		constexpr auto operator()(vector_tag /*tag*/, auto& visit, auto&& subject) const -> Type {
 			const Accept& accept = *this;
-			return {
-				std::from_range,
-				util::into_range(std::forward<decltype(subject)>(subject)) |
-					std::views::transform([ & ](auto&& entry) -> value_type {
-						return visit(std::forward<decltype(entry)>(entry), accept);
-					})
-			};
+			auto [... size ] = util::maybe_range_size(subject);
+			auto vector = Type{};
+			(..., vector.reserve(size));
+			for (auto&& entry : util::into_range(std::forward<decltype(subject)>(subject))) {
+				vector.emplace_back(visit(std::forward<decltype(entry)>(entry), accept));
+			}
+			return vector;
 		}
 
 		template <std::size_t Size>
@@ -122,13 +122,13 @@ struct accept<Meta, vector_of<Tag, Entry>> {
 		explicit constexpr accept(auto* transfer) : accept_{transfer} {}
 
 		constexpr auto operator()(Tag /*tag*/, auto& visit, auto&& subject) const -> vector_of<Tag, Entry> {
-			return vector_of<Tag, Entry>{
-				std::from_range,
-				util::into_range(std::forward<decltype(subject)>(subject)) |
-					std::views::transform([ & ](auto&& entry) -> Entry {
-						return accept_(visit, std::forward<decltype(entry)>(entry));
-					})
-			};
+			auto [... size ] = util::maybe_range_size(subject);
+			auto vector = vector_of<Tag, Entry>{};
+			(..., vector.reserve(size));
+			for (auto&& entry : util::into_range(std::forward<decltype(subject)>(subject))) {
+				vector.emplace_back(accept_(visit, std::forward<decltype(entry)>(entry)));
+			}
+			return vector;
 		}
 
 		template <std::size_t Size>

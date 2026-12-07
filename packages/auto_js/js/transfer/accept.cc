@@ -112,8 +112,9 @@ struct accept_target<accept_value_direct<Accept, Insert>> : accept_target<Accept
 
 // Invoke `js::deferred_receiver`, internal to `accept_value_direct`.
 constexpr inline auto dispatch_referenceable = util::overloaded{
+	// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) -- ????
 	[]<class Type>(Type&& value) -> Type {
-		return std::forward<decltype(value)>(value);
+		return Type{std::forward<Type>(value)};
 	},
 	[]<class Type>(js::referenceable_value<Type> value) -> Type {
 		return *std::move(value);
