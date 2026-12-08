@@ -1,5 +1,6 @@
 module backend_napi_v8;
 import :agent;
+import :capability;
 import :compression;
 import :encoding;
 import :lock;
@@ -135,7 +136,8 @@ auto runtime_interface::instantiate_for_snapshot(const js::iv8::isolated::platfo
 }
 
 auto runtime_interface::snapshot_external_references() -> const js::iv8::isolated::external_references& {
-	const static auto references = js::iv8::isolated::external_references{runtime_module_interface};
+	const static auto references =
+		js::iv8::isolated::external_references{std::in_place, runtime_module_interface, capability_trampolines};
 	return references;
 }
 

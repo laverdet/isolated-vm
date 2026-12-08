@@ -11,10 +11,9 @@ namespace js::iv8::isolated {
 // Snapshot external references, for `v8::Isolate::CreateParams::external_references`
 export class external_references {
 	public:
-		// The callbacks of a synthetic module interface, made with `platform_isolate_lock`. The identity
-		// is the interface's type, so it changes when the list of exports does.
-		template <class... Types>
-		explicit external_references(const js::tagged_tuple<js::dictionary_tag, Types...>& module_interface);
+		// The callbacks of synthetic module interfaces, made with `platform_isolate_lock`
+		template <class... Interfaces>
+		explicit external_references(std::in_place_t /*in_place*/, const Interfaces&... interfaces);
 
 		[[nodiscard]] auto identity() const -> std::uint64_t { return identity_; }
 		[[nodiscard]] auto table() const -> std::span<const std::intptr_t> { return table_; }
@@ -25,6 +24,10 @@ export class external_references {
 		std::uint64_t identity_;
 		std::vector<std::intptr_t> table_;
 };
+
+// Function template for a stateless free function, with `data` as its callback data
+export template <class Function>
+auto make_stateless_function_template(const platform_isolate_lock& lock, const js::free_function<Function>& function, v8::Local<v8::Value> data) -> v8::Local<v8::FunctionTemplate>;
 
 // ---
 
@@ -51,15 +54,29 @@ constexpr auto stateless_callbacks_of = util::overloaded{
 	},
 };
 
-template <class... Types>
-external_references::external_references(const js::tagged_tuple<js::dictionary_tag, Types...>& module_interface) :
+template <class Function>
+auto make_stateless_function_template(
+	const platform_isolate_lock& lock,
+	const js::free_function<Function>& function,
+	v8::Local<v8::Value> data
+) -> v8::Local<v8::FunctionTemplate> {
+	auto [ callback, length ] = make_free_function<platform_isolate_lock>(function.callback);
+	return v8::FunctionTemplate::New(lock.isolate(), stateless_callback_of(std::move(callback)), data, v8::Local<v8::Signature>{}, length, v8::ConstructorBehavior::kThrow);
+}
+
+template <class... Interfaces>
+external_references::external_references(std::in_place_t /*in_place*/, const Interfaces&... interfaces) :
 		external_references{
-			util::type_hash64<js::tagged_tuple<js::dictionary_tag, Types...>>,
+			util::type_hash64<std::tuple<Interfaces...>>,
 			[ & ] -> std::vector<std::intptr_t> {
-				const auto& [... entries ] = module_interface;
-				auto address_of = [](v8::FunctionCallback callback) -> std::intptr_t { return reinterpret_cast<std::intptr_t>(callback); };
+				constexpr auto address_of = [](v8::FunctionCallback callback) -> std::intptr_t { return reinterpret_cast<std::intptr_t>(callback); };
+				constexpr auto [... ii ] = util::sequence<sizeof...(Interfaces)>;
 				auto addresses = std::vector<std::intptr_t>{};
-				(..., addresses.append_range(stateless_callbacks_of(entries.second) | std::views::transform(address_of)));
+				addresses.reserve(0 + (... + std::tuple_size_v<Interfaces...[ ii ]>));
+				(..., [ & ] -> void {
+					const auto& [... entries ] = interfaces...[ ii ];
+					(..., addresses.append_range(stateless_callbacks_of(entries.second) | std::views::transform(address_of)));
+				}());
 				return addresses;
 			}()
 		} {}

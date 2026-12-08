@@ -50,6 +50,21 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 				auto modules = acquire_snapshot_modules(realm).value_or(std::vector<named_module_type>{});
 				modules.reserve(modules.size() + capabilities.size());
 				// Add capability modules
+				auto bindings = capability_bindings{};
+				auto sync_count = std::size_t{};
+				auto void_count = std::size_t{};
+				for (const auto& exports : capabilities | std::views::values) {
+					for (const auto& value : exports | std::views::values) {
+						if (const auto* binding = std::get_if<capability_function_handle::binding_type>(&value)) {
+							switch (binding->index()) {
+								case 0: ++sync_count; break;
+								case 1: ++void_count; break;
+								default: std::unreachable();
+							}
+						}
+					}
+				}
+				bindings.reserve(sync_count, void_count);
 				for (auto& [ name, capability ] : capabilities) {
 					auto exports = std::vector{
 						std::from_range,
@@ -59,8 +74,8 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 								auto [ key, value ] = std::move(entry);
 								auto value_template = std::visit(
 									util::overloaded{
-										[ & ](capability_function_handle::instance_type function) -> v8::Local<v8::Template> {
-											return std::move(*function).instantiate(lock);
+										[ & ](capability_function_handle::binding_type function) -> v8::Local<v8::Template> {
+											return bindings.bind(realm, std::move(function));
 										},
 										[ & ](auto value) -> v8::Local<v8::Template> {
 											return js::transfer_in<v8::Local<v8::Template>>(std::move(value), lock);
@@ -73,6 +88,9 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 					};
 					auto module_record = js::iv8::module_record::create_synthetic(realm, name, std::move(exports));
 					modules.emplace_back(std::move(name), make_shared_remote(lock, module_record));
+				}
+				if (!bindings.empty()) {
+					capability_bindings::install(lock, context, std::move(bindings));
 				}
 				return modules;
 			});

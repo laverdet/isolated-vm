@@ -1,21 +1,13 @@
 module;
 #include <v8_js/version.h>
 export module v8_js:callback_storage;
+import :callback_info;
 import :external;
 import :unmaybe;
 import std;
 import v8;
 
 namespace js::iv8 {
-
-// `FunctionCallbackInfo::Data()` is deprecated in favor of `DataV2()`, which returns `Local<Data>`
-auto callback_data(const v8::FunctionCallbackInfo<v8::Value>& info) -> v8::Local<v8::Data> {
-#if V8_HAS_CALLBACK_DATA_V2
-	return info.DataV2();
-#else
-	return info.Data();
-#endif
-}
 
 // Invoke the function with a `context_lock_witness` derived from the callback info.
 template <class Lock, class Function>

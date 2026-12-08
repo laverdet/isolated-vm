@@ -1,9 +1,20 @@
+module;
+#include <v8_js/version.h>
 export module v8_js:callback_info;
 import std;
 import util;
 import v8;
 
 namespace js::iv8 {
+
+// `FunctionCallbackInfo::Data()` is deprecated in favor of `DataV2()`, which returns `Local<Data>`
+auto callback_data(const v8::FunctionCallbackInfo<v8::Value>& info) -> v8::Local<v8::Data> {
+#if V8_HAS_CALLBACK_DATA_V2
+	return info.DataV2();
+#else
+	return info.Data();
+#endif
+}
 
 export class callback_info {
 	public:
@@ -15,6 +26,7 @@ export class callback_info {
 		[[nodiscard]] auto begin() const -> iterator;
 		[[nodiscard]] auto end() const -> iterator;
 		[[nodiscard]] auto size() const -> int { return info_->Length(); }
+		[[nodiscard]] auto data() const -> v8::Local<v8::Data> { return callback_data(*info_); }
 
 	private:
 		const v8::FunctionCallbackInfo<v8::Value>* info_;
