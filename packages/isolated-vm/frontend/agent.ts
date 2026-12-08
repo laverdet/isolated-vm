@@ -28,18 +28,23 @@ extend(Agent, {
 	async createSnapshot(options) {
 		const creator = await SnapshotCreator.create();
 		try {
-			const specifiers = options.entrypoints;
-			const linker = options.linker(creator);
-			const resolve = async (specifier: string) => {
-				const module = await linker(specifier, undefined);
-				if (module === undefined) {
+			const { resolver } = options.linker;
+			const loader = options.linker.loader(creator);
+			const resolved = await Promise.all(options.entrypoints.map(async specifier => {
+				const name = await resolver(specifier, undefined);
+				const module = name === undefined ? undefined : await loader(name);
+				if (name === undefined || module === undefined) {
 					throw new Error(`Cannot find module '${specifier}'`);
 				}
-				return module;
-			};
-			const entrypoints = await Promise.all(specifiers.map(resolve));
-			const linkRecord = await makeLinkRecord(entrypoints, linker);
-			return await creator.createSnapshot({ entrypoints, linkRecord, specifiers });
+				return { name, module };
+			}));
+			const entrypoints = resolved.map(entry => entry.module);
+			const names = resolved.map(entry => entry.name);
+			const linkRecord = await makeLinkRecord(entrypoints, async (specifier, referrer, attributes) => {
+				const name = await resolver(specifier, referrer, attributes);
+				return name === undefined ? undefined : loader(name, attributes);
+			});
+			return await creator.createSnapshot({ entrypoints, linkRecord, names });
 		} finally {
 			await creator.disposeAsync();
 		}

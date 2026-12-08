@@ -119,12 +119,12 @@ export namespace Agent {
 	// entrypoints back, and the restrictions (no capabilities at build time).
 	export interface CreateSnapshotOptions {
 		/**
-		 * Specifiers to compile, link, and evaluate into the snapshot. `realm.snapshotModules` returns
-		 * them in this order.
+		 * Specifiers to compile, link, and evaluate into the snapshot. Each is resolved without a
+		 * referrer, and `realm.snapshotModules` returns them by resolved name.
 		 */
 		entrypoints: readonly string[];
 
-		/** Resolves `entrypoints` and their imports. It is given the snapshot's compiler, not an `Agent`. */
+		/** Resolves and loads `entrypoints` and their imports */
 		linker: Module.Linker;
 	}
 }
@@ -223,12 +223,32 @@ export namespace Module {
 	export type ImportAttributes = Record<string, string>;
 
 	// TODO(docs): Linking needs a tutorial. Cover `utility/linker.ts`, the resolver/loader split,
-	// caching so the same specifier yields the same module, and why the linker is a factory.
+	// caching so the same name yields the same module, and why the loader is a factory.
+	/** Decomposed linker which implements typical two-phase resolve -> load linking. */
+	export interface Linker {
+		resolver: Resolver;
+		loader: Loader;
+	}
+
+	/** Maps an import specifier to a fully-resolved module name, or `undefined` if there is none. */
+	export type Resolver = (
+		/** The specifier as written: `import {} from "specifier"` */
+		specifier: string,
+
+		/** `specifier` of the importing module, or `undefined` if it was compiled without a name */
+		referrer: string | undefined,
+
+		/** Import attributes, if the import has any */
+		attributes?: ImportAttributes,
+	) => string | undefined | Promise<string | undefined>;
+
 	/**
-	 * Makes a `LinkerCallback` for a compiler. It is a factory because the same linker serves agents
-	 * and `Agent.createSnapshot`, which compiles with something other than an `Agent`.
+	 * Produces, for `agent`, a function which loads a module from its fully-resolved name, or returns
+	 * `undefined` if there is none. Return the same instance for the same name, or the graph will
+	 * contain duplicates.
 	 */
-	export type Linker = (agent: CompilerAgent) => LinkerCallback;
+	export type Loader = (agent: CompilerAgent) =>
+		(name: string, attributes?: ImportAttributes) => AbstractModule | undefined | Promise<AbstractModule | undefined>;
 
 	/**
 	 * Returns the module which satisfies an import, or `undefined` if there is none. It is called for
@@ -343,11 +363,11 @@ export interface Realm extends backend.Realm, Disposable {
 	release: () => void;
 
 	/**
-	 * Modules evaluated into the agent's snapshot, as `[ specifier, module ]` pairs in `entrypoints`
-	 * order. Each realm hands them out once. Rejects if there is no snapshot, or they were already
-	 * claimed.
+	 * Modules evaluated into the agent's snapshot, as `[ name, module ]` pairs in `entrypoints`
+	 * order. `name` is the entrypoint as resolved by the snapshot's `linker`. Each realm hands them
+	 * out once. Rejects if there is no snapshot, or they were already claimed.
 	 */
-	snapshotModules: () => Promise<[ specifier: string, module: Module ][] | null>;
+	snapshotModules: () => Promise<[ name: string, module: Module ][] | null>;
 }
 
 export interface RealmConstructor extends AbstractConstructor<Realm> {

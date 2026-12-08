@@ -101,7 +101,7 @@ export namespace Module {
 	export interface SnapshotRecord {
 		entrypoints: readonly Module[];
 		linkRecord: LinkRecord;
-		specifiers: readonly string[];
+		names: readonly string[];
 	}
 }
 
@@ -143,7 +143,7 @@ export class Realm {
 	acquireGlobalObject(): Promise<Reference>;
 	createCapability(capability: Realm.CapabilityInterface, options: Realm.CreateCapabilityOptions): Promise<Module | null>;
 	release(): void;
-	snapshotModules(): Promise<[ specifier: string, module: Module ][] | null>;
+	snapshotModules(): Promise<[ name: string, module: Module ][] | null>;
 }
 
 export namespace Reference {

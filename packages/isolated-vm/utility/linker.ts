@@ -3,58 +3,84 @@ import * as fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { mappedComparator, selectKey, stringComparator } from "./comparator.js";
 
-/** Produces the `module.link` callback for a given agent, or snapshot compiler. */
 export type Linker = Module.Linker;
+export type Resolver = Module.Resolver;
+export type Loader = Module.Loader;
 
-/** Maps an import specifier to a fully-resolved module name. */
-export type Resolver = (agent: CompilerAgent) =>
-	(specifier: string, referrer: string | undefined, attributes?: Module.ImportAttributes) => string | undefined | Promise<string | undefined>;
-
-/** Loads a module from its fully-resolved name. */
-export type Loader = (agent: CompilerAgent) =>
-	(name: string, attributes?: Module.ImportAttributes) => AbstractModule | undefined | Promise<AbstractModule | undefined>;
-
-/** Links by resolving the specifier to a name, then loading that name. */
-export function makeLinker(resolver: Resolver, loader: Loader): Linker {
-	return agent => {
-		const resolve = resolver(agent);
-		const load = loader(agent);
-		return async (specifier, referrer, attributes) => {
-			const name = await resolve(specifier, referrer, attributes);
-			if (name !== undefined) {
-				return load(name, attributes);
-			}
-		};
+/** Produces the `module.link` callback of `linker` for `agent`. */
+export function bindLinker(linker: Linker, agent: CompilerAgent): Module.LinkerCallback {
+	const { resolver } = linker;
+	const loader = linker.loader(agent);
+	return async (specifier, referrer, attributes) => {
+		const name = await resolver(specifier, referrer, attributes);
+		if (name !== undefined) {
+			return loader(name, attributes);
+		}
 	};
 }
 
-/** Tries each linker in order, returning the first module found. */
+/**
+ * Tries each linker in order. The first resolver to return a name decides the name, and then each
+ * loader is tried in order with that name.
+ */
 export function makeCompositeLinker(...linkers: Linker[]): Linker {
-	return agent => {
-		const callbacks = linkers.map(linker => linker(agent));
-		return async (specifier, referrer, attributes) => {
-			for (const callback of callbacks) {
-				const module = await callback(specifier, referrer, attributes);
-				if (module !== undefined) {
-					return module;
+	return {
+		async resolver(specifier, referrer, attributes) {
+			for (const { resolver } of linkers) {
+				const name = await resolver(specifier, referrer, attributes);
+				if (name !== undefined) {
+					return name;
 				}
 			}
-		};
+		},
+		loader(agent) {
+			const loaders = linkers.map(linker => linker.loader(agent));
+			return async (name, attributes) => {
+				for (const loader of loaders) {
+					const module = await loader(name, attributes);
+					if (module !== undefined) {
+						return module;
+					}
+				}
+			};
+		},
 	};
 }
 
 /** Compiles & links modules from the file system. */
 export function makeLocalFileSystemLinker(meta: ImportMeta): Linker {
-	return makeLinker(makeLocalResolver(meta), makeCachedLoader(fileSystemLoader));
+	return {
+		resolver: specifier => meta.resolve(specifier),
+		loader: makeCachedLoader(fileSystemLoader),
+	};
 }
 
-/** Links specifiers directly from a map of modules. */
+/**
+ * Links the modules returned by `realm.snapshotModules`, before anything `linker` would load. Their
+ * names are the ones `linker` resolved when the snapshot was made, so it must resolve the same way
+ * here.
+ */
+export function makeSnapshotLinker(linker: Linker, snapshotModules: Iterable<readonly [ name: string, module: AbstractModule ]>): Linker {
+	const modules = new Map(snapshotModules);
+	return {
+		resolver: linker.resolver,
+		loader(agent) {
+			const loader = linker.loader(agent);
+			return (name, attributes) => modules.get(name) ?? loader(name, attributes);
+		},
+	};
+}
+
+/** Links specifiers directly from a map of modules. The specifier is the name. */
 export function makeStaticLinker(specifiersToModules: Record<string, AbstractModule>): Linker {
 	const modules = new Map(Object.entries(specifiersToModules));
-	return () => specifier => modules.get(specifier);
+	return {
+		resolver: specifier => modules.has(specifier) ? specifier : undefined,
+		loader: () => name => modules.get(name),
+	};
 }
 
-/** Compile modules once per specifier */
+/** Compile modules once per name */
 export function makeCachedLoader(loader: Loader): Loader {
 	return agent => {
 		const load = loader(agent);
@@ -86,8 +112,4 @@ const fileSystemLoader: Loader = agent => async name => {
 function cacheKeyFor(name: string, attributes: Module.ImportAttributes | undefined): string {
 	const sortedAttributes = Object.entries(attributes ?? {}).sort(mappedComparator(stringComparator, selectKey));
 	return `${name}#${JSON.stringify(sortedAttributes)}`;
-}
-
-function makeLocalResolver(meta: ImportMeta): Resolver {
-	return () => specifier => meta.resolve(specifier);
 }

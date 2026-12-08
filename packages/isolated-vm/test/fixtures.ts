@@ -3,7 +3,7 @@
 import type { AbstractModule, Compiler, Module, Realm, Reference, Script } from "@isolated-vm/experimental";
 import { afterEach } from "node:test";
 import { Agent, Capability, expect, expectComplete } from "@isolated-vm/experimental";
-import { makeCompositeLinker, makeLocalFileSystemLinker, makeStaticLinker } from "@isolated-vm/experimental/utility/linker";
+import { bindLinker, makeCompositeLinker, makeLocalFileSystemLinker, makeStaticLinker } from "@isolated-vm/experimental/utility/linker";
 
 export { expect, expectComplete, expectThrow } from "@isolated-vm/experimental/utility/completion";
 
@@ -32,13 +32,15 @@ export class TestAgent implements AsyncDisposable {
 	readonly realm: Realm;
 	readonly linker: Module.LinkerCallback;
 	readonly #global;
+	readonly #linker;
 	readonly #stack;
 
-	constructor(stack: AsyncDisposableStack, agent: Agent, realm: Realm, linker: Module.LinkerCallback, global: Reference) {
+	constructor(stack: AsyncDisposableStack, agent: Agent, realm: Realm, linker: Module.Linker, global: Reference) {
 		this.agent = agent;
 		this.realm = realm;
-		this.linker = linker;
+		this.linker = bindLinker(linker, agent);
 		this.#global = global;
+		this.#linker = linker;
 		this.#stack = stack;
 	}
 
@@ -97,8 +99,8 @@ export class TestAgent implements AsyncDisposable {
 				}
 			}();
 		`, origin === undefined ? undefined : { origin }));
-		const linker = makeCompositeLinker(makeStaticLinker({ "test:notify": capability }), () => this.linker);
-		await module.link(this.realm, linker(this.agent));
+		const linker = makeCompositeLinker(makeStaticLinker({ "test:notify": capability }), this.#linker);
+		await module.link(this.realm, bindLinker(linker, this.agent));
 		const completion = await module.evaluate(this.realm, { timeout });
 		if (completion === null) {
 			// Terminated, so `notify` will never be invoked
@@ -173,13 +175,13 @@ export async function makeTestAgent(options: TestAgentOptions = {}): Promise<Tes
 	if (packages) {
 		linkers.push(makeLocalFileSystemLinker(packages));
 	}
-	const linker = makeCompositeLinker(...linkers)(agent);
+	const linker = makeCompositeLinker(...linkers);
 	const rt = expectComplete(await agent.compileModule(`
 		import * as rt from "isolated-vm:runtime";
 		globalThis.rt = rt;
 		globalThis.assert = (${String(makeAssert)})();
 		${install ?? ""}`));
-	await rt.link(realm, linker);
+	await rt.link(realm, bindLinker(linker, agent));
 	expectComplete(await rt.evaluate(realm));
 	return new TestAgent(stack.move(), agent, realm, linker, await realm.acquireGlobalObject());
 }

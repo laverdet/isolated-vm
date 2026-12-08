@@ -3,7 +3,7 @@ import type { Loader } from "@isolated-vm/experimental/utility/linker";
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
 import { Agent, expect, expectComplete } from "@isolated-vm/experimental";
-import { makeCachedLoader, makeLinker } from "@isolated-vm/experimental/utility/linker";
+import { makeCachedLoader, makeCompositeLinker } from "@isolated-vm/experimental/utility/linker";
 
 const sources: Record<string, string> = {
 	"snapshot:counter": `
@@ -33,29 +33,40 @@ const sources: Record<string, string> = {
 		export const writer = new StringWriter();`,
 };
 
-/** Compiles from `sources`, once per specifier */
+/** Compiles from `sources`, once per name */
 const loader: Loader = agent => async name => {
 	const source = sources[name];
 	if (source !== undefined) {
 		return expectComplete(await agent.compileModule(source, { origin: { name } }));
 	}
 };
-const linker: Module.Linker = makeLinker(() => specifier => specifier, makeCachedLoader(loader));
+const linker: Module.Linker = {
+	resolver: specifier => specifier,
+	loader: makeCachedLoader(loader),
+};
 
 /** `linker`, plus the runtime module of the snapshot */
-const runtimeLinker: Module.Linker = creator => {
-	const runtime = creator.instantiateRuntime().then(expect);
-	const link = linker(creator);
-	return (specifier, referrer, attributes) => specifier === "isolated-vm:runtime" ? runtime : link(specifier, referrer, attributes);
-};
+const runtimeLinker: Module.Linker = makeCompositeLinker(
+	{
+		resolver: specifier => specifier === "isolated-vm:runtime" ? specifier : undefined,
+		loader: creator => {
+			const runtime = creator.instantiateRuntime().then(expect);
+			return name => name === "isolated-vm:runtime" ? runtime : undefined;
+		},
+	},
+	linker,
+);
 
 await test("snapshot round trip", async () => {
 	let compiler: CompilerAgent | undefined;
 	const snapshot = await Agent.createSnapshot({
 		entrypoints: [ "snapshot:counter", "snapshot:dependent" ],
-		linker: agent => {
-			compiler = agent;
-			return linker(agent);
+		linker: {
+			...linker,
+			loader: agent => {
+				compiler = agent;
+				return linker.loader(agent);
+			},
 		},
 	});
 	assert.ok(snapshot.byteLength > 0);
@@ -115,7 +126,7 @@ await test("snapshot creation errors", async () => {
 		Agent.createSnapshot({ entrypoints: [ "snapshot:async" ], linker }),
 		{ message: "Snapshot module is async" });
 	await assert.rejects(
-		Agent.createSnapshot({ entrypoints: [ "snapshot:counter" ], linker: () => () => { throw new Error("linker error"); } }),
+		Agent.createSnapshot({ entrypoints: [ "snapshot:counter" ], linker: { ...linker, resolver: () => { throw new Error("linker error"); } } }),
 		{ message: "linker error" });
 	// Nothing above leaked the creator's thread
 	await Agent.createSnapshot({ entrypoints: [ "snapshot:counter" ], linker });

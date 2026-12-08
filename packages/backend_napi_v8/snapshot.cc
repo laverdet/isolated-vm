@@ -48,7 +48,7 @@ auto snapshot_handle_value::create_snapshot(const environment::lock& lock, creat
 	auto params = js::iv8::isolated::snapshot_params{
 		.entrypoints = std::vector{
 			std::from_range,
-			std::views::zip(options.entrypoints | std::views::transform(remote_of), options.specifiers | std::views::as_rvalue) |
+			std::views::zip(options.entrypoints | std::views::transform(remote_of), options.names | std::views::as_rvalue) |
 				std::views::transform([](auto entry) -> auto {
 					auto [ module, specifier ] = std::move(entry);
 					return std::pair{std::move(module), std::move(specifier)};

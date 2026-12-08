@@ -13,12 +13,12 @@ namespace backend_napi_v8 {
 struct create_snapshot_options {
 		std::vector<js::tagged_external<module_handle>> entrypoints;
 		module_handle_link_record link_record;
-		std::vector<std::u16string> specifiers;
+		std::vector<std::u16string> names;
 
 		constexpr static auto struct_template = js::struct_template{
 			js::struct_member{util::str<"entrypoints">, &create_snapshot_options::entrypoints},
 			js::struct_member{util::str<"linkRecord">, &create_snapshot_options::link_record},
-			js::struct_member{util::str<"specifiers">, &create_snapshot_options::specifiers},
+			js::struct_member{util::str<"names">, &create_snapshot_options::names},
 		};
 };
 
