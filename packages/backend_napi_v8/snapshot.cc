@@ -24,13 +24,23 @@ snapshot_handle_value::~snapshot_handle_value() {
 	}
 }
 
-auto snapshot_handle_value::create(const environment::lock& lock) -> forward_promise_type {
-	auto [ promise, resolver ] = make_promise(lock, [](const environment::lock& lock, std::shared_ptr<snapshot_agent_storage> snapshot) -> auto {
-		return js::forward{class_template(lock)->construct(lock, std::move(snapshot))};
+auto snapshot_handle_value::create(const environment::lock& lock, std::optional<snapshot_options> cold) -> forward_promise_type {
+	auto cold_blob = cold.transform([ & ](const snapshot_options& snapshot) -> auto {
+		return snapshot.acquire_blob(lock);
 	});
-	lock->cluster().make_snapshot_agent(runtime_interface::snapshot_external_references(), [ resolver = std::move(resolver) ](std::shared_ptr<snapshot_agent_storage> snapshot) mutable -> void {
-		resolver(std::move(snapshot));
-	});
+	auto [ promise, resolver ] = make_promise(
+		lock,
+		[](const environment::lock& lock, std::shared_ptr<snapshot_agent_storage> snapshot) -> auto {
+			return js::forward{class_template(lock)->construct(lock, std::move(snapshot))};
+		}
+	);
+	lock->cluster().make_snapshot_agent(
+		runtime_interface::snapshot_external_references(),
+		std::move(cold_blob),
+		[ resolver = std::move(resolver) ](std::shared_ptr<snapshot_agent_storage> snapshot) mutable -> void {
+			resolver(std::move(snapshot));
+		}
+	);
 	return js::forward{promise};
 }
 
@@ -101,6 +111,25 @@ auto snapshot_handle_value::instantiate_runtime(const environment::lock& lock) -
 	return js::forward{promise};
 }
 
+auto snapshot_handle_value::snapshot_modules(const environment::lock& lock) -> forward_promise_type {
+	auto& storage = open(storage_);
+	auto [ promise, resolver ] = make_promise(lock, snapshot_modules_result);
+	storage.schedule(
+		[](const snapshot_agent_storage::lock& lock, auto resolver) -> void {
+			auto records = context_scope_operation(lock, lock->scratch_context(), [](const auto& lock) -> auto {
+				return claim_snapshot_module_records(lock);
+			});
+			if (records) {
+				resolver(*std::move(records));
+			} else {
+				resolver.reject(std::move(records).error());
+			}
+		},
+		std::move(resolver)
+	);
+	return js::forward{promise};
+}
+
 auto snapshot_handle_value::class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<snapshot_handle_value>> {
 	return lock->class_template(
 		std::type_identity<snapshot_handle_value>{},
@@ -111,6 +140,7 @@ auto snapshot_handle_value::class_template(const environment::lock& lock) -> js:
 			js::class_method{util::str<"createSnapshot">, std::cw<&snapshot_handle_value::create_snapshot>},
 			js::class_method{util::str<"disposeAsync">, std::cw<&snapshot_handle_value::dispose_async>},
 			js::class_method{util::str<"instantiateRuntime">, std::cw<&snapshot_handle_value::instantiate_runtime>},
+			js::class_method{util::str<"snapshotModules">, std::cw<&snapshot_handle_value::snapshot_modules>},
 			js::class_static{util::str<"create">, &create},
 		}
 	);

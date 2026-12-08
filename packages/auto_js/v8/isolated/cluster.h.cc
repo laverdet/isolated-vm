@@ -25,7 +25,11 @@ export class cluster : util::non_moveable {
 
 		template <class Environment>
 		auto make_agent(std::type_identity<Environment> environment, behavior_params params, auto callback) -> void;
-		auto make_snapshot_agent(external_references references, std::invocable<std::shared_ptr<snapshot_agent_storage>> auto callback) -> void;
+		auto make_snapshot_agent(
+			external_references references,
+			std::optional<snapshot_blob> cold,
+			std::invocable<std::shared_ptr<snapshot_agent_storage>> auto callback
+		) -> void;
 		auto attach_host(agent_storage& storage, const std::shared_ptr<agent_host>& host) -> void;
 		auto collect() -> void;
 		auto release_agent_storage(std::shared_ptr<agent_storage> storage) -> void;
@@ -77,12 +81,20 @@ auto cluster::make_agent(std::type_identity<Environment> /*environment*/, behavi
 	);
 }
 
-auto cluster::make_snapshot_agent(external_references references, std::invocable<std::shared_ptr<snapshot_agent_storage>> auto callback) -> void {
+auto cluster::make_snapshot_agent(
+	external_references references,
+	std::optional<snapshot_blob> cold,
+	std::invocable<std::shared_ptr<snapshot_agent_storage>> auto callback
+) -> void {
 	foreground_thread_cache().request(
 		platform::thread_cache::request_kind::hard,
-		[ references = std::move(references), callback = std::move(callback) ](platform::runner_thread& /*thread*/) mutable -> void {
+		[ references = std::move(references),
+			cold = std::move(cold),
+			callback = std::move(callback) ](
+			platform::runner_thread& /*thread*/
+		) mutable -> void {
 			auto completion = [ & ] -> auto {
-				auto agent = snapshot_agent{std::move(references)};
+				auto agent = snapshot_agent{std::move(references), std::move(cold)};
 				callback(agent.queue());
 				return agent.run();
 			}();

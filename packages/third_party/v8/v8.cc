@@ -145,6 +145,7 @@ using v8::V8FatalErrorCallback;
 #endif
 
 // v8-isolate.h
+using v8::ContextDependants;
 using v8::Isolate;
 using v8::IsolateGroup;
 using v8::MemoryPressureLevel;

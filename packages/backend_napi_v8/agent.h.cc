@@ -5,8 +5,21 @@ import :script;
 import auto_js;
 import napi_js;
 import std;
+import v8_js;
 
 namespace backend_napi_v8 {
+
+// `SnapshotOptions`, passed to `Agent.create` or `SnapshotCreator.create`.
+export struct snapshot_options {
+		js::forward<js::napi::local_of<js::typed_array_tag_of<std::uint8_t>>> payload;
+
+		// The blob over `payload`, which shares its data block with the caller's `Uint8Array`
+		[[nodiscard]] auto acquire_blob(const environment::lock& lock) const -> js::iv8::isolated::snapshot_blob;
+
+		constexpr static auto struct_template = js::struct_template{
+			js::struct_member{util::str<"payload">, &snapshot_options::payload},
+		};
+};
 
 // Value held by napi
 export class agent_handle_value {
@@ -73,7 +86,7 @@ struct agent_handle_value::create_options {
 		std::optional<double> memory_limit_bytes;
 		std::optional<forward_callback_type> on_catastrophic_error;
 		std::optional<double> random_seed;
-		std::optional<js::napi::value_of<js::typed_array_tag_of<std::uint8_t>>> snapshot;
+		std::optional<snapshot_options> snapshot;
 
 		constexpr static auto struct_template = js::struct_template{
 			js::struct_member{util::str<"clock">, &create_options::clock},

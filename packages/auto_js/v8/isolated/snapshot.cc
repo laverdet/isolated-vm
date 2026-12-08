@@ -56,22 +56,44 @@ snapshot_blob::snapshot_blob(v8::StartupData data, const isolated::external_refe
 			references
 		} {}
 
+auto claim_snapshot_modules(v8::Local<v8::Context> context) -> std::optional<std::vector<snapshot_module_entry>> {
+	auto header = v8::Local<v8::Integer>{};
+	if (!context->GetDataFromSnapshotOnce<v8::Integer>(0).ToLocal(&header)) {
+		return std::nullopt;
+	}
+	auto count = static_cast<std::size_t>(header->Value());
+	return std::vector{
+		std::from_range,
+		std::views::iota(0UZ, count) |
+			std::views::transform([ & ](std::size_t index) -> snapshot_module_entry {
+				return {
+					unmaybe(context->GetDataFromSnapshotOnce<v8::Module>(1 + (index * 2))).As<module_record>(),
+					unmaybe(context->GetDataFromSnapshotOnce<v8::String>(2 + (index * 2))),
+				};
+			}),
+	};
+}
+
 // `snapshot_remote_handle_lock`
 snapshot_remote_handle_lock::snapshot_remote_handle_lock(isolate_lock_witness lock, snapshot_agent& agent) :
 		remote_handle_lock{agent.make_remote_handle_lock(lock)} {}
 
 // `snapshot_agent`
-snapshot_agent::snapshot_agent(isolated::external_references references) :
+snapshot_agent::snapshot_agent(isolated::external_references references, std::optional<snapshot_blob> cold) :
 		isolated_platform_agent{util::type_tag::of<snapshot_agent>()},
 		isolate_group_{v8::IsolateGroup::Create()},
 		queue_{std::make_shared<snapshot_agent_storage>()},
 		allocator_{v8::ArrayBuffer::Allocator::NewDefaultAllocator()},
 		external_references_{std::move(references)},
+		cold_{std::move(cold)},
 		isolate_{v8::Isolate::Allocate(isolate_group_)} {
 	set_platform_isolate(isolate_.get());
 	auto params = v8::Isolate::CreateParams{};
 	params.array_buffer_allocator_shared = allocator_;
 	params.external_references = external_references_.table().data();
+	if (cold_) {
+		params.snapshot_blob = &cold_->startup_data();
+	}
 	// nb: Enters the isolate
 	creator_.emplace(isolate_.get(), params);
 	auto lock = witness();
@@ -132,6 +154,15 @@ auto snapshot_agent::revive(isolate_lock_witness lock) -> snapshot_agent& {
 	return *agent;
 }
 
+auto snapshot_agent::add_snapshot_modules(v8::Local<v8::Context> context, std::span<const snapshot_module_entry> entries) -> void {
+	// Data: [ count, [ module, specifier ]... ]
+	creator_->AddData(context, v8::Integer::NewFromUnsigned(witness().isolate(), static_cast<std::uint32_t>(entries.size())));
+	for (auto [ module, specifier ] : entries) {
+		creator_->AddData(context, module);
+		creator_->AddData(context, specifier);
+	}
+}
+
 auto snapshot_agent::finish(snapshot_params params) -> std::expected<snapshot_blob, js::error_value> {
 	using expected_type = std::expected<void, js::error_value>;
 	using serialize_api_callback = auto(v8::Local<v8::Object>, void*, util::c_function_data)->v8::StartupData;
@@ -171,11 +202,15 @@ auto snapshot_agent::finish(snapshot_params params) -> std::expected<snapshot_bl
 						return expected_type{std::unexpect, std::move(*completion).error()};
 					}
 				}
-				// Data: [ count, [ module, specifier ]... ]
-				creator_->AddData(lock.context(), js::transfer_in_strict<v8::Local<v8::Number>>(static_cast<std::uint32_t>(roots.size()), lock));
-				for (auto [ module, specifier ] : std::views::zip(roots, params.entrypoints | std::views::values)) {
-					creator_->AddData(lock.context(), module);
-					creator_->AddData(lock.context(), js::transfer_in_strict<v8::Local<v8::String>>(specifier, lock));
+				if (!cold_) {
+					auto transfer_specifier = [ & ](const std::u16string& specifier) -> v8::Local<v8::String> {
+						return js::transfer_in_strict<v8::Local<v8::String>>(specifier, lock);
+					};
+					auto entries = std::vector<snapshot_module_entry>{
+						std::from_range,
+						std::views::zip(roots, params.entrypoints | std::views::values | std::views::transform(transfer_specifier)),
+					};
+					add_snapshot_modules(lock.context(), entries);
 				}
 				return {};
 			});
@@ -186,6 +221,11 @@ auto snapshot_agent::finish(snapshot_params params) -> std::expected<snapshot_bl
 		reset_class_templates();
 		context_.Reset();
 		if (result) {
+			if (cold_) {
+				lock.isolate()->ContextDisposedNotification(v8::ContextDependants::kNoDependants);
+				context = v8::Context::New(lock.isolate());
+				add_snapshot_modules(context, claim_snapshot_modules(context).value_or(std::vector<snapshot_module_entry>{}));
+			}
 			creator_->SetDefaultContext(context, {}, {}, api_wrapper_serializer);
 		}
 		return result;

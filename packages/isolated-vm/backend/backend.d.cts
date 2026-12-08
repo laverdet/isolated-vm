@@ -59,7 +59,11 @@ export namespace Agent {
 		memoryLimitBytes?: number | undefined;
 		onCatastrophicError?: ((message: string) => void) | undefined;
 		randomSeed?: number | undefined;
-		snapshot?: Uint8Array | undefined;
+		snapshot?: SnapshotOptions | undefined;
+	}
+
+	export interface SnapshotOptions {
+		payload: Uint8Array;
 	}
 }
 
@@ -184,7 +188,8 @@ export class SnapshotCreator {
 	createSnapshot(record: Module.SnapshotRecord): Promise<Uint8Array<ArrayBuffer>>;
 	disposeAsync(): Promise<void>;
 	instantiateRuntime(): Promise<Module>;
-	static create(): Promise<SnapshotCreator>;
+	snapshotModules(): Promise<[ name: string, module: Module ][]>;
+	static create(cold?: Agent.SnapshotOptions): Promise<SnapshotCreator>;
 }
 
 declare const exports: {

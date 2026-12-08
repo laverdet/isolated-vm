@@ -39,7 +39,13 @@ export class snapshot_blob : util::non_copyable {
 		std::vector<std::intptr_t> external_references_;
 };
 
-// Modules to capture in a startup snapshot. All of them were compiled by the same agent.
+// `[ module, specifier ]` entrypoints recorded in a snapshot context
+export using snapshot_module_entry = std::pair<v8::Local<module_record>, v8::Local<v8::String>>;
+
+// Claims the entrypoints recorded in a context restored from a snapshot
+export auto claim_snapshot_modules(v8::Local<v8::Context> context) -> std::optional<std::vector<snapshot_module_entry>>;
+
+// `Module.SnapshotRecord`
 export struct snapshot_params {
 		// `[ module, specifier ]`, evaluated and captured in order
 		std::vector<std::pair<shared_remote<module_record>, std::u16string>> entrypoints;
@@ -58,7 +64,7 @@ class snapshot_remote_handle_lock : public remote_handle_lock {
 // for its whole lifetime, so v8 only ever sees that thread.
 export class snapshot_agent final : util::non_moveable, public isolated_platform_agent {
 	public:
-		explicit snapshot_agent(external_references references);
+		explicit snapshot_agent(external_references references, std::optional<snapshot_blob> cold = {});
 		~snapshot_agent() override;
 
 		[[nodiscard]] auto queue() const -> auto& { return queue_; }
@@ -77,6 +83,7 @@ export class snapshot_agent final : util::non_moveable, public isolated_platform
 		static auto revive(isolate_lock_witness lock) -> snapshot_agent&;
 
 	private:
+		auto add_snapshot_modules(v8::Local<v8::Context> context, std::span<const snapshot_module_entry> entries) -> void;
 		auto finish(snapshot_params params) -> std::expected<snapshot_blob, js::error_value>;
 		auto reset_class_templates() -> void { class_templates_.clear(); }
 		[[nodiscard]] auto witness() const -> isolate_lock_witness { return isolate_lock_witness::make_witness(isolate_.get()); }
@@ -85,6 +92,7 @@ export class snapshot_agent final : util::non_moveable, public isolated_platform
 		std::shared_ptr<snapshot_agent_storage> queue_;
 		std::shared_ptr<v8::ArrayBuffer::Allocator> allocator_;
 		external_references external_references_;
+		std::optional<snapshot_blob> cold_;
 		std::unique_ptr<v8::Isolate, dispose_isolate> isolate_;
 		std::optional<v8::SnapshotCreator> creator_;
 		v8::Global<v8::Context> context_;

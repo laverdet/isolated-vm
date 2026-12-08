@@ -108,11 +108,16 @@ export namespace Agent {
 		/** Seeds `Math.random`. Agents with the same seed produce the same sequence. */
 		randomSeed?: number | undefined;
 
+		/** Starts the agent from a snapshot instead of an empty heap. */
+		snapshot?: SnapshotOptions | undefined;
+	}
+
+	export interface SnapshotOptions extends backend.Agent.SnapshotOptions {
 		/**
 		 * Heap created by `Agent.createSnapshot`. The buffer must not be modified afterwards, and it
 		 * must not come from untrusted input.
 		 */
-		snapshot?: Uint8Array | undefined;
+		payload: Uint8Array;
 	}
 
 	// TODO(docs): Snapshots need a guide: what is captured, how `snapshotModules` hands the
@@ -126,6 +131,14 @@ export namespace Agent {
 
 		/** Resolves and loads `entrypoints` and their imports */
 		linker: Module.Linker;
+
+		/**
+		 * Specifiers which warm up the snapshot, resolved by `linker`. They are evaluated against the
+		 * finished snapshot, and then everything they did is discarded except for the functions they
+		 * compiled, which are kept for every agent made from the snapshot. A warmup may only import
+		 * `entrypoints`.
+		 */
+		warmup?: readonly string[] | undefined;
 	}
 }
 

@@ -31,6 +31,38 @@ const sources: Record<string, string> = {
 	"snapshot:runtime-object": `
 		import { StringWriter } from "isolated-vm:runtime";
 		export const writer = new StringWriter();`,
+	"snapshot:lazy": `
+		export function fibonacci(count) {
+			let [ previous, current ] = [ 0, 1 ];
+			for (let ii = 0; ii < count; ++ii) {
+				[ previous, current ] = [ current, previous + current ];
+			}
+			return previous;
+		}`,
+	"snapshot:install": `
+		import { fibonacci } from "snapshot:lazy";
+		globalThis.fibonacci = fibonacci;`,
+	"warmup:idle": 'import "snapshot:lazy";',
+	"warmup:lazy": `
+		import { fibonacci } from "snapshot:lazy";
+		fibonacci(10);`,
+	"warmup:counter": `
+		import { increment, state } from "snapshot:counter";
+		import { fibonacci } from "snapshot:lazy";
+		for (let ii = 0; ii < 100; ++ii) {
+			increment();
+			fibonacci(10);
+		}
+		state.history.push("warmup");
+		globalThis.warm = true;`,
+	"warmup:runtime": `
+		import { now } from "snapshot:runtime";
+		import { StringWriter } from "isolated-vm:runtime";
+		globalThis.writer = new StringWriter();
+		now();`,
+	"warmup:throws": `
+		import "snapshot:counter";
+		throw new Error("warmup error");`,
 };
 
 /** Compiles from `sources`, once per name */
@@ -59,7 +91,7 @@ const runtimeLinker: Module.Linker = makeCompositeLinker(
 
 await test("snapshot round trip", async () => {
 	let compiler: CompilerAgent | undefined;
-	const snapshot = await Agent.createSnapshot({
+	const payload = await Agent.createSnapshot({
 		entrypoints: [ "snapshot:counter", "snapshot:dependent" ],
 		linker: {
 			...linker,
@@ -69,11 +101,11 @@ await test("snapshot round trip", async () => {
 			},
 		},
 	});
-	assert.ok(snapshot.byteLength > 0);
+	assert.ok(payload.byteLength > 0);
 	// The creator is closed after the snapshot
 	assert.throws(() => compiler!.compileModule("export {}"), { message: "Snapshot creator is closed" });
 
-	await using agent = await Agent.create({ snapshot });
+	await using agent = await Agent.create({ snapshot: { payload } });
 	const realm = expect(await agent.createRealm());
 	const snapshotModules = new Map(expect(await realm.snapshotModules()));
 	assert.deepEqual([ ...snapshotModules.keys() ], [ "snapshot:counter", "snapshot:dependent" ]);
@@ -97,8 +129,8 @@ await test("snapshot round trip", async () => {
 });
 
 await test("snapshot modules are claimed once per realm", async () => {
-	const snapshot = await Agent.createSnapshot({ entrypoints: [ "snapshot:counter" ], linker });
-	await using agent = await Agent.create({ snapshot });
+	const payload = await Agent.createSnapshot({ entrypoints: [ "snapshot:counter" ], linker });
+	await using agent = await Agent.create({ snapshot: { payload } });
 	const realm = expect(await agent.createRealm());
 	const modules = realm.snapshotModules();
 	await assert.rejects(realm.snapshotModules(), { message: "Snapshot modules are not available" });
@@ -133,17 +165,17 @@ await test("snapshot creation errors", async () => {
 });
 
 await test("concurrent snapshot creation", async () => {
-	const snapshots = await Promise.all([ 1, 2, 3 ].map(() => Agent.createSnapshot({ entrypoints: [ "snapshot:counter" ], linker })));
-	for (const snapshot of snapshots) {
-		await using agent = await Agent.create({ snapshot });
+	const payloads = await Promise.all([ 1, 2, 3 ].map(() => Agent.createSnapshot({ entrypoints: [ "snapshot:counter" ], linker })));
+	for (const payload of payloads) {
+		await using agent = await Agent.create({ snapshot: { payload } });
 		const realm = expect(await agent.createRealm());
 		assert.equal(expect(await realm.snapshotModules()).length, 1);
 	}
 });
 
 await test("runtime module in a snapshot", async () => {
-	const snapshot = await Agent.createSnapshot({ entrypoints: [ "snapshot:runtime" ], linker: runtimeLinker });
-	await using agent = await Agent.create({ snapshot });
+	const payload = await Agent.createSnapshot({ entrypoints: [ "snapshot:runtime" ], linker: runtimeLinker });
+	await using agent = await Agent.create({ snapshot: { payload } });
 	const realm = expect(await agent.createRealm());
 	const snapshotModules = new Map(expect(await realm.snapshotModules()));
 	// A function and a class from the snapshot's runtime module, called by the restored agent
@@ -158,9 +190,9 @@ await test("runtime module in a snapshot", async () => {
 
 	// The preamble names the natives the snapshot references. One this build doesn't know is rejected
 	// before v8 sees the blob.
-	const foreign = snapshot.slice();
+	const foreign = payload.slice();
 	foreign[8] = foreign[8]! ^ 1;
-	assert.throws(() => Agent.create({ snapshot: foreign }), { message: "Invalid snapshot" });
+	assert.throws(() => Agent.create({ snapshot: { payload: foreign } }), { message: "Invalid snapshot" });
 });
 
 await test("runtime functions which need an agent are unavailable in a snapshot", async () => {
@@ -177,8 +209,65 @@ await test("runtime objects cannot be snapshotted", async () => {
 	await Agent.createSnapshot({ entrypoints: [ "snapshot:runtime" ], linker: runtimeLinker });
 });
 
+await test("warmup keeps compiled functions and discards everything else", async () => {
+	const entrypoints = [ "snapshot:counter", "snapshot:lazy" ];
+	const idle = await Agent.createSnapshot({ entrypoints, linker, warmup: [ "warmup:idle" ] });
+	const warm = await Agent.createSnapshot({ entrypoints, linker, warmup: [ "warmup:counter" ] });
+	// `fibonacci` was compiled by the warmup
+	assert.ok(warm.byteLength > idle.byteLength + 256);
+
+	await using agent = await Agent.create({ snapshot: { payload: warm } });
+	const realm = expect(await agent.createRealm());
+	const snapshotModules = new Map(expect(await realm.snapshotModules()));
+	assert.deepEqual([ ...snapshotModules.keys() ], entrypoints);
+	const main = expectComplete(await agent.compileModule(`
+		import { count, state } from "snapshot:counter";
+		import { fibonacci } from "snapshot:lazy";
+		globalThis.result = { count, history: state.history, warm: globalThis.warm, fibonacci: fibonacci(10) };`));
+	await main.link(realm, specifier => snapshotModules.get(specifier));
+	expectComplete(await main.evaluate(realm));
+	const global = await realm.acquireGlobalObject();
+	assert.deepEqual(await expect(await global.get("result")).copy(), {
+		count: 1,
+		history: [ "evaluated" ],
+		warm: undefined,
+		fibonacci: 55,
+	});
+});
+
+await test("warmups may only import entrypoints", async () => {
+	// `snapshot:lazy` is in the snapshot, but only through `snapshot:install`
+	await assert.rejects(
+		Agent.createSnapshot({ entrypoints: [ "snapshot:install" ], linker, warmup: [ "warmup:lazy" ] }),
+		{ message: "Module 'snapshot:lazy' imported from warmup:lazy is not a snapshot entrypoint" });
+	await Agent.createSnapshot({ entrypoints: [ "snapshot:install", "snapshot:lazy" ], linker, warmup: [ "warmup:lazy" ] });
+});
+
+await test("warmup may use runtime objects", async () => {
+	const entrypoints = [ "snapshot:runtime", "isolated-vm:runtime" ];
+	const warmup = [ "warmup:runtime" ];
+	const snapshot = await Agent.createSnapshot({ entrypoints, linker: runtimeLinker, warmup });
+	await using agent = await Agent.create({ snapshot: { payload: snapshot } });
+	const realm = expect(await agent.createRealm());
+	assert.equal(expect(await realm.snapshotModules()).length, 2);
+});
+
+await test("warmup errors", async () => {
+	const entrypoints = [ "snapshot:counter" ];
+	await assert.rejects(
+		Agent.createSnapshot({ entrypoints, linker, warmup: [ "warmup:throws" ] }),
+		{ message: "warmup error" });
+	await assert.rejects(
+		Agent.createSnapshot({ entrypoints, linker, warmup: [ "snapshot:async" ] }),
+		{ message: "Snapshot module is async" });
+});
+
 await test("invalid snapshot", () => {
 	// Short blobs would abort the process in `IsValid`
-	assert.throws(() => Agent.create({ snapshot: new Uint8Array(16) }), { message: "Invalid snapshot" });
-	assert.throws(() => Agent.create({ snapshot: new Uint8Array(4096).fill(1) }), { message: "Invalid snapshot" });
+	assert.throws(
+		() => Agent.create({ snapshot: { payload: new Uint8Array(16) } }),
+		{ message: "Invalid snapshot" });
+	assert.throws(
+		() => Agent.create({ snapshot: { payload: new Uint8Array(4096).fill(1) } }),
+		{ message: "Invalid snapshot" });
 });
