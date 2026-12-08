@@ -87,6 +87,16 @@ const { strictEqual } = require('assert');
 			error => strictEqual(error.message, 'Script execution timed out.'));
 	}
 
+	{
+		const module = await isolate.compileModule('await new Promise(resolve => globalThis.resumeTimedModule = resolve); globalThis.moduleResumed = true;');
+		await module.instantiate(context, () => {});
+		const pending = module.evaluate({ promise: true, timeout: 30 });
+		await new Promise(resolve => setTimeout(resolve, 80));
+		await context.eval('resumeTimedModule()');
+		await pending;
+		strictEqual(await context.eval('moduleResumed'), true);
+	}
+
 	// Repeat calls answer with the first invocation's outcome, while the module
 	// is still running and after it has failed.
 	{

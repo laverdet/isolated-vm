@@ -2,6 +2,7 @@
 #include "isolate/three_phase_task.h"
 #include "module/evaluation.h"
 #include "context_handle.h"
+#include "isolate/execution.h"
 #include "reference_handle.h"
 #include "transferable.h"
 
@@ -123,6 +124,7 @@ class EvalRunner : public CodeCompilerHolder, public ThreePhaseTask {
 			});
 
 			// Execute script and transfer out
+			ExecutionScope execution{isolate, Execution::New(isolate, timeout_ms)};
 			Local<Value> script_result = RunWithTimeout(timeout_ms, [&]() {
 				return script->Run(context);
 			});
@@ -212,6 +214,7 @@ class EvalClosureRunner : public CodeCompilerHolder, public ThreePhaseTask {
 			}
 
 			// Execute script and transfer out
+			ExecutionScope execution{isolate, Execution::New(isolate, timeout_ms)};
 			Local<Value> script_result = RunWithTimeout(timeout_ms, [&]() {
 				return function->Call(
 					context, context->Global(),

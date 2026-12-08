@@ -2,6 +2,7 @@
 #include "isolate/three_phase_task.h"
 #include "context_handle.h"
 #include "script_handle.h"
+#include "isolate/execution.h"
 
 using namespace v8;
 
@@ -69,6 +70,8 @@ struct RunRunner /* lol */ : public ThreePhaseTask {
 		Local<Context> context_local = Deref(context);
 		Context::Scope context_scope{context_local};
 		Local<Script> script_handle = Deref(script)->BindToCurrentContext();
+		auto& env = IsolateEnvironment::GetCurrent();
+		ExecutionScope execution{env, Execution::New(env, timeout_ms)};
 		Local<Value> script_result = RunWithTimeout(timeout_ms, [&script_handle, &context_local]() {
 			return script_handle->Run(context_local);
 		});

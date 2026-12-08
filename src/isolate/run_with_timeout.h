@@ -139,6 +139,7 @@ auto RunWithTimeout(uint32_t timeout_ms, F&& fn) -> v8::Local<v8::Value> {
 
 		if (!isolate.terminated) {
 			result = fn();
+			if (!isolate.IsDefault()) isolate->PerformMicrotaskCheckpoint();
 		}
 		bool will_flush_tasks = false;
 		{

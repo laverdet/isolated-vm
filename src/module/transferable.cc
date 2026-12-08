@@ -1,10 +1,10 @@
 #include "external_copy/external_copy.h"
 #include "isolate/class_handle.h"
+#include "isolate/execution.h"
 #include "isolate/util.h"
 #include "lib/lockable.h"
 #include "callback.h"
 #include "reference_handle.h"
-#include "transferable.h"
 #include "transferable.h"
 #include "external_copy_handle.h"
 #include <deque>
@@ -14,11 +14,17 @@ using namespace v8;
 namespace ivm {
 namespace {
 
+struct PromiseWaiter {
+	RemoteTuple<Promise::Resolver, v8::Context> resolver;
+	std::shared_ptr<Execution> execution;
+};
+
 // Shared state for `TransferablePromise` and `TransferablePromiseHolder`
 struct TransferablePromiseStateStruct {
 	std::shared_ptr<Transferable> value;
+	std::shared_ptr<Execution> execution;
 	// This would be a good case for a unique_ptr version of RemoteHandle
-	std::deque<RemoteTuple<Promise::Resolver, v8::Context>> waiting;
+	std::deque<PromiseWaiter> waiting;
 	bool did_throw = false;
 	bool resolved = false;
 };
@@ -51,6 +57,28 @@ class TransferablePromiseHolder final : public ClassHandle {
 		void Accept(Local<Promise> promise) {
 			auto state = promise->State();
 			if (state == Promise::PromiseState::kPending) {
+				if (auto execution = IsolateEnvironment::GetCurrent().GetCurrentExecution()) {
+					execution->Retain();
+					this->state->write()->execution = execution;
+					std::weak_ptr<TransferablePromiseState> weak_state = this->state;
+					execution->Watch(this, [weak_state](std::shared_ptr<ExternalCopy> error) {
+						if (auto state = weak_state.lock()) {
+							std::deque<PromiseWaiter> waiting;
+							{
+								auto lock = state->write();
+								if (lock->resolved) return;
+								lock->resolved = true;
+								lock->did_throw = true;
+								lock->value = error;
+								lock->execution.reset();
+								waiting = std::exchange(lock->waiting, {});
+							}
+							for (auto& waiter : waiting) {
+								waiter.resolver.GetIsolateHolder()->ScheduleTask(std::make_unique<ResolveTask>(std::move(waiter), error, true), false, true);
+							}
+						}
+					});
+				}
 				auto* isolate = Isolate::GetCurrent();
 				auto context = isolate->GetCurrentContext();
 				auto handle = This();
@@ -82,7 +110,7 @@ class TransferablePromiseHolder final : public ClassHandle {
 		template <class Function>
 		void Save(bool did_throw, Function callback) {
 			std::shared_ptr<Transferable> resolved_value;
-			auto pending_tasks = [&]() -> std::deque<RemoteTuple<Promise::Resolver, v8::Context>> {
+			auto pending_tasks = [&]() -> std::deque<PromiseWaiter> {
 				auto lock = state->write();
 				if (!lock->resolved) {
 					lock->resolved = true;
@@ -97,10 +125,15 @@ class TransferablePromiseHolder final : public ClassHandle {
 				resolved_value = lock->value;
 				return std::exchange(lock->waiting, {});
 			}();
-			for (auto& resolver : pending_tasks) {
-				auto holder = resolver.GetIsolateHolder();
+			auto execution = [&]() {
+				auto lock = state->write();
+				return std::exchange(lock->execution, {});
+			}();
+			if (execution) execution->Unwatch(this);
+			for (auto& waiter : pending_tasks) {
+				auto holder = waiter.resolver.GetIsolateHolder();
 				holder->ScheduleTask(
-					std::make_unique<ResolveTask>(std::move(resolver), resolved_value, did_throw),
+					std::make_unique<ResolveTask>(std::move(waiter), resolved_value, did_throw),
 					false, true);
 			}
 		}
@@ -112,24 +145,30 @@ class TransferablePromiseHolder final : public ClassHandle {
 		}
 
 		struct ResolveTask : Runnable {
-			ResolveTask(RemoteTuple<Promise::Resolver, v8::Context> resolver, std::shared_ptr<Transferable> value, bool did_throw) :
-				resolver{std::move(resolver)}, value{std::move(value)}, did_throw{did_throw} {}
+			ResolveTask(PromiseWaiter waiter, std::shared_ptr<Transferable> value, bool did_throw) :
+				waiter{std::move(waiter)}, value{std::move(value)}, did_throw{did_throw} {}
 
 			void Run() final {
-				auto context = this->resolver.Deref<1>();
+				if (waiter.execution) {
+					waiter.execution->Run([&]() { Resolve(); });
+				} else {
+					Resolve();
+				}
+			}
+
+			void Resolve() {
+				auto context = waiter.resolver.Deref<1>();
 				Context::Scope context_scope{context};
-				auto resolver = this->resolver.Deref<0>();
+				auto resolver = waiter.resolver.Deref<0>();
 				if (did_throw) {
 					Unmaybe(resolver->Reject(context, value->TransferIn()));
 				} else {
 					Unmaybe(resolver->Resolve(context, value->TransferIn()));
 				}
-				// Under the nodejs isolate's explicit microtasks policy the continuations
-				// queued above would wait for an unrelated callback to run a checkpoint.
 				Isolate::GetCurrent()->PerformMicrotaskCheckpoint();
 			}
 
-			RemoteTuple<Promise::Resolver, v8::Context> resolver;
+			PromiseWaiter waiter;
 			std::shared_ptr<Transferable> value;
 			bool did_throw;
 		};
@@ -163,7 +202,9 @@ class TransferablePromise : public Transferable {
 					Unmaybe(resolver->Resolve(context, lock->value->TransferIn()));
 				}
 			} else {
-				lock->waiting.emplace_back(resolver, context);
+				auto execution = IsolateEnvironment::GetCurrent().GetCurrentExecution();
+				if (execution) execution->Retain();
+				lock->waiting.push_back({ RemoteTuple<Promise::Resolver, v8::Context>{resolver, context}, std::move(execution) });
 			}
 			return resolver->GetPromise();
 		}
