@@ -13,6 +13,7 @@ export import :platform.inplace_stop_token;
 export import :platform.lockable;
 export import :platform.stack;
 export import :platform.stop_token;
+export import :platform.thread;
 export import :platform.timer;
 export import :type_traits;
 export import :utility;

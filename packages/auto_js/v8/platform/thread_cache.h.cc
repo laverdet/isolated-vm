@@ -58,7 +58,7 @@ export class runner_thread : util::non_moveable {
 		std::binary_semaphore semaphore_{0};
 		std::atomic<bool> pending_;
 		job_type work_;
-		std::thread thread_;
+		util::thread thread_;
 
 	public:
 		using intrusive_hook = boost::intrusive::member_hook<runner_thread, intrusive_list_hook, &runner_thread::list_hook_>;

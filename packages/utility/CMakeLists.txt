@@ -10,6 +10,7 @@ target_sources(utility_js
 	PRIVATE
 		platform/inplace_stop_token.cc
 		platform/stack.cc
+		platform/thread.cc
 		platform/timer.cc
 	PUBLIC FILE_SET CXX_MODULES FILES
 		_module.cc
@@ -38,6 +39,7 @@ target_sources(utility_js
 		platform/lockable.cc
 		platform/stack.h.cc
 		platform/stop_token.cc
+		platform/thread.h.cc
 		platform/timer.h.cc
 		type_traits/function_traits.cc
 		type_traits/transform.cc

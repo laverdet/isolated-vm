@@ -18,9 +18,10 @@ thread_suspension::~thread_suspension() {
 // `runner_thread`
 runner_thread::runner_thread(thread_cache& cache) :
 		cache_{cache},
-		thread_{[ this ] -> void {
-			run();
-		}} {}
+		thread_{
+			util::thread::stack_size_hint{1UZ << 20},
+			[ this ] -> void { run(); },
+		} {}
 
 runner_thread::~runner_thread() {
 	semaphore_.release();
