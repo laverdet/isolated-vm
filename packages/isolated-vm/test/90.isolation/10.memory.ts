@@ -100,3 +100,24 @@ await test("string over limit", async () => {
 		return reader.read(bytes, true)?.length;
 	}), null);
 });
+
+await test("reference set releases the value it replaces", async () => {
+	await using vm = await makeTestAgent({ memoryLimitBytes: 32 << 20 });
+	// Large strings are externalized. So, many small strings are used instead.
+	const length = 7e5;
+	const make = (prefix: string) => Array.from({ length }, (_, ii) => `${prefix}${ii}`.padStart(12, "-"));
+	await vm.set("value", make("a"));
+	// Spray the stack, which contains orphaned local references to the previous value
+	await vm.unsafeScript(() => {
+		const recurse = (depth: number): number => depth === 0 ? 0 : recurse(depth - 1) + 1;
+		return recurse(500);
+	});
+	// Check transfer
+	await vm.set("value", make("b"));
+	assert.strictEqual(
+		await vm.unsafeScript(() => {
+			const value = (globalThis as { value?: string[] }).value;
+			return value?.length === 7e5 && value[0] === "----------b0";
+		}),
+		true);
+});

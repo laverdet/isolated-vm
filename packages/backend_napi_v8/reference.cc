@@ -206,6 +206,8 @@ auto reference_handle::set(const environment::lock& lock, js::string_t name, js:
 						return invoke_completion_scope(lock, [ & ] -> bool {
 							auto local = receiver->deref(lock).As<v8::Object>();
 							return iv8::recovery_frame::invoke([ & ] -> auto {
+								// Delete key before transferring in, potentially freeing up some v8 heap
+								js::iv8::unmaybe(local->Delete(lock.context(), name_local));
 								auto transferred = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value), lock, accept_references);
 								return js::iv8::unmaybe(local->CreateDataProperty(lock.context(), name_local, transferred));
 							});
