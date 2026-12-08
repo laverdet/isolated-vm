@@ -1,9 +1,9 @@
 import type { AllowSharedBufferSource } from "@isolated-vm/experimental/runtime";
 import { test } from "node:test";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 await test("string reader resolves labels", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		const labels = [ "UTF-8", " utf8\t", "latin1", "unicode", "x-user-defined", "cseucpkdfmtjapanese" ];
 		assert.deepEqual(
@@ -20,7 +20,7 @@ await test("string reader resolves labels", async () => {
 });
 
 await test("string reader decodes", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		const read = (label: string, array: number[], fatal = false, ignoreBOM = false) => {
 			const string = new rt.StringReader(label, fatal, ignoreBOM).read(Uint8Array.from(array), true);
@@ -46,7 +46,7 @@ await test("string reader decodes", async () => {
 });
 
 await test("string reader streams", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		const codes = (string: string | undefined) =>
 			string === undefined ? undefined : Array.from({ length: string.length }, (_, ii) => string.charCodeAt(ii));
@@ -71,7 +71,7 @@ await test("string reader streams", async () => {
 });
 
 await test("string reader accepts buffer sources", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		const read = (view: unknown) =>
 			new rt.StringReader("utf-8", false, false).read(view as AllowSharedBufferSource, true);
@@ -89,7 +89,7 @@ await test("string reader accepts buffer sources", async () => {
 });
 
 await test("string reader decodes large input", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		const length = 1 << 20;
 		const legacy = new rt.StringReader("windows-1252", false, false).read(new Uint8Array(length).fill(0x80), true);
@@ -109,7 +109,7 @@ await test("string reader decodes large input", async () => {
 });
 
 await test("string writer encodes", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		const writer = new rt.StringWriter();
 		const encode = (string: string) => {
@@ -134,7 +134,7 @@ await test("string writer encodes", async () => {
 });
 
 await test("string writer encodes into a destination", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		const writer = new rt.StringWriter();
 		const into = (string: string, length: number) => {
@@ -159,7 +159,7 @@ await test("string writer encodes into a destination", async () => {
 });
 
 await test("string writer holds a trailing lead surrogate", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		const writer = new rt.StringWriter();
 		const write = (string: string, flush: boolean, destination?: Uint8Array) => {

@@ -1,29 +1,26 @@
-import type { Reference } from "@isolated-vm/experimental";
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
 import { Capability } from "@isolated-vm/experimental";
-import { expectComplete, makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 await test("promise reaction inherits the timeout of the task which enqueued it", async () => {
-	await using vm = await makeTestAgent();
-	// The script which attaches the reaction runs under a budget, and hands back the trigger
-	const resolve = await vm.unsafeScript({ timeout: 50 }, () => {
-		const { promise, resolve } = Promise.withResolvers<undefined>();
-		void promise.then(() => { for (;;); });
-		return new rt.Reference(resolve);
-	}) as unknown as Reference<() => void>;
+	await using vm = await TestAgent.create();
+	// The script which attaches the reaction runs under a budget
+	await vm.unsafeScript({ timeout: 50 }, () => {
+		void promiseFor("trigger").then(() => { for (;;); });
+	});
 	// The host resumes the isolate without a timeout, but the reaction still runs under the budget
 	// of the script which enqueued it. The termination happens inside the microtask checkpoint, after
 	// `resolve()` itself returned, so the host task sees a normal completion.
 	const start = performance.now();
-	expectComplete(await resolve.invoke([]));
+	await vm.withResolvers("trigger").resolve();
 	assert.ok(performance.now() - start < 1000);
 	// The realm is still usable afterwards
 	assert.strictEqual(await vm.unsafeScript(() => "ok"), "ok");
 });
 
 await test("zone budget terminates and is shared by clones", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	// A zone created by the runtime applies its own budget
 	assert.strictEqual(await vm.unsafeScript(() => new rt.Zone({ timeout: 20 }).run(() => { for (;;); })), null);
 	// A clone spends the same budget, which is paused while neither zone is current
@@ -39,7 +36,7 @@ await test("zone budget terminates and is shared by clones", async () => {
 });
 
 await test("enqueued microtask spends the budget of the zone which enqueued it", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const start = performance.now();
 	await vm.unsafeScript(() => {
 		new rt.Zone({ timeout: 20 }).run(() => { rt.enqueueMicrotask(() => { for (;;); }); });
@@ -48,7 +45,7 @@ await test("enqueued microtask spends the budget of the zone which enqueued it",
 });
 
 await test("budget can be replaced or adjusted while live", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	// Extending the budget from inside the zone outlives the original deadline
 	await vm.unsafeScript(() => {
 		const busy = (ms: number) => { const end = Date.now() + ms; while (Date.now() < end); };
@@ -71,17 +68,10 @@ await test("budget can be replaced or adjusted while live", async () => {
 
 await test("timeout paused during sync capability inside a reaction", async () => {
 	const wait = () => new Promise<void>(resolve => { setTimeout(resolve, 100); });
-	await using vm = await makeTestAgent({ capabilities: { wait: { default: Capability.sync(wait) } } });
-	await vm.unsafeModule('import wait from "test:wait";', () => { Object.assign(globalThis, { wait }); });
-	const enqueue = await vm.defineFunction(() => {
-		const { wait } = globalThis as unknown as { wait: () => void };
-		const { promise, resolve } = Promise.withResolvers<undefined>();
-		let done = false;
-		void promise.then(() => { wait(); done = true; });
-		return { resolve: new rt.Reference(resolve), done: new rt.Reference(() => done) };
+	await using vm = await TestAgent.create({ capabilities: { wait: { default: Capability.sync(wait) } } });
+	await vm.unsafeModule({ prelude: 'import wait from "test:wait";', timeout: 50 }, () => {
+		void promiseFor("resume").then(() => { void wait(); Object.assign(globalThis, { done: true }); });
 	});
-	type Resolvers = { resolve: Reference<() => void>; done: Reference<() => boolean> };
-	const { resolve, done } = expectComplete(await enqueue.invoke([], { timeout: 50 })) as unknown as Resolvers;
-	expectComplete(await resolve.invoke([]));
-	assert.strictEqual(expectComplete(await done.invoke([])), true);
+	await vm.withResolvers("resume").resolve();
+	assert.strictEqual(await vm.copy("done"), true);
 });

@@ -2,19 +2,18 @@ import type { Reference } from "@isolated-vm/experimental";
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspect } from "node:util";
-import { Capability } from "@isolated-vm/experimental";
-import { expect, expectComplete, makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent, expect, expectComplete } from "@isolated-vm/experimental/test/fixtures";
 
 const illegalAccess = new Error("illegal access");
 
 await test("function reference invoke", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => "wow");
 	assert.equal(expectComplete(await fn.invoke([])), "wow");
 });
 
 await test("invoke function cross-param reference", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction((left: unknown, right: unknown) => {
 		assert.equal(left, right);
 		return [ left, right ];
@@ -25,7 +24,7 @@ await test("invoke function cross-param reference", async () => {
 });
 
 await test("invoke function reference with circular object", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction((value: Record<string, unknown>) => {
 		assert.equal(value.date1, value.date2);
 		assert.equal(value.object, value);
@@ -44,7 +43,7 @@ await test("invoke function reference with circular object", async () => {
 });
 
 await test("get & set should not invoke proxies", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const make = await vm.defineFunction(() => new rt.Reference(new Proxy({}, {
 		get() { throw new Error("interceptor invoked"); },
 		set() { throw new Error("interceptor invoked"); },
@@ -55,7 +54,7 @@ await test("get & set should not invoke proxies", async () => {
 });
 
 await test("copy should not invoke interceptors", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const make = await vm.defineFunction(() => new rt.Reference(Object.defineProperty({}, "name", {
 		enumerable: true,
 		get() { throw new Error("interceptor invoked"); },
@@ -65,7 +64,7 @@ await test("copy should not invoke interceptors", async () => {
 });
 
 await test("invoke should not invoke interceptors", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction((_value?: unknown) => {});
 	await vm.unsafeScript(() => {
 		// eslint-disable-next-line no-extend-native
@@ -80,16 +79,16 @@ await test("invoke should not invoke interceptors", async () => {
 });
 
 await test("copy settles immediately when the isolate is idle, and waits when it is busy", async () => {
-	// `started` resolves once the busy loop is running, and therefore holding the isolate lock
-	const { promise: started, resolve: onStarted } = Promise.withResolvers<null>();
-	const signal = () => onStarted(null);
-	await using vm = await makeTestAgent({
-		capabilities: { signal: { default: Capability.void(signal) } },
-	});
-	await vm.unsafeModule('import signal from "test:signal";', () => {
+	// "started" resolves once the busy loop is running, and therefore holding the isolate lock
+	await using vm = await TestAgent.create();
+	await vm.unsafeModule(() => {
 		Object.assign(globalThis, {
 			value: { nested: [ 1, "two", true ] },
-			busy: () => { signal(); const end = Date.now() + 200; while (Date.now() < end); },
+			busy: () => {
+				resolversFor("started").resolve();
+				const end = Date.now() + 200;
+				while (Date.now() < end);
+			},
 		});
 	});
 	const value = await vm.get("value");
@@ -103,7 +102,7 @@ await test("copy settles immediately when the isolate is idle, and waits when it
 	// Busy: the copy falls back to the scheduler and completes once the isolate is free
 	const busy = await vm.get("busy") as Reference<() => void>;
 	const running = busy.invoke([]);
-	await started;
+	await vm.withPromise("started");
 	const deferred = value.copy();
 	assert.match(inspect(deferred), /pending/);
 	assert.deepEqual(await deferred, { nested: [ 1, "two", true ] });

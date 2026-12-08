@@ -1,9 +1,9 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 await test("setTimeout capability", async () => {
-	await using vm = await makeTestAgent({
+	await using vm = await TestAgent.create({
 		packages: import.meta,
 		install: 'import "@isolated-vm/runtime/html/install/timers";',
 	});

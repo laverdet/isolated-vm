@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 // The realm has the URL runtime installed
 const options = {
@@ -10,7 +10,7 @@ const options = {
 };
 
 await test("url", async () => {
-	await using vm = await makeTestAgent(options);
+	await using vm = await TestAgent.create(options);
 	await vm.unsafeScript(() => {
 		const url = new URL("https://user:pass@EXAMPLE.com:8080/a/../b?x=1#frag");
 		url.hostname = "example.org";
@@ -34,7 +34,7 @@ await test("url", async () => {
 });
 
 await test("url: search params", async () => {
-	await using vm = await makeTestAgent(options);
+	await using vm = await TestAgent.create(options);
 	await vm.unsafeScript(() => {
 		const url = new URL("https://example.com/?a=1&b=%C3%A4+c#f");
 		const params = url.searchParams;

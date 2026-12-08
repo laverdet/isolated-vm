@@ -1,11 +1,11 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
 import { Agent } from "@isolated-vm/experimental";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 await test("dispose while running", async () => {
 	const result = async function() {
-		await using vm = await makeTestAgent();
+		await using vm = await TestAgent.create();
 		// eslint-disable-next-line @typescript-eslint/return-await
 		return vm.unsafeScript(() => { for (;;); });
 	}();

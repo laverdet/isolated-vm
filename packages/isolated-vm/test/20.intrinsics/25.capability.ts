@@ -1,13 +1,13 @@
 import { equal, throws } from "node:assert/strict";
 import { test } from "node:test";
 import { Capability } from "@isolated-vm/experimental";
-import { clearUncaughtExceptionListeners, expectComplete, isBun, makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent, clearUncaughtExceptionListeners, expectComplete, isBun } from "@isolated-vm/experimental/test/fixtures";
 
 const supportsUncaughtTest = { skip: isBun && "nodejs-specific" };
 
 await test("sync capability resolves", async () => {
 	const add = (left: unknown, right: unknown) => Promise.resolve(Number(left) + Number(right));
-	await using vm = await makeTestAgent({ capabilities: { add: { default: Capability.sync(add) } } });
+	await using vm = await TestAgent.create({ capabilities: { add: { default: Capability.sync(add) } } });
 	await vm.unsafeModule('import add from "test:add";', () => {
 		assert.equal(add(1, 2), 3);
 	});
@@ -17,7 +17,7 @@ await test("sync capability rejects", async () => {
 	const fail = () => Promise.reject(new Error("nope"));
 	// eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
 	const uninspectable = () => Promise.reject(Symbol("reason"));
-	await using vm = await makeTestAgent({
+	await using vm = await TestAgent.create({
 		capabilities: {
 			fail: { default: Capability.sync(fail) },
 			uninspectable: { default: Capability.sync(uninspectable) },
@@ -31,7 +31,7 @@ await test("sync capability rejects", async () => {
 
 await test("sync capability throws", async () => {
 	const fail = () => { throw new Error("nope"); };
-	await using vm = await makeTestAgent({ capabilities: { fail: { default: Capability.sync(fail) } } });
+	await using vm = await TestAgent.create({ capabilities: { fail: { default: Capability.sync(fail) } } });
 	await vm.unsafeModule('import fail from "test:fail";', () => {
 		assert.throws(fail, { message: "nope" });
 	});
@@ -46,7 +46,7 @@ await test("void capability throws as uncaught exception", supportsUncaughtTest,
 		});
 	});
 	const fail = () => { throw new Error("nope"); };
-	await using vm = await makeTestAgent({ capabilities: { fail: { default: Capability.void(fail) } } });
+	await using vm = await TestAgent.create({ capabilities: { fail: { default: Capability.void(fail) } } });
 	for (let ii = 0; ii < 100; ++ii) await vm.get("Object");
 	await vm.unsafeModule('import fail from "test:fail";', () => { fail(); });
 	equal(await uncaught, "nope");
@@ -54,7 +54,7 @@ await test("void capability throws as uncaught exception", supportsUncaughtTest,
 
 await test("abandoned sync capability resolves null", async () => {
 	const abandoned = () => new Promise(() => void setTimeout(() => global.gc?.(), 10));
-	await using vm = await makeTestAgent({ capabilities: { abandoned: { default: Capability.sync(abandoned) } } });
+	await using vm = await TestAgent.create({ capabilities: { abandoned: { default: Capability.sync(abandoned) } } });
 	await vm.unsafeModule('import abandoned from "test:abandoned";', () => {
 		assert.equal(abandoned(), null);
 	});
@@ -62,7 +62,7 @@ await test("abandoned sync capability resolves null", async () => {
 
 await test("capability is one-shot", async () => {
 	const once = { default: Capability.sync(() => {}) };
-	await using vm = await makeTestAgent({ capabilities: { once } });
+	await using vm = await TestAgent.create({ capabilities: { once } });
 	throws(() => vm.realm.createCapability(once, { origin: "test:once" }), /already used/);
 });
 
@@ -73,7 +73,7 @@ await test("suspended tasks run concurrently", async () => {
 		suspensions[index]?.resolve(null);
 		return gates[index]?.promise;
 	};
-	await using vm = await makeTestAgent({ capabilities: { wait: { default: Capability.sync(wait) } } });
+	await using vm = await TestAgent.create({ capabilities: { wait: { default: Capability.sync(wait) } } });
 	const prelude = 'import wait from "test:wait";';
 	const bump = () => {
 		const global = globalThis as unknown as { marker?: number };
@@ -99,7 +99,7 @@ await test("suspended tasks run concurrently", async () => {
 
 await test("dispose while suspended", async () => {
 	const forever = () => new Promise(() => void vm.agent.disposeAsync());
-	const vm = await makeTestAgent({ capabilities: { forever: { default: Capability.sync(forever) } } });
+	const vm = await TestAgent.create({ capabilities: { forever: { default: Capability.sync(forever) } } });
 	const module = expectComplete(await vm.agent.compileModule('import forever from "test:forever"; forever();'));
 	await module.link(vm.realm, vm.linker);
 	// The evaluation settles even though the agent is gone before `forever()` could return

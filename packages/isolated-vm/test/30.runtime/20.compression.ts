@@ -2,7 +2,7 @@ import type { Compressor, Decompressor } from "@isolated-vm/experimental/runtime
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
 import * as zlib from "node:zlib";
-import { expectComplete, isBun, makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent, expectComplete, isBun } from "@isolated-vm/experimental/test/fixtures";
 
 type Format = "deflate" | "deflate-raw" | "gzip";
 
@@ -25,7 +25,7 @@ function hostDecompress(format: Format, input: number[]): string {
 }
 
 await test("round trip", hostZlib, async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const compressed = Object.fromEntries(
 		formats.map(format => [ format, hostCompress(format, sample) ])) as Record<Format, number[]>;
 	const fn = await vm.defineFunction((compressed: Record<Format, number[]>, formats: Format[]) => {
@@ -71,7 +71,7 @@ await test("round trip", hostZlib, async () => {
 });
 
 await test("decompressor stops short at an error", hostZlib, async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript((gzip: number[], sample: string) => {
 		const input = Uint8Array.from([ ...gzip, 0 ]);
 		// Output which precedes the error is delivered, the count stops at the error, and the rest throws
@@ -86,7 +86,7 @@ await test("decompressor stops short at an error", hostZlib, async () => {
 });
 
 await test("decompressor output fills a chunk exactly", hostZlib, async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	// A sync flush ends the input without ending the stream, so the write runs out of input just as its first chunk
 	// fills, and zlib has nothing to do for the next one.
 	const size = 1 << 14;

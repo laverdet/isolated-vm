@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 /** `lib.dom` lacks `ReadableStream.from` */
 type ReadableStreamFrom = <Type>(iterable: Iterable<Type>) => ReadableStream<Type>;
@@ -16,7 +16,7 @@ const options = {
 };
 
 await test("compression: round trip", async () => {
-	await using vm = await makeTestAgent(options);
+	await using vm = await TestAgent.create(options);
 	await vm.unsafeModule(async () => {
 		const from = (ReadableStream as unknown as { from: ReadableStreamFrom }).from;
 		const text = (string: string) => Uint8Array.from(string, character => character.charCodeAt(0));
@@ -38,7 +38,7 @@ await test("compression: round trip", async () => {
 });
 
 await test("decompression: invalid data errors the stream", async () => {
-	await using vm = await makeTestAgent(options);
+	await using vm = await TestAgent.create(options);
 	await vm.unsafeModule(async () => {
 		const from = (ReadableStream as unknown as { from: ReadableStreamFrom }).from;
 		const hello = Uint8Array.from("hello", character => character.charCodeAt(0));

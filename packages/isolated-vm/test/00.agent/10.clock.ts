@@ -1,13 +1,13 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 const y2k = new Date("2000-01-01T00:00:00Z");
 // Figure out how many loops to waste ~25ms on this build. Extra slop factor is added afterwards.
 const speedFactorMs = 25;
 const speedFactor = await async function() {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	return await vm.unsafeScript(
 		speedFactorMs =>
 			Math.min(...Array(3).fill(undefined).map(() => {
@@ -26,7 +26,7 @@ const speedFactor = await async function() {
 }();
 
 await test("deterministic clock", async () => {
-	await using vm = await makeTestAgent({
+	await using vm = await TestAgent.create({
 		clock: { type: "deterministic", epoch: y2k, interval: 1 },
 	});
 	let previousTime = +await vm.unsafeScript(() => new Date());
@@ -38,7 +38,7 @@ await test("deterministic clock", async () => {
 });
 
 await test("microtask clock", async () => {
-	await using vm = await makeTestAgent({
+	await using vm = await TestAgent.create({
 		clock: { type: "microtask", epoch: y2k },
 	});
 	const result1 = await vm.unsafeScript(() => new Date());
@@ -56,7 +56,7 @@ await test("microtask clock", async () => {
 });
 
 await test("realtime clock", async () => {
-	await using vm = await makeTestAgent({
+	await using vm = await TestAgent.create({
 		clock: { type: "realtime", epoch: y2k },
 	});
 	const [ result1 ] = await vm.unsafeScript((speedFactor: number) => {
@@ -73,7 +73,7 @@ await test("realtime clock", async () => {
 await test("system clock", async () => {
 	// `std::system_clock` on Windows returns jittering results across different CPU cores.
 	const threshold = process.platform === "win32" ? 10 : 0;
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	for (let ii = 0; ii < 5; ++ii) {
 		const then = new Date();
 		const result = await vm.unsafeScript(() => new Date());

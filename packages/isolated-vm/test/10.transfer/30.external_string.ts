@@ -1,8 +1,7 @@
 import type { Reference } from "@isolated-vm/experimental";
-import type { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { expectComplete, isBun, makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent, expectComplete, isBun } from "@isolated-vm/experimental/test/fixtures";
 
 const hasLatin1Detection = { skip: isBun };
 
@@ -33,7 +32,7 @@ async function makeRetain(vm: TestAgent) {
 }
 
 await test("large latin1 string is externalized", hasLatin1Detection, async () => {
-	await using vm = await makeTestAgent({ memoryLimitBytes });
+	await using vm = await TestAgent.create({ memoryLimitBytes });
 	const fn = await makeRetain(vm);
 	const string = "a".repeat(stringBytes);
 	expectComplete(await fn.invoke([ string, string.length, 0x61 ]));
@@ -41,7 +40,7 @@ await test("large latin1 string is externalized", hasLatin1Detection, async () =
 });
 
 await test("large utf16 string is externalized", async () => {
-	await using vm = await makeTestAgent({ memoryLimitBytes });
+	await using vm = await TestAgent.create({ memoryLimitBytes });
 	const fn = await makeRetain(vm);
 	const string = "中".repeat(stringBytes / 2);
 	expectComplete(await fn.invoke([ string, string.length, 0x4e2d ]));

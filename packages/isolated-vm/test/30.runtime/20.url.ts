@@ -1,9 +1,9 @@
 import type { URLComponent } from "@isolated-vm/experimental/runtime";
 import { test } from "node:test";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 await test("parseURL serializes", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		// Resolves the serialization back to the input when it was omitted
 		const parse = (input: string, base?: string) => {
@@ -38,7 +38,7 @@ await test("parseURL serializes", async () => {
 });
 
 await test("parseURL records components", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		assert.deepEqual(rt.parseURL("https://user:pass@example.com:8080/path?query#hash"), {
 			href: undefined,
@@ -89,7 +89,7 @@ await test("parseURL records components", async () => {
 });
 
 await test("updateURL applies setters", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		const input = "https://user:pass@example.com:8080/path?query#hash";
 		const [ protocol, username, password, host, hostname, port, pathname ] = [ 0, 1, 2, 3, 4, 5, 6 ] as const;

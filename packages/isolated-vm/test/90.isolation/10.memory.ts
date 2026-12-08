@@ -1,10 +1,10 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
 import { Agent, Realm } from "@isolated-vm/experimental";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 await test("memory limit", async () => {
-	await using vm = await makeTestAgent({ memoryLimitBytes: 128 << 20 });
+	await using vm = await TestAgent.create({ memoryLimitBytes: 128 << 20 });
 	assert.strictEqual(await vm.unsafeScript(() => {
 		const x: string[] = [];
 		for (;;) {
@@ -16,7 +16,7 @@ await test("memory limit", async () => {
 });
 
 await test("array spread", async () => {
-	await using vm = await makeTestAgent({ memoryLimitBytes: 128 << 20 });
+	await using vm = await TestAgent.create({ memoryLimitBytes: 128 << 20 });
 	assert.strictEqual(await vm.unsafeScript(() => [ ...".".repeat(5e7) ].length), null);
 });
 
@@ -35,7 +35,7 @@ await test("realm limits", async () => {
 });
 
 await test("array buffer over limit", async () => {
-	await using vm = await makeTestAgent({ memoryLimitBytes: 128 << 20 });
+	await using vm = await TestAgent.create({ memoryLimitBytes: 128 << 20 });
 	// Refused with a RangeError instead of terminating the isolate
 	assert.strictEqual(await vm.unsafeScript(() => {
 		assert.throws(() => new ArrayBuffer(192 << 20), RangeError);
@@ -52,7 +52,7 @@ await test("array buffer over limit", async () => {
 });
 
 await test("array buffer garbage", async () => {
-	await using vm = await makeTestAgent({ memoryLimitBytes: 32 << 20 });
+	await using vm = await TestAgent.create({ memoryLimitBytes: 32 << 20 });
 	// Buffers which are dropped are collected to make room for new ones. v8 may keep a couple of
 	// recent ones alive for a while, so these are small relative to the limit.
 	assert.strictEqual(await vm.unsafeScript(() => {
@@ -67,7 +67,7 @@ await test("array buffer garbage", async () => {
 });
 
 await test("external string over limit", async () => {
-	await using vm = await makeTestAgent({ memoryLimitBytes: 64 << 20 });
+	await using vm = await TestAgent.create({ memoryLimitBytes: 64 << 20 });
 	const fn = await vm.defineFunction((string: string) => string.length);
 	// The transfer terminates the agent, which the invocation reports
 	assert.strictEqual(await fn.invoke([ "a".repeat(96 << 20) ]), null);
@@ -75,15 +75,15 @@ await test("external string over limit", async () => {
 });
 
 await test("source over limit", async () => {
-	await using vm = await makeTestAgent({ memoryLimitBytes: 8 << 20 });
+	await using vm = await TestAgent.create({ memoryLimitBytes: 8 << 20 });
 	// The source is transferred into the agent before it is compiled
 	assert.strictEqual(await vm.agent.compileScript("~".repeat(16 << 20)), null);
-	await using vm2 = await makeTestAgent({ memoryLimitBytes: 8 << 20 });
+	await using vm2 = await TestAgent.create({ memoryLimitBytes: 8 << 20 });
 	assert.strictEqual(await vm2.agent.compileModule("~".repeat(16 << 20)), null);
 });
 
 await test("object graph over limit", async () => {
-	await using vm = await makeTestAgent({ memoryLimitBytes: 8 << 20 });
+	await using vm = await TestAgent.create({ memoryLimitBytes: 8 << 20 });
 	const fn = await vm.defineFunction((value: unknown[]) => value.length);
 	const value = Array.from({ length: 4e5 }, (_, ii) => ({ ii }));
 	assert.strictEqual(await fn.invoke([ value ]), null);
@@ -91,7 +91,7 @@ await test("object graph over limit", async () => {
 });
 
 await test("string over limit", async () => {
-	await using vm = await makeTestAgent({ memoryLimitBytes: 32 << 20 });
+	await using vm = await TestAgent.create({ memoryLimitBytes: 32 << 20 });
 	// The decoded string is reserved on the heap up front, which terminates the agent when it
 	// exceeds the limit
 	assert.strictEqual(await vm.unsafeScript(() => {
@@ -102,7 +102,7 @@ await test("string over limit", async () => {
 });
 
 await test("reference set releases the value it replaces", async () => {
-	await using vm = await makeTestAgent({ memoryLimitBytes: 32 << 20 });
+	await using vm = await TestAgent.create({ memoryLimitBytes: 32 << 20 });
 	// Large strings are externalized. So, many small strings are used instead.
 	const length = 7e5;
 	const make = (prefix: string) => Array.from({ length }, (_, ii) => `${prefix}${ii}`.padStart(12, "-"));

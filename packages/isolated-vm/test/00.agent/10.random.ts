@@ -1,9 +1,9 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 const makeAgentRandom = async (randomSeed?: number) => {
-	await using vm = await makeTestAgent({ randomSeed });
+	await using vm = await TestAgent.create({ randomSeed });
 	return await vm.unsafeScript(() => Math.random());
 };
 

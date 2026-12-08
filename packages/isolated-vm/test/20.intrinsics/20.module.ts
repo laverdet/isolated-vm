@@ -1,11 +1,10 @@
-import type { Reference } from "@isolated-vm/experimental";
 import * as assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { Capability } from "@isolated-vm/experimental";
-import { expectComplete, expectThrow, makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent, expectComplete, expectThrow } from "@isolated-vm/experimental/test/fixtures";
 
 await test("module linker", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const left = expectComplete(await vm.agent.compileModule(`
 		import { right } from "right";
 		globalThis.result = right();`));
@@ -19,14 +18,14 @@ await test("module linker", async () => {
 });
 
 await test("nested compilation in module linker", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const left = expectComplete(await vm.agent.compileModule('import "right";'));
 	await left.link(vm.realm, async () => expectComplete(await vm.agent.compileModule("export {};")));
 });
 
 await test("synthetic module capability", async () => {
 	const capability = mock.fn<(...args: unknown[]) => void>();
-	await using vm = await makeTestAgent({
+	await using vm = await TestAgent.create({
 		capabilities: { capability: { default: Capability.void(capability) } },
 	});
 	await vm.unsafeModule('import capability from "test:capability";', () => { capability("hello", "world"); });
@@ -40,7 +39,7 @@ await test("synthetic module with circular reference", async () => {
 		// @ts-expect-error
 		assert.strictEqual(value1.object, value1);
 	};
-	await using vm = await makeTestAgent({
+	await using vm = await TestAgent.create({
 		capabilities: { capability: { default: Capability.void(capability) } },
 	});
 	await vm.unsafeModule('import capability from "test:capability";', () => {
@@ -57,14 +56,14 @@ await test("synthetic module with circular reference", async () => {
 
 await test("synthetic module with data templates", async () => {
 	const string = "string";
-	await using vm = await makeTestAgent({
+	await using vm = await TestAgent.create({
 		capabilities: { capability: { string } },
 	});
 	await vm.unsafeModule('import { string } from "test:capability";', () => { assert.equal(string, "string"); });
 });
 
 await test("throw from linker", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const left = expectComplete(await vm.agent.compileModule('import "right";'));
 	await assert.rejects(left.link(vm.realm, () => {
 		throw new Error("linker error");
@@ -72,7 +71,7 @@ await test("throw from linker", async () => {
 });
 
 await test("throw from evaluation", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const origin = { name: "test:module" };
 	const module = expectComplete(await vm.agent.compileModule('throw new Error("wow");', { origin }));
 	await module.link(vm.realm, vm.linker);
@@ -82,14 +81,14 @@ await test("throw from evaluation", async () => {
 });
 
 await test("missing imports", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const left = expectComplete(await vm.agent.compileModule('import { nothing } from "right";'));
 	const right = expectComplete(await vm.agent.compileModule("export {};"));
 	await assert.rejects(left.link(vm.realm, () => right));
 });
 
 await test("onEvaluated with synchronous module", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const module = expectComplete(await vm.agent.compileModule("export {};"));
 	await module.link(vm.realm, vm.linker);
 	const onEvaluated = mock.fn<(error: unknown) => void>();
@@ -98,41 +97,34 @@ await test("onEvaluated with synchronous module", async () => {
 });
 
 await test("onEvaluated with top-level await", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const module = expectComplete(await vm.agent.compileModule(`
-		const { promise, resolve } = Promise.withResolvers();
-		globalThis.resolve = resolve;
 		globalThis.result = "pending";
-		await promise;
+		await promiseFor("resume");
 		globalThis.result = "settled";`));
 	await module.link(vm.realm, vm.linker);
 	const { promise: evaluated, resolve: onEvaluated } = Promise.withResolvers<unknown>();
 	// The synchronous portion completes normally while the module is suspended
 	assert.equal(expectComplete(await module.evaluate(vm.realm, { onEvaluated })), undefined);
 	assert.equal(await vm.copy("result"), "pending");
-	const resolve = await vm.get("resolve") as Reference<() => void>;
-	expectComplete(await resolve.invoke([]));
+	await vm.withResolvers("resume").resolve();
 	assert.equal(await evaluated, null);
 	assert.equal(await vm.copy("result"), "settled");
 });
 
 await test("onEvaluated with rejected top-level await", async () => {
-	await using vm = await makeTestAgent();
-	const module = expectComplete(await vm.agent.compileModule(`
-		const { promise, reject } = Promise.withResolvers();
-		globalThis.reject = () => reject(new Error("later"));
-		await promise;`));
+	await using vm = await TestAgent.create();
+	const module = expectComplete(await vm.agent.compileModule('await promiseFor("resume");'));
 	await module.link(vm.realm, vm.linker);
 	const { promise: evaluated, resolve: onEvaluated } = Promise.withResolvers<unknown>();
 	assert.equal(expectComplete(await module.evaluate(vm.realm, { onEvaluated })), undefined);
-	const reject = await vm.get("reject") as Reference<() => void>;
-	expectComplete(await reject.invoke([]));
+	await vm.withResolvers("resume").reject("later");
 	const error = await evaluated as Error;
 	assert.equal(error.message, "later");
 });
 
 await test("onEvaluated with settled top-level await", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const module = expectComplete(await vm.agent.compileModule('await undefined; throw new Error("settled");'));
 	await module.link(vm.realm, vm.linker);
 	const { promise: evaluated, resolve: onEvaluated } = Promise.withResolvers<unknown>();
@@ -143,14 +135,14 @@ await test("onEvaluated with settled top-level await", async () => {
 });
 
 await test("top-level await without onEvaluated", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const module = expectComplete(await vm.agent.compileModule("await new Promise(() => {});"));
 	await module.link(vm.realm, vm.linker);
 	assert.equal(expectComplete(await module.evaluate(vm.realm)), undefined);
 });
 
 await test("onEvaluated is abandoned with the agent", async () => {
-	const vm = await makeTestAgent();
+	const vm = await TestAgent.create();
 	const module = expectComplete(await vm.agent.compileModule("await new Promise(() => {});"));
 	await module.link(vm.realm, vm.linker);
 	const onEvaluated = mock.fn<(error: unknown) => void>();

@@ -1,11 +1,10 @@
 import type { Reference } from "@isolated-vm/experimental";
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { Capability } from "@isolated-vm/experimental";
-import { expect, expectComplete, makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent, expect, expectComplete } from "@isolated-vm/experimental/test/fixtures";
 
 await test("reference is constructible", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		for (const reference of [ new rt.Reference(null), new rt.Reference({}), new rt.Reference(() => {}) ]) {
 			assert.ok(reference instanceof rt.Reference);
@@ -14,7 +13,7 @@ await test("reference is constructible", async () => {
 });
 
 await test("reference transfers as host reference", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => new rt.Reference(() => "wow"));
 	const reference = expectComplete(await fn.invoke([])) as unknown as Reference<() => string>;
 	assert.equal(typeof reference.invoke, "function");
@@ -22,7 +21,7 @@ await test("reference transfers as host reference", async () => {
 });
 
 await test("reference is transferable within a nested value", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => {
 		const object = { name: "object" };
 		return { list: [ new rt.Reference(object), new rt.Reference(123) ], date: new Date(0), object };
@@ -39,7 +38,7 @@ await test("reference is transferable within a nested value", async () => {
 });
 
 await test("reference is transferable with a transfer list", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => {
 		const buffer = Uint8Array.from([ 1, 2, 3 ]).buffer;
 		return rt.transfer({ buffer, reference: new rt.Reference({ buffer }) }, [ buffer ]);
@@ -53,7 +52,7 @@ await test("reference is transferable with a transfer list", async () => {
 });
 
 await test("reference subclass", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => {
 		class Subclass extends rt.Reference<string> {
 			constructor() { super("subclass"); }
@@ -65,7 +64,7 @@ await test("reference subclass", async () => {
 });
 
 await test("reference prototype is a plain object", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		assert.deepEqual(rt.Reference.prototype, {});
 		assert.equal(rt.Reference.name, "Reference");
@@ -74,7 +73,7 @@ await test("reference prototype is a plain object", async () => {
 });
 
 await test("reference requires `new`", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		// @ts-expect-error
 		assert.throws(() => rt.Reference(1), { name: "TypeError", message: /new/ });
@@ -82,7 +81,7 @@ await test("reference requires `new`", async () => {
 });
 
 await test("host reference hydrates as runtime reference", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const make = await vm.defineFunction((value: unknown) => new rt.Reference(value));
 	const check = await vm.defineFunction((reference: unknown) => reference instanceof rt.Reference);
 	const identity = await vm.defineFunction((value: unknown) => value);
@@ -98,18 +97,14 @@ await test("host reference hydrates as runtime reference", async () => {
 });
 
 await test("reference is transferable through a capability", async () => {
-	const { promise, resolve } = Promise.withResolvers<Reference<number>>();
-	const send = (value: unknown) => { resolve(value as Reference<number>); };
-	await using vm = await makeTestAgent({
-		capabilities: { capability: { send: Capability.void(send) } },
-	});
-	await vm.unsafeModule('import { send } from "test:capability";', () => { send(new rt.Reference(42)); });
-	const reference = await promise;
+	await using vm = await TestAgent.create();
+	await vm.unsafeModule(() => { resolversFor("reference").resolve(new rt.Reference(42)); });
+	const reference = await vm.withPromise<Reference<number>>("reference");
 	assert.equal(await reference.copy(), 42);
 });
 
 await test("reference identity is preserved", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => {
 		const reference = new rt.Reference(1);
 		return [ reference, reference, new rt.Reference(1) ];

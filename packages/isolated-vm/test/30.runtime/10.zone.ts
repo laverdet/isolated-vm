@@ -1,8 +1,8 @@
 import { test } from "node:test";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 await test("zones nest and run returns the callback result", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		const outer = new rt.Zone();
 		const inner = new rt.Zone();
@@ -16,7 +16,7 @@ await test("zones nest and run returns the callback result", async () => {
 });
 
 await test("zone follows await and then", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeModule(async () => {
 		const zone = new rt.Zone();
 		const results: Record<string, boolean> = {};
@@ -33,7 +33,7 @@ await test("zone follows await and then", async () => {
 });
 
 await test("clone snapshots data and detach runs in a new task", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await vm.unsafeModule(async () => {
 		const zone = new rt.Zone();
 		zone.data.set("key", 1);

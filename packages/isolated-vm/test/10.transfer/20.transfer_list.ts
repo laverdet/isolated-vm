@@ -1,9 +1,9 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { expectComplete, makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent, expectComplete } from "@isolated-vm/experimental/test/fixtures";
 
 await test("transferred buffer is moved", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction((buffer: ArrayBuffer) => {
 		assert.deepEqual([ ...new Uint8Array(buffer) ], [ 1, 2, 3 ]);
 	});
@@ -13,7 +13,7 @@ await test("transferred buffer is moved", async () => {
 });
 
 await test("transferred buffer reached through a view", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction((view: Uint8Array) => {
 		assert.deepEqual([ ...view ], [ 1, 2, 3 ]);
 	});
@@ -23,7 +23,7 @@ await test("transferred buffer reached through a view", async () => {
 });
 
 await test("transferred buffer keeps its identity", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction((view: Uint8Array, buffer: ArrayBuffer) => {
 		assert.equal(view.buffer, buffer);
 		assert.deepEqual([ ...view ], [ 1, 2, 3 ]);
@@ -35,7 +35,7 @@ await test("transferred buffer keeps its identity", async () => {
 });
 
 await test("transferred buffer visited before its view", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction((buffer: ArrayBuffer, view: Uint8Array) => {
 		assert.equal(view.buffer, buffer);
 		assert.deepEqual([ ...view ], [ 1, 2, 3 ]);
@@ -47,7 +47,7 @@ await test("transferred buffer visited before its view", async () => {
 });
 
 await test("unlisted buffer is copied", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction((buffer: ArrayBuffer) => {
 		assert.deepEqual([ ...new Uint8Array(buffer) ], [ 1, 2, 3 ]);
 	});
@@ -57,7 +57,7 @@ await test("unlisted buffer is copied", async () => {
 });
 
 await test("unvisited buffer throws", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => {});
 	const buffer = new ArrayBuffer(3);
 	assert.throws(() => void fn.invoke([], { transfer: [ buffer ] }), /unvisited/i);
@@ -65,7 +65,7 @@ await test("unvisited buffer throws", async () => {
 });
 
 await test("duplicate buffer throws", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => {});
 	const buffer = new ArrayBuffer(3);
 	assert.throws(() => void fn.invoke([], { transfer: [ buffer, buffer ] }));
@@ -73,13 +73,13 @@ await test("duplicate buffer throws", async () => {
 });
 
 await test("unknown transfer value throws", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => {});
 	assert.throws(() => void fn.invoke([], { transfer: [ {} ] }));
 });
 
 await test("sparse transfer list throws", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => {});
 	const buffer = new ArrayBuffer(3);
 	const list = new Array<ArrayBuffer>(2);
@@ -89,7 +89,7 @@ await test("sparse transfer list throws", async () => {
 });
 
 await test("throwing transfer list getter propagates", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => {});
 	const list: ArrayBuffer[] = [];
 	Object.defineProperty(list, 0, {

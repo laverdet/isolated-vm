@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 // The realm has the streams runtime installed
 const options = {
@@ -12,7 +12,7 @@ const options = {
 };
 
 await test("streams: readable", async () => {
-	await using vm = await makeTestAgent(options);
+	await using vm = await TestAgent.create(options);
 	await vm.unsafeModule(async () => {
 		const stream = new ReadableStream<number>({
 			start(controller) { controller.enqueue(1); controller.enqueue(2); },
@@ -23,7 +23,7 @@ await test("streams: readable", async () => {
 });
 
 await test("streams: pipeline", async () => {
-	await using vm = await makeTestAgent(options);
+	await using vm = await TestAgent.create(options);
 	await vm.unsafeModule(async () => {
 		const source = new ReadableStream<string>({
 			start(controller) { controller.enqueue("a"); controller.enqueue("b"); controller.close(); },

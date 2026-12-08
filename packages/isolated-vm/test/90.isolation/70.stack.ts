@@ -1,9 +1,9 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 await test("deep recursion throws", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	assert.strictEqual(await vm.unsafeScript(() => {
 		const recurse = (depth: number): number => recurse(depth + 1) + 1;
 		try {

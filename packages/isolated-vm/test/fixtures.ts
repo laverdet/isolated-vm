@@ -24,6 +24,15 @@ export interface UnsafeModuleOptions extends Compiler.CompileModuleOptions, Modu
 	prelude?: string;
 }
 
+/** Settles a promise in the realm, which resolves once the realm has done so */
+export interface HostResolvers<Type> {
+	resolve: (value: Type) => Promise<void>;
+	reject: (reason: unknown) => Promise<void>;
+}
+
+type NamedPromises = Map<string, PromiseWithResolvers<unknown>>;
+type Settle = (name: string, fulfilled: boolean, value: unknown) => void;
+
 /**
  * Testing `Agent` utilities. One `Realm` is included, along with runtime and assert support.
  */
@@ -32,16 +41,107 @@ export class TestAgent implements AsyncDisposable {
 	readonly realm: Realm;
 	readonly linker: Module.LinkerCallback;
 	readonly #global;
-	readonly #linker;
+	readonly #promises;
+	readonly #settle;
 	readonly #stack;
+	#nextModule = 0;
 
-	constructor(stack: AsyncDisposableStack, agent: Agent, realm: Realm, linker: Module.Linker, global: Reference) {
+	private constructor(
+		stack: AsyncDisposableStack,
+		agent: Agent,
+		realm: Realm,
+		linker: Module.Linker,
+		global: Reference,
+		promises: NamedPromises,
+		settle: Reference<Settle>,
+	) {
 		this.agent = agent;
 		this.realm = realm;
 		this.linker = bindLinker(linker, agent);
 		this.#global = global;
-		this.#linker = linker;
+		this.#promises = promises;
+		this.#settle = settle;
 		this.#stack = stack;
+	}
+
+	/** Creates an agent and a realm, with the modules requested in `options` ready to link */
+	static async create(options: TestAgentOptions = {}): Promise<TestAgent> {
+		await using stack = new AsyncDisposableStack();
+		const { capabilities, install, packages, ...createOptions } = options;
+		const agent = stack.use(await Agent.create(createOptions));
+		const realm = expect(await agent.createRealm());
+		const handles = new Set<NodeJS.Timeout>();
+		stack.defer(() => {
+			for (const handle of handles) {
+				clearTimeout(handle);
+			}
+		});
+		let wake: Reference<() => void> | undefined;
+		let settle: Reference<Settle> | undefined;
+		const promises: NamedPromises = new Map();
+		const modules: Record<string, AbstractModule> = {
+			"isolated-vm:runtime": expect(await agent.instantiateRuntime()),
+			"isolated-vm:capability/timers": expect(await realm.createCapability(
+				{
+					initialize: Capability.void((reference: unknown) => {
+						wake = reference as Reference<() => void>;
+					}),
+					schedule: Capability.void((timeout: unknown) => {
+						const handle = setTimeout(() => {
+							handles.delete(handle);
+							void wake?.invoke([]);
+						}, Math.max(0, Number(timeout) - Date.now()));
+						handles.add(handle);
+					}),
+				},
+				{ origin: "isolated-vm:capability/timers" })),
+			"isolated-vm:test/promises": expect(await realm.createCapability(
+				{
+					initialize: Capability.sync((reference: unknown) => {
+						settle = reference as Reference<Settle>;
+					}),
+					settle: Capability.void((name: unknown, fulfilled: unknown, value: unknown) => {
+						const { resolve, reject } = namedResolvers(promises, String(name));
+						(fulfilled ? resolve : reject)(value);
+					}),
+				},
+				{ origin: "isolated-vm:test/promises" })),
+		};
+		for (const [ name, capability ] of Object.entries(capabilities ?? {})) {
+			const specifier = `test:${name}`;
+			modules[specifier] = expect(await realm.createCapability(capability, { origin: specifier }));
+		}
+		const linkers = [ makeStaticLinker(modules) ];
+		if (packages) {
+			linkers.push(makeLocalFileSystemLinker(packages));
+		}
+		const linker = makeCompositeLinker(...linkers);
+		const rt = expectComplete(await agent.compileModule(`
+			import * as rt from "isolated-vm:runtime";
+			import { initialize, settle } from "isolated-vm:test/promises";
+			globalThis.rt = rt;
+			globalThis.assert = (${String(makeAssert)})();
+			Object.assign(globalThis, (${String(makeNamedPromises)})(initialize, settle));
+			${install ?? ""}`));
+		await rt.link(realm, bindLinker(linker, agent));
+		expectComplete(await rt.evaluate(realm));
+		return new TestAgent(stack.move(), agent, realm, linker, await realm.acquireGlobalObject(), promises, settle!);
+	}
+
+	/** Returns the promise which the realm settles through `resolversFor(name)` */
+	withPromise<Type = unknown>(name: string): Promise<Type> {
+		return namedResolvers(this.#promises, name).promise as Promise<Type>;
+	}
+
+	/** Returns resolvers for the promise which the realm awaits through `promiseFor(name)` */
+	withResolvers<Type = void>(name: string): HostResolvers<Type> {
+		const settle = async (fulfilled: boolean, value: unknown) => {
+			expectComplete(await this.#settle.invoke([ name, fulfilled, value ]));
+		};
+		return {
+			resolve: value => settle(true, value),
+			reject: reason => settle(false, reason),
+		};
 	}
 
 	/**
@@ -64,8 +164,8 @@ export class TestAgent implements AsyncDisposable {
 	}
 
 	/**
-	 * Runs a host function from its source text in a module. It can return a promise which is
-	 * resolved through a capability.
+	 * Runs a host function from its source text in a module. It can return a promise, which the
+	 * module awaits. The result is copied out of the realm.
 	 */
 	unsafeModule<Args extends unknown[], Result>(code: (...args: Args) => Result, ...args: Args): Promise<Result>;
 	unsafeModule<Args extends unknown[], Result>(prelude: string, code: (...args: Args) => Result, ...args: Args): Promise<Result>;
@@ -75,39 +175,30 @@ export class TestAgent implements AsyncDisposable {
 			? { prelude: first }
 			: typeof first === "object" ? first : {};
 		const [ code, ...args ] = typeof first === "function" ? [ first, ...rest ] : rest;
-		const { promise, resolve, reject } = Promise.withResolvers<unknown>();
-		// `notify` may reject during evaluation, before the caller has the promise
-		void promise.catch(() => undefined);
-		const notify = {
-			default: Capability.void((error: unknown, result: unknown) => {
-				if (error === null) {
-					resolve(result);
-				} else {
-					reject(new Error(error as string));
-				}
-			}),
-		};
-		const capability = expect(await this.realm.createCapability(notify, { origin: "test:notify" }));
+		// The result is left on the global object, under a name unique to this call
+		const key = `unsafeModule${this.#nextModule++}`;
 		const module = expectComplete(await this.agent.compileModule(`
 			${prelude}
-			import notify from "test:notify";
-			void async function() {
-				try {
-					notify(null, await (${String(code)})(${args.map(arg => JSON.stringify(arg)).join(",")}));
-				} catch (error) {
-					notify(error instanceof Error ? error.stack : String(error));
-				}
-			}();
+			globalThis[${JSON.stringify(key)}] = await (${String(code)})(${args.map(arg => JSON.stringify(arg)).join(",")});
 		`, origin === undefined ? undefined : { origin }));
-		const linker = makeCompositeLinker(makeStaticLinker({ "test:notify": capability }), this.#linker);
-		await module.link(this.realm, bindLinker(linker, this.agent));
-		const completion = await module.evaluate(this.realm, { timeout });
+		await module.link(this.realm, this.linker);
+		const { promise: evaluated, resolve: onEvaluated } = Promise.withResolvers<unknown>();
+		const completion = await module.evaluate(this.realm, { onEvaluated, timeout });
 		if (completion === null) {
-			// Terminated, so `notify` will never be invoked
+			// Terminated, so `onEvaluated` will never be invoked
 			return null;
 		}
 		expectComplete(completion);
-		return promise;
+		const error = await evaluated;
+		if (error !== null) {
+			throw error instanceof Error ? error : new Error("Module evaluation failed", { cause: error });
+		}
+		return this.unsafeScript((key: string) => {
+			const global = globalThis as unknown as Record<string, unknown>;
+			const result = global[key];
+			delete global[key];
+			return result;
+		}, key);
 	}
 
 	/** Returns a reference to a host function defined in the realm from its source, so it can't close over anything */
@@ -137,53 +228,43 @@ export class TestAgent implements AsyncDisposable {
 	}
 }
 
-/** Creates an agent and a realm, with the modules requested in `options` ready to link */
-export async function makeTestAgent(options: TestAgentOptions = {}): Promise<TestAgent> {
-	await using stack = new AsyncDisposableStack();
-	const { capabilities, install, packages, ...createOptions } = options;
-	const agent = stack.use(await Agent.create(createOptions));
-	const realm = expect(await agent.createRealm());
-	const handles = new Set<NodeJS.Timeout>();
-	stack.defer(() => {
-		for (const handle of handles) {
-			clearTimeout(handle);
+/** Returns the resolvers of the promise named `name`, creating it if needed */
+function namedResolvers(promises: NamedPromises, name: string): PromiseWithResolvers<unknown> {
+	const resolvers = promises.get(name);
+	if (resolvers === undefined) {
+		const created = Promise.withResolvers();
+		promises.set(name, created);
+		return created;
+	}
+	return resolvers;
+}
+
+/**
+ * Source of the realm's `promiseFor` and `resolversFor`, which pair with the host's `withResolvers`
+ * and `withPromise`. This runs in the realm from its source text, so it can't close over anything.
+ */
+function makeNamedPromises(initialize: (reference: unknown) => void, settle: Settle) {
+	const promises: NamedPromises = new Map();
+	const resolversFor = (name: string) => {
+		const resolvers = promises.get(name);
+		if (resolvers === undefined) {
+			const created = Promise.withResolvers();
+			promises.set(name, created);
+			return created;
 		}
-	});
-	let wake: Reference<() => void> | undefined;
-	const modules: Record<string, AbstractModule> = {
-		"isolated-vm:runtime": expect(await agent.instantiateRuntime()),
-		"isolated-vm:capability/timers": expect(await realm.createCapability(
-			{
-				initialize: Capability.void((reference: unknown) => {
-					wake = reference as Reference<() => void>;
-				}),
-				schedule: Capability.void((timeout: unknown) => {
-					const handle = setTimeout(() => {
-						handles.delete(handle);
-						void wake?.invoke([]);
-					}, Math.max(0, Number(timeout) - Date.now()));
-					handles.add(handle);
-				}),
-			},
-			{ origin: "isolated-vm:capability/timers" })),
+		return resolvers;
 	};
-	for (const [ name, capability ] of Object.entries(capabilities ?? {})) {
-		const specifier = `test:${name}`;
-		modules[specifier] = expect(await realm.createCapability(capability, { origin: specifier }));
-	}
-	const linkers = [ makeStaticLinker(modules) ];
-	if (packages) {
-		linkers.push(makeLocalFileSystemLinker(packages));
-	}
-	const linker = makeCompositeLinker(...linkers);
-	const rt = expectComplete(await agent.compileModule(`
-		import * as rt from "isolated-vm:runtime";
-		globalThis.rt = rt;
-		globalThis.assert = (${String(makeAssert)})();
-		${install ?? ""}`));
-	await rt.link(realm, bindLinker(linker, agent));
-	expectComplete(await rt.evaluate(realm));
-	return new TestAgent(stack.move(), agent, realm, linker, await realm.acquireGlobalObject());
+	initialize(new rt.Reference((name: string, fulfilled: boolean, value: unknown) => {
+		const { resolve, reject } = resolversFor(name);
+		(fulfilled ? resolve : reject)(value);
+	}));
+	return {
+		promiseFor: (name: string) => resolversFor(name).promise,
+		resolversFor: (name: string) => ({
+			resolve: (value?: unknown) => { settle(name, true, value); },
+			reject: (reason?: unknown) => { settle(name, false, reason); },
+		}),
+	};
 }
 
 /** Source of the realm's `Assert`. This runs in the realm from its source text, so it can't close over anything. */

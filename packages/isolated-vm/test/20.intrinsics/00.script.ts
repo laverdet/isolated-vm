@@ -1,11 +1,11 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { expectComplete, expectThrow, makeTestAgent, unsafeIIFEAsString } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent, expectComplete, expectThrow, unsafeIIFEAsString } from "@isolated-vm/experimental/test/fixtures";
 
 const illegalAccess = new Error("illegal access");
 
 await test("script source origin", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const script = expectComplete(await vm.agent.compileScript(
 		unsafeIIFEAsString(() => {
 			try {
@@ -28,7 +28,7 @@ await test("script source origin", async () => {
 });
 
 await test("script which throws", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const origin = { name: "test:script" };
 	const script = expectComplete(await vm.agent.compileScript("throw new Error('wow');", { origin }));
 	const error = expectThrow(await script.run(vm.realm)) as Error;
@@ -37,7 +37,7 @@ await test("script which throws", async () => {
 });
 
 await test("script with syntax error", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const error = expectThrow(await vm.agent.compileScript("}"));
 	// @ts-expect-error
 	const message: unknown = error.message;
@@ -46,7 +46,7 @@ await test("script with syntax error", async () => {
 });
 
 await test("script which returns a circular object", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const result = await vm.unsafeScript(() => {
 		const date = new Date();
 		const object: Record<string, any> = {
@@ -62,7 +62,7 @@ await test("script which returns a circular object", async () => {
 });
 
 await test("script result should not invoke interceptors", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	await assert.rejects(vm.unsafeScript(() => {
 		const object = Object.defineProperty({ name: "value" }, "name", {
 			enumerable: true,

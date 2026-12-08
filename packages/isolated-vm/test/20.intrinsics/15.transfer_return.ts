@@ -1,8 +1,7 @@
 import type { Reference } from "@isolated-vm/experimental";
-import type { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { expectComplete, expectThrow, makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent, expectComplete, expectThrow } from "@isolated-vm/experimental/test/fixtures";
 
 /** The transferred value, along with a probe for the byte length left behind in the realm */
 type Probed<Type> = { result: Type; byteLength: Reference<() => number> };
@@ -13,7 +12,7 @@ async function defineTransfer<Type>(vm: TestAgent, code: () => unknown): Promise
 }
 
 await test("returned buffer is moved", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await defineTransfer<Probed<ArrayBuffer>>(vm, () => {
 		const buffer = Uint8Array.from([ 1, 2, 3 ]).buffer;
 		return rt.transfer({ result: buffer, byteLength: new rt.Reference(() => buffer.byteLength) }, [ buffer ]);
@@ -24,7 +23,7 @@ await test("returned buffer is moved", async () => {
 });
 
 await test("returned buffer reached through a view", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await defineTransfer<Probed<Uint8Array>>(vm, () => {
 		const view = Uint8Array.from([ 1, 2, 3 ]);
 		const byteLength = new rt.Reference(() => view.buffer.byteLength);
@@ -36,7 +35,7 @@ await test("returned buffer reached through a view", async () => {
 });
 
 await test("returned buffer keeps its identity", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await defineTransfer<{ buffer: ArrayBuffer; view: Uint8Array }>(vm, () => {
 		const buffer = Uint8Array.from([ 1, 2, 3 ]).buffer;
 		const view = new Uint8Array(buffer);
@@ -48,7 +47,7 @@ await test("returned buffer keeps its identity", async () => {
 });
 
 await test("unlisted buffer is copied", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await defineTransfer<Probed<ArrayBuffer>>(vm, () => {
 		const buffer = Uint8Array.from([ 1, 2, 3 ]).buffer;
 		return rt.transfer({ result: buffer, byteLength: new rt.Reference(() => buffer.byteLength) });
@@ -59,7 +58,7 @@ await test("unlisted buffer is copied", async () => {
 });
 
 await test("unvisited buffer throws", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await defineTransfer<Probed<Reference<() => string>>>(vm, () => {
 		const buffer = new ArrayBuffer(3);
 		return {
@@ -73,7 +72,7 @@ await test("unvisited buffer throws", async () => {
 });
 
 await test("getters throw", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => {
 		const buffer = new ArrayBuffer(3);
 		const transferList = [ buffer ];
@@ -86,14 +85,14 @@ await test("getters throw", async () => {
 });
 
 await test("invalid transfer list throws", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	// @ts-expect-error
 	const fn = await vm.defineFunction(() => rt.transfer(1, "nope"));
 	expectThrow(await fn.invoke([]));
 });
 
 await test("unknown transfer value throws", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 	const fn = await vm.defineFunction(() => rt.transfer(1, [ {} ]));
 	expectThrow(await fn.invoke([]));
 });

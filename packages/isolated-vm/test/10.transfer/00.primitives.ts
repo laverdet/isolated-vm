@@ -1,7 +1,6 @@
-import type { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { makeTestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 async function check(vm: TestAgent, fn: () => unknown) {
 	const result = await vm.unsafeScript(fn);
@@ -9,7 +8,7 @@ async function check(vm: TestAgent, fn: () => unknown) {
 }
 
 await test("primitives", async () => {
-	await using vm = await makeTestAgent();
+	await using vm = await TestAgent.create();
 
 	// null, undefined, bool
 	await check(vm, () => null);
