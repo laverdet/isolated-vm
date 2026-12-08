@@ -80,6 +80,7 @@ export class Agent {
 	createRealm(options?: Agent.CreateRealmOptions): Promise<Realm | null>;
 	instantiateRuntime(): Promise<Module | null>;
 	static create(options?: Agent.CreateOptions): Promise<Agent>;
+	static steadyClockTime(): number;
 }
 
 export namespace Capability {

@@ -1,6 +1,7 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
+import { Agent } from "@isolated-vm/experimental";
 import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 const y2k = new Date("2000-01-01T00:00:00Z");
@@ -68,6 +69,19 @@ await test("realtime clock", async () => {
 	assert.ok(+result1 >= +y2k);
 	assert.ok(+result1 <= +y2k + 1000);
 	// assert.ok(+result2 - +result1 >= speedFactorMs);
+});
+
+await test("steady clock is shared with the runtime and ignores the agent clock", async () => {
+	await using vm = await TestAgent.create({
+		clock: { type: "deterministic", epoch: y2k, interval: 1 },
+	});
+	for (let ii = 0; ii < 5; ++ii) {
+		const before = Agent.steadyClockTime();
+		const result = await vm.unsafeScript(() => rt.steadyClockTime());
+		assert.ok(result >= before);
+		assert.ok(result <= Agent.steadyClockTime());
+		await setTimeout(1);
+	}
 });
 
 await test("system clock", async () => {

@@ -147,8 +147,8 @@ declare module "isolated-vm:runtime" {
 	/** Runs the basic URL parser on `input` against `base`. `undefined` is failure. */
 	export function parseURL(input: string, base?: string): URLRecord | undefined;
 
-	/** Monotonic time in milliseconds. */
-	export function performanceTime(): number;
+	/** Monotonic time in milliseconds, the same clock as the host's `Agent.steadyClockTime()`. */
+	export function steadyClockTime(): number;
 
 	/**
 	 * Marks a value for transfer, along with an optional transfer list. The result can be returned by a

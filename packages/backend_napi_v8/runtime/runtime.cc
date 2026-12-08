@@ -1,4 +1,5 @@
 module backend_napi_v8;
+import :agent;
 import :compression;
 import :encoding;
 import :lock;
@@ -18,9 +19,8 @@ auto clock_time(js::iv8::context_lock_witness /*lock*/) -> double {
 	return duration_cast<js_clock::duration>(now.time_since_epoch()).count();
 }
 
-auto performance_time(js::iv8::context_lock_witness /*lock*/) -> double {
-	auto now = std::chrono::steady_clock::now();
-	return duration_cast<js_clock::duration>(now.time_since_epoch()).count();
+auto steady_clock_time(js::iv8::context_lock_witness /*lock*/) -> double {
+	return agent_handle_value::steady_clock_time();
 }
 
 // `enqueueMicrotask`
@@ -108,7 +108,7 @@ constexpr auto runtime_module_interface = js::tagged_tuple{
 	std::pair{util::str<"enqueueMicrotask">, js::free_function{std::cw<&enqueue_microtask>}},
 	std::pair{util::str<"getPromiseInternal">, js::free_function{std::cw<&get_promise_internal>}},
 	std::pair{util::str<"parseURL">, js::free_function{std::cw<&parse_url>}},
-	std::pair{util::str<"performanceTime">, js::free_function{std::cw<&performance_time>}},
+	std::pair{util::str<"steadyClockTime">, js::free_function{std::cw<&steady_clock_time>}},
 	std::pair{util::str<"transfer">, js::free_function{std::cw<&transfer>}},
 	std::pair{util::str<"triggerFatalForTesting">, js::free_function{std::cw<&trigger_fatal_for_testing>}},
 	std::pair{util::str<"updateURL">, js::free_function{std::cw<&update_url>}},

@@ -41,6 +41,14 @@ export function assertCallbackFunction(value: unknown): asserts value is Callbac
 }
 
 // https://webidl.spec.whatwg.org/#abstract-opdef-converttoint
+/** `long`: `NaN` and infinities are 0, and everything else wraps into `[-2^31, 2^31 - 1]`. */
+/** @internal */
+export function coerceLong(value: unknown): number {
+	// `ToInt32`, after a `ToNumber` which rejects BigInt and Symbol where `Number()` would not
+	return (value as number) | 0;
+}
+
+// https://webidl.spec.whatwg.org/#abstract-opdef-converttoint
 /** `[EnforceRange] unsigned long long`: a finite integer in `[0, 2^53 - 1]`, or a TypeError. */
 /** @internal */
 export function coerceEnforceRangeUnsignedLongLong(value: unknown): number {

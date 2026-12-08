@@ -146,6 +146,10 @@ auto agent_handle_value::dispose_async(const environment::lock& lock) -> forward
 	return js::forward{promise};
 }
 
+auto agent_handle_value::steady_clock_time() -> double {
+	return duration_cast<js::js_clock::duration>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 auto agent_handle_value::class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<agent_handle_value>> {
 	return lock->class_template(
 		std::type_identity<agent_handle_value>{},
@@ -158,6 +162,7 @@ auto agent_handle_value::class_template(const environment::lock& lock) -> js::na
 			js::class_method{util::str<"disposeAsync">, std::cw<&agent_handle_value::dispose_async>},
 			js::class_method{util::str<"instantiateRuntime">, std::cw<&agent_handle_value::instantiate_runtime>},
 			js::class_static{util::str<"create">, &create},
+			js::class_static{util::str<"steadyClockTime">, &steady_clock_time},
 		}
 	);
 }

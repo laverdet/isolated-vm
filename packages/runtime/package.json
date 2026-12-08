@@ -15,6 +15,9 @@
   "dependencies": {
     "@isolated-vm/intrinsics": "workspace:^"
   },
+  "peerDependencies": {
+    "@isolated-vm/experimental": "workspace:^"
+  },
   "devDependencies": {
     "@isolated-vm/experimental": "workspace:^",
     "@isolated-vm/runtime": "workspace:^",

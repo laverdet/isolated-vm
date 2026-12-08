@@ -17,6 +17,11 @@ export interface TestAgentOptions extends Agent.CreateOptions {
 	install?: string;
 	/** Compiles `@isolated-vm/*` packages from the file system, resolved as this module would resolve them */
 	packages?: ImportMeta;
+	/**
+	 * Runs timers as soon as the host is idle, in deadline order, by skipping the realm's timer clock
+	 * ahead to each deadline. An interval which is never cleared runs forever.
+	 */
+	immediateTimers?: boolean;
 }
 
 export interface UnsafeModuleOptions extends Compiler.CompileModuleOptions, Module.EvaluateOptions {
@@ -67,31 +72,14 @@ export class TestAgent implements AsyncDisposable {
 	/** Creates an agent and a realm, with the modules requested in `options` ready to link */
 	static async create(options: TestAgentOptions = {}): Promise<TestAgent> {
 		await using stack = new AsyncDisposableStack();
-		const { capabilities, install, packages, ...createOptions } = options;
+		const { capabilities, immediateTimers, install, packages, ...createOptions } = options;
 		const agent = stack.use(await Agent.create(createOptions));
-		const handles = new Set<NodeJS.Timeout>();
-		stack.defer(() => {
-			for (const handle of handles) {
-				clearTimeout(handle);
-			}
-		});
-		let wake: Reference<() => void> | undefined;
+		const timers = immediateTimers ? makeImmediateTimerCapability(stack) : makeTimerCapability(stack);
 		let settle: Reference<Settle> | undefined;
 		const promises: NamedPromises = new Map();
 		const realm = expect(await agent.createRealm({
 			capabilities: {
-				"isolated-vm:capability/timers": new Capability({
-					initialize: Capability.void((reference: unknown) => {
-						wake = reference as Reference<() => void>;
-					}),
-					schedule: Capability.void((timeout: unknown) => {
-						const handle = setTimeout(() => {
-							handles.delete(handle);
-							void wake?.invoke([]);
-						}, Math.max(0, Number(timeout) - Date.now()));
-						handles.add(handle);
-					}),
-				}),
+				"isolated-vm:capability/timers": timers,
 				"isolated-vm:test/promises": new Capability({
 					initialize: Capability.sync((reference: unknown) => {
 						settle = reference as Reference<Settle>;
@@ -224,6 +212,58 @@ export class TestAgent implements AsyncDisposable {
 	async [Symbol.asyncDispose](): Promise<void> {
 		return this.#stack.disposeAsync();
 	}
+}
+
+type Wake = Reference<(now?: number) => void>;
+
+/**
+ * Real-time `isolated-vm:capability/timers`. Same as `makeDefaultTimerCapability` in
+ * `@isolated-vm/runtime`, which this package can't import.
+ */
+function makeTimerCapability(stack: AsyncDisposableStack): Capability {
+	const handles = new Set<NodeJS.Timeout>();
+	stack.defer(() => {
+		for (const handle of handles) {
+			clearTimeout(handle);
+		}
+	});
+	let wake: Wake | undefined;
+	return new Capability({
+		initialize: Capability.void((reference: unknown) => {
+			wake = reference as Wake;
+		}),
+		schedule: Capability.void((timeout: unknown) => {
+			const handle = setTimeout(
+				() => {
+					handles.delete(handle);
+					void wake?.invoke([]);
+				},
+				Math.max(0, Number(timeout) - Agent.steadyClockTime()));
+			handles.add(handle);
+		}),
+	});
+}
+
+/** `isolated-vm:capability/timers` for `immediateTimers` */
+function makeImmediateTimerCapability(stack: AsyncDisposableStack): Capability {
+	let wake: Wake | undefined;
+	let handle: NodeJS.Immediate | undefined;
+	let deadline = Infinity;
+	stack.defer(() => clearImmediate(handle));
+	return new Capability({
+		initialize: Capability.void((reference: unknown) => {
+			wake = reference as Wake;
+		}),
+		schedule: Capability.void((timeout: unknown) => {
+			deadline = Math.min(deadline, Number(timeout));
+			handle ??= setImmediate(() => {
+				const now = deadline;
+				handle = undefined;
+				deadline = Infinity;
+				void wake?.invoke([ now ]);
+			});
+		}),
+	});
 }
 
 /** Returns the resolvers of the promise named `name`, creating it if needed */
