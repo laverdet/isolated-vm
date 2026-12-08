@@ -1,7 +1,5 @@
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "@isolated-vm/runtime/html/timers";
 
-export { initializeTimers } from "@isolated-vm/runtime/html/timers";
-
 // @ts-expect-error
 globalThis.clearInterval = clearInterval;
 // @ts-expect-error

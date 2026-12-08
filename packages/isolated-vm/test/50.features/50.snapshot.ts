@@ -57,8 +57,10 @@ const sources: Record<string, string> = {
 		globalThis.warm = true;`,
 	"warmup:runtime": `
 		import { now } from "snapshot:runtime";
-		import { StringWriter } from "isolated-vm:runtime";
+		import { StringReader, StringWriter } from "isolated-vm:runtime";
 		globalThis.writer = new StringWriter();
+		const { destination } = globalThis.writer.write("warm", true);
+		new StringReader("utf-8", false, false).read(destination, true);
 		now();`,
 	"warmup:throws": `
 		import "snapshot:counter";

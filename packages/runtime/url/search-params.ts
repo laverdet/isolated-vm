@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/restrict-template-expressions */
 /* eslint-disable @typescript-eslint/prefer-for-of */
 // https://url.spec.whatwg.org/#interface-urlsearchparams
-import { ArrayPush, ArraySort, FunctionCall, ObjectEntries, ReflectDeleteProperty, StringCharCodeAt, StringSlice, StringToWellFormed, SymbolIterator, SymbolToStringTag, TypeErrorConstructor, Uint8ArrayConstructor } from "@isolated-vm/intrinsics";
+import { ArrayPush, ArraySort, FunctionCall, ObjectEntries, ReflectDeleteProperty, StringCharCodeAt, StringSlice, StringToWellFormed, SymbolIterator, SymbolToStringTag, TypeErrorConstructor, Uint8ArrayConstructor, WeakRefConstructor, WeakRefDeref } from "@isolated-vm/intrinsics";
 import { inFormUrlencodedPercentEncodeSet, percentEncode } from "@isolated-vm/runtime/url/percent-encode";
 import { mappedComparator, primitiveComparator } from "@isolated-vm/runtime/utility/comparator";
 import { InternalParameter, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
@@ -40,10 +40,22 @@ interface URLSearchParamsIteratorInternal<Type> {
 	index: number;
 }
 
-// Percent-decoded bytes are UTF-8
-// TODO: Will these cause problems with v8 snapshots?
-const reader = new StringReader("utf-8", false, true);
-const writer = new StringWriter();
+/** Returns a function which returns the result of `make`, held weakly between calls */
+function makeWeakSingleton<Type extends WeakKey>(make: () => Type): () => Type {
+	let ref: WeakRef<Type> | undefined;
+	return () => {
+		let value = ref && WeakRefDeref(ref);
+		if (value === undefined) {
+			value = make();
+			ref = new WeakRefConstructor(value);
+		}
+		return value;
+	};
+}
+
+// Percent-decoded bytes are UTF-8. Held weakly for snapshots, because they are host objects.
+const utf8Reader = makeWeakSingleton(() => new StringReader("utf-8", false, true));
+const utf8Writer = makeWeakSingleton(() => new StringWriter());
 
 function hexDigitValue(code: number): number {
 	if (code >= 0x30 && code <= 0x39) {
@@ -75,7 +87,7 @@ function decodeFormUrlencoded(input: string): string {
 		return input;
 	}
 	// The UTF-8 encoding of the input is decoded in place, since decoding never grows it
-	const bytes = writer.write(input, true).destination;
+	const bytes = utf8Writer().write(input, true).destination;
 	const decoded = new Uint8ArrayConstructor(bytes.length);
 	let length = 0;
 	for (let jj = 0; jj < bytes.length; ++jj) {
@@ -95,7 +107,7 @@ function decodeFormUrlencoded(input: string): string {
 			decoded[length++] = byte;
 		}
 	}
-	return reader.read(new Uint8ArrayConstructor(decoded.buffer, 0, length), true) ?? "";
+	return utf8Reader().read(new Uint8ArrayConstructor(decoded.buffer, 0, length), true) ?? "";
 }
 
 // https://url.spec.whatwg.org/#concept-urlencoded-parser

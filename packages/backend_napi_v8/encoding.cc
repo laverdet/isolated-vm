@@ -326,7 +326,7 @@ string_reader_handle::string_reader_handle(std::span<char> label, bool fatal, bo
 }
 
 // https://encoding.spec.whatwg.org/#dom-textdecoder-decode
-auto string_reader_handle::read(const realm_scope& lock, std::span<const char> input, bool flush) -> js::forward<v8::Local<v8::Value>> {
+auto string_reader_handle::read(js::iv8::context_lock_witness lock, std::span<const char> input, bool flush) -> js::forward<v8::Local<v8::Value>> {
 	auto* isolate = lock.isolate();
 
 	// The previous call flushed, so this is a new stream
@@ -404,7 +404,7 @@ auto string_reader_handle::class_template(const js::iv8::isolated::platform_isol
 }
 
 // string_writer_handle
-auto string_writer_handle::write(const realm_scope& lock, js::forward<v8::Local<v8::String>> input, bool flush, std::optional<uint8_array> destination) -> string_writer_result {
+auto string_writer_handle::write(js::iv8::context_lock_witness lock, js::forward<v8::Local<v8::String>> input, bool flush, std::optional<uint8_array> destination) -> string_writer_result {
 	auto* isolate = lock.isolate();
 	auto string = *input;
 

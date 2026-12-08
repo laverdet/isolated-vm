@@ -62,7 +62,8 @@ function timerLowerBound(timer: Timer) {
 // https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timer-initialisation-steps
 function initializeTimer(callback: Timer["callback"], duration: number, repeat: boolean) {
 	if (!didInitialize) {
-		throw new Error("Timers have not been initialized");
+		initialize(new Reference(runTimers));
+		didInitialize = true;
 	}
 	const timeout = DateNow() + duration;
 	const interval = repeat ? duration : undefined;
@@ -159,9 +160,4 @@ export function setTimeout(callbackOrCodeString: unknown, delay: unknown, ...arg
 	const handler = coerceHandler(callbackOrCodeString, ...args);
 	const interval = coerceInterval(delay);
 	return initializeTimer(handler, interval, false);
-}
-
-export function initializeTimers(): void {
-	didInitialize = true;
-	initialize(new Reference(runTimers));
 }
