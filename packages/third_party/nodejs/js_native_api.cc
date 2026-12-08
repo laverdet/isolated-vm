@@ -56,6 +56,7 @@ export using ::napi_get_element;
 export using ::napi_has_element;
 export using ::napi_get_global;
 export using ::napi_get_named_property;
+export using ::napi_get_new_target;
 export using ::napi_get_instance_data;
 export using ::napi_get_null;
 export using ::napi_get_property_names;

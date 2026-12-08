@@ -106,8 +106,8 @@ auto agent_handle_value::create(const environment::lock& lock, std::optional<cre
 	return js::forward{promise};
 }
 
-auto agent_handle_value::create_realm(const environment::lock& lock) -> forward_promise_type {
-	return realm_handle::create(lock, agent_);
+auto agent_handle_value::create_realm(const environment::lock& lock, create_realm_options options) -> forward_promise_type {
+	return realm_handle::create(lock, agent_, std::move(options));
 }
 
 auto agent_handle_value::compile_module(const environment::lock& lock, js::string_t source_text, compile_module_options options) -> forward_promise_type {

@@ -1,4 +1,4 @@
-import type { AbstractModule, CompilerAgent, Module } from "@isolated-vm/experimental";
+import type { AbstractModule, CompilerAgent, Module, Realm } from "@isolated-vm/experimental";
 import * as fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { mappedComparator, selectKey, stringComparator } from "./comparator.js";
@@ -55,25 +55,19 @@ export function makeLocalFileSystemLinker(meta: ImportMeta): Linker {
 	};
 }
 
-/**
- * Links the modules returned by `realm.snapshotModules`, before anything `linker` would load. Their
- * names are the ones `linker` resolved when the snapshot was made, so it must resolve the same way
- * here.
- */
-export function makeSnapshotLinker(linker: Linker, snapshotModules: Iterable<readonly [ name: string, module: AbstractModule ]>): Linker {
-	const modules = new Map(snapshotModules);
-	return {
-		resolver: linker.resolver,
-		loader(agent) {
-			const loader = linker.loader(agent);
-			return (name, attributes) => modules.get(name) ?? loader(name, attributes);
-		},
-	};
+/** Links the modules returned by `realm.acquireModules` */
+export function makeRealmLinker(realm: Realm): Linker {
+	return makeEntriesLinker(realm.acquireModules());
 }
 
 /** Links specifiers directly from a map of modules. The specifier is the name. */
 export function makeStaticLinker(specifiersToModules: Record<string, AbstractModule>): Linker {
-	const modules = new Map(Object.entries(specifiersToModules));
+	return makeEntriesLinker(Object.entries(specifiersToModules));
+}
+
+/** Links specifiers directly from `[ name, module ]` entries. The specifier is the name. */
+function makeEntriesLinker(entries: Iterable<readonly [ name: string, module: AbstractModule ]>): Linker {
+	const modules = new Map(entries);
 	return {
 		resolver: specifier => modules.has(specifier) ? specifier : undefined,
 		loader: () => name => modules.get(name),

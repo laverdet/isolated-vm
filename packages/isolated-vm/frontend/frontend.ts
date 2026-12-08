@@ -112,6 +112,14 @@ export namespace Agent {
 		snapshot?: SnapshotOptions | undefined;
 	}
 
+	export interface CreateRealmOptions extends backend.Agent.CreateRealmOptions {
+		/**
+		 * Capability modules which are instantiated in the realm, keyed by name.
+		 * `realm.acquireModules()` returns the instantiated modules for linking.
+		 */
+		capabilities?: Record<string, Capability> | undefined;
+	}
+
 	export interface SnapshotOptions extends backend.Agent.SnapshotOptions {
 		/**
 		 * Heap created by `Agent.createSnapshot`. The buffer must not be modified afterwards, and it
@@ -120,12 +128,12 @@ export namespace Agent {
 		payload: Uint8Array;
 	}
 
-	// TODO(docs): Snapshots need a guide: what is captured, how `snapshotModules` hands the
+	// TODO(docs): Snapshots need a guide: what is captured, how `realm.acquireModules` hands the
 	// entrypoints back, and the restrictions (no capabilities at build time).
 	export interface CreateSnapshotOptions {
 		/**
 		 * Specifiers to compile, link, and evaluate into the snapshot. Each is resolved without a
-		 * referrer, and `realm.snapshotModules` returns them by resolved name.
+		 * referrer, and `realm.acquireModules` returns them by resolved name.
 		 */
 		entrypoints: readonly string[];
 
@@ -161,7 +169,7 @@ export interface Agent extends backend.Agent, CompilerAgent, AsyncDisposable {
 	compileScript: (code: string, options?: Compiler.CompileScriptOptions) => Promise<MaybeCompletionOf<Script>>;
 
 	/** Creates a realm with a fresh global object and built-ins. */
-	createRealm: () => Promise<Realm | null>;
+	createRealm: (options?: Agent.CreateRealmOptions) => Promise<Realm | null>;
 
 	/**
 	 * Terminates running code and releases the isolate. Outstanding operations settle with `null`.
@@ -190,33 +198,44 @@ export interface AgentConstructor extends AbstractConstructor<Agent> {
 
 export const Agent: AgentConstructor = backend.Agent as never;
 
-/**
- * A host function which code in a realm can import. Create one with `Capability.sync` or
- * `Capability.void`, then hand it to `realm.createCapability`. Each capability may be used once.
- */
+export namespace Capability {
+	export type Interface = Record<string, Export>;
+	export type Export = CapabilityFunction | string;
+}
+
+/** A module of host functions which code in a realm can import */
 export interface Capability extends backend.Capability {}
 
 // TODO(docs): Capabilities are the whole host API story and deserve a tutorial: sync vs void,
 // sending references back, and the timers implementation in `test/fixtures.ts` as a worked example.
-export interface CapabilityConstructor extends AbstractConstructor<Capability> {
+export interface CapabilityConstructor {
 	readonly name: string;
 	readonly prototype: Capability;
+
+	/** Acquires each `CapabilityFunction` */
+	new (capabilities: Capability.Interface): Capability;
 
 	/**
 	 * Calls `callback` on the host and suspends the calling task until its result, or promise,
 	 * settles. The value is returned, or thrown, inside the realm. Time spent waiting does not count
 	 * against a `timeout`. If the host drops the promise, the call returns `null`.
 	 */
-	sync: (this: void, callback: (...args: never[]) => unknown) => Capability;
+	sync: (this: void, callback: (...args: never[]) => unknown) => CapabilityFunction;
 
 	/**
 	 * Schedules `callback` on the host and returns `undefined` immediately. The return value is
 	 * ignored. A throw is raised as an `uncaughtException`.
 	 */
-	void: (this: void, callback: (...args: never[]) => void) => Capability;
+	void: (this: void, callback: (...args: never[]) => void) => CapabilityFunction;
 }
 
 export const Capability: CapabilityConstructor = backend.Capability;
+
+/**
+ * A host function, made by `Capability.sync` or `Capability.void`. It can be used by one
+ * `Capability`.
+ */
+export interface CapabilityFunction extends backend.CapabilityFunction {}
 
 /**
  * Any module which can satisfy an import: compiled source, a capability module, the runtime, or a
@@ -347,17 +366,6 @@ export interface NativeModuleConstructor extends AbstractConstructor<NativeModul
 
 export const NativeModule: NativeModuleConstructor = backend.NativeModule as never;
 
-export namespace Realm {
-	/** Exports of a capability module, by name. A `Capability` becomes a function, a string a constant. */
-	export type CapabilityInterface = Record<string, CapabilitySignature>;
-	export type CapabilitySignature = Capability | string;
-
-	export interface CreateCapabilityOptions extends backend.Realm.CreateCapabilityOptions {
-		/** Name of the module, shown in stack traces. */
-		origin: string;
-	}
-}
-
 /**
  * A global object and a set of built-ins. The `Agent` is the security and resource boundary;
  * realms within one agent share its thread, heap, and limits.
@@ -367,20 +375,14 @@ export interface Realm extends backend.Realm, Disposable {
 	acquireGlobalObject: () => Promise<Reference<Record<string, unknown>>>;
 
 	/**
-	 * Creates a module which exports `capability`. Every `Capability` in it is consumed and cannot be
-	 * used again.
+	 * Modules the realm provides, as `[ name, module ]` pairs: the `capabilities` it was created with,
+	 * and the agent's snapshot `entrypoints` by the name the snapshot's `linker` resolved. Link them
+	 * by name, see `makeRealmLinker` in `utility/linker`.
 	 */
-	createCapability: (capability: Realm.CapabilityInterface, options: Realm.CreateCapabilityOptions) => Promise<AbstractModule | null>;
+	acquireModules: () => [ name: string, module: AbstractModule ][];
 
 	/** Releases this reference to the context. */
 	release: () => void;
-
-	/**
-	 * Modules evaluated into the agent's snapshot, as `[ name, module ]` pairs in `entrypoints`
-	 * order. `name` is the entrypoint as resolved by the snapshot's `linker`. Each realm hands them
-	 * out once. Rejects if there is no snapshot, or they were already claimed.
-	 */
-	snapshotModules: () => Promise<[ name: string, module: Module ][] | null>;
 }
 
 export interface RealmConstructor extends AbstractConstructor<Realm> {

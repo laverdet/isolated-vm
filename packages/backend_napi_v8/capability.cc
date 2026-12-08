@@ -13,7 +13,7 @@ import v8_js;
 namespace backend_napi_v8 {
 
 // Similar to `std::promise` / `std::future` except an abandoned promise resolves `std::nullopt`.
-class capability_handle::sync_instance::result {
+class capability_function_handle::sync_instance::result {
 	public:
 		using value_type = std::expected<js::value_t, js::error_value>;
 		class future;
@@ -26,7 +26,7 @@ class capability_handle::sync_instance::result {
 };
 
 // Host side
-class capability_handle::sync_instance::result::promise : util::non_copyable {
+class capability_function_handle::sync_instance::result::promise : util::non_copyable {
 	public:
 		promise(const promise&) = delete;
 		promise(promise&&) = default;
@@ -51,7 +51,7 @@ class capability_handle::sync_instance::result::promise : util::non_copyable {
 };
 
 // Isolate side
-class capability_handle::sync_instance::result::future : util::non_copyable {
+class capability_function_handle::sync_instance::result::future : util::non_copyable {
 	public:
 		// Blocks until the value is settled. The result is empty if `stop_token` is stopped first.
 		auto get(util::inplace_stop_token stop_token) -> std::optional<value_type> {
@@ -67,17 +67,17 @@ class capability_handle::sync_instance::result::future : util::non_copyable {
 		std::shared_ptr<result> state_;
 };
 
-auto capability_handle::sync_instance::result::make() -> std::tuple<promise, future> {
+auto capability_function_handle::sync_instance::result::make() -> std::tuple<promise, future> {
 	auto state = std::make_shared<result>();
 	return {promise{state}, future{std::move(state)}};
 }
 
-// `capability_handle::sync_instance`
-capability_handle::sync_instance::sync_instance(const environment::lock& lock, js::napi::local_of<js::function_tag> callback) :
+// `capability_function_handle::sync_instance`
+capability_function_handle::sync_instance::sync_instance(const environment::lock& lock, js::napi::local_of<js::function_tag> callback) :
 		scheduler_{lock->scheduler().make_ref(lock)},
 		callback_{js::napi::make_unique_remote(lock, callback)} {}
 
-auto capability_handle::sync_instance::instantiate(const agent_lock& lock) && -> v8::Local<v8::FunctionTemplate> {
+auto capability_function_handle::sync_instance::instantiate(const agent_lock& lock) && -> v8::Local<v8::FunctionTemplate> {
 	auto capability =
 		[ self = std::move(*this) ](
 			const realm_scope& lock,
@@ -152,12 +152,12 @@ auto capability_handle::sync_instance::instantiate(const agent_lock& lock) && ->
 	return js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{std::move(capability)}, lock);
 }
 
-// `capability_handle::void_instance`
-capability_handle::void_instance::void_instance(const environment::lock& lock, js::napi::local_of<js::function_tag> callback) :
+// `capability_function_handle::void_instance`
+capability_function_handle::void_instance::void_instance(const environment::lock& lock, js::napi::local_of<js::function_tag> callback) :
 		scheduler_{lock->scheduler().make_ref(lock)},
 		callback_{js::napi::make_shared_remote(lock, callback)} {}
 
-auto capability_handle::void_instance::instantiate(const agent_lock& lock) && -> v8::Local<v8::FunctionTemplate> {
+auto capability_function_handle::void_instance::instantiate(const agent_lock& lock) && -> v8::Local<v8::FunctionTemplate> {
 	auto capability =
 		[ self = std::move(*this) ](
 			const realm_scope& lock,
@@ -185,15 +185,58 @@ auto capability_handle::void_instance::instantiate(const agent_lock& lock) && ->
 	return js::transfer_in<v8::Local<v8::FunctionTemplate>>(js::free_function{std::move(capability)}, lock);
 }
 
-// `capability_handle`
-auto capability_handle::sync(const environment::lock& lock, forward_callback_type callback) -> forward_capability_type {
-	auto make = [ & ] -> auto { return capability_handle{instance_type{std::type_identity<sync_instance>{}, lock, *callback}}; };
-	return js::forward{class_template(lock)->construct(lock, make())};
+// `capability_function_handle`
+auto capability_function_handle::acquire() && -> instance_type {
+	if (!instance_) {
+		throw js::runtime_error{u"Capability function was already used"};
+	}
+	return *std::exchange(instance_, std::nullopt);
 }
 
-auto capability_handle::void_(const environment::lock& lock, forward_callback_type callback) -> forward_capability_type {
-	auto make = [ & ] -> auto { return capability_handle{instance_type{std::type_identity<void_instance>{}, lock, *callback}}; };
-	return js::forward{class_template(lock)->construct(lock, make())};
+auto capability_function_handle::sync(const environment::lock& lock, forward_callback_type callback) -> forward_function_type {
+	auto instance = instance_type{std::type_identity<sync_instance>{}, lock, *callback};
+	return js::forward{class_template(lock)->construct(lock, std::move(instance))};
+}
+
+auto capability_function_handle::void_(const environment::lock& lock, forward_callback_type callback) -> forward_function_type {
+	auto instance = instance_type{std::type_identity<void_instance>{}, lock, *callback};
+	return js::forward{class_template(lock)->construct(lock, std::move(instance))};
+}
+
+auto capability_function_handle::class_template(const environment::lock& lock) -> js::napi::local_of<js::class_tag_of<capability_function_handle>> {
+	return lock->class_template(
+		std::type_identity<capability_function_handle>{},
+		lock,
+		js::class_template{
+			js::class_constructor{util::str<"CapabilityFunction">},
+		}
+	);
+}
+
+// `capability_handle`
+capability_handle::capability_handle(capability_interface_type capability_interface) {
+	// Host functions are taken from `CapabilityFunction` handles, plain values are kept as-is
+	constexpr auto unwrap = util::overloaded{
+		[](js::tagged_external<capability_function_handle> handle) -> export_type {
+			return std::move(*handle).acquire();
+		},
+		[](auto value) -> export_type { return value; },
+	};
+	exports_.emplace(
+		std::from_range,
+		std::move(capability_interface) |
+			std::views::transform([ & ](auto pair) -> std::pair<js::string_t, export_type> {
+				auto [ key, value ] = std::move(pair);
+				return {std::move(key), std::visit(unwrap, std::move(value))};
+			})
+	);
+}
+
+auto capability_handle::acquire() && -> exports_type {
+	if (!exports_) {
+		throw js::runtime_error{u"Capability was already used"};
+	}
+	return *std::exchange(exports_, std::nullopt);
 }
 
 auto capability_handle::class_template(const environment::lock& lock) -> js::napi::local_of<js::class_tag_of<capability_handle>> {
@@ -201,9 +244,9 @@ auto capability_handle::class_template(const environment::lock& lock) -> js::nap
 		std::type_identity<capability_handle>{},
 		lock,
 		js::class_template{
-			js::class_constructor{util::str<"Capability">},
-			js::class_static{util::str<"sync">, &sync},
-			js::class_static{util::str<"void">, &void_},
+			js::class_constructor{util::str<"Capability">, &construct},
+			js::class_static{util::str<"sync">, &capability_function_handle::sync},
+			js::class_static{util::str<"void">, &capability_function_handle::void_},
 		}
 	);
 }

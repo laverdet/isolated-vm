@@ -11,6 +11,7 @@ namespace backend_napi_v8 {
 // String literals used in this module
 constexpr auto string_literals = std::tuple{
 	"attributes"sv,
+	"capabilities"sv,
 	"clock"sv,
 	"column"sv,
 	"complete"sv,
@@ -47,6 +48,7 @@ constexpr auto string_literals = std::tuple{
 constexpr auto class_names = std::tuple{
 	"Agent"sv,
 	"Capability"sv,
+	"CapabilityFunction"sv,
 	"Module"sv,
 	"NativeModule"sv,
 	"Realm"sv,

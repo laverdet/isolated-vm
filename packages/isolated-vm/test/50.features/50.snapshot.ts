@@ -109,10 +109,12 @@ await test("snapshot round trip", async () => {
 
 	await using agent = await Agent.create({ snapshot: { payload } });
 	const realm = expect(await agent.createRealm());
-	const snapshotModules = new Map(expect(await realm.snapshotModules()));
-	assert.deepEqual([ ...snapshotModules.keys() ], [ "snapshot:counter", "snapshot:dependent" ]);
-	assert.deepEqual([ ...snapshotModules.values() ].map(module => module.specifier), [ "snapshot:counter", "snapshot:dependent" ]);
-	assert.deepEqual([ ...snapshotModules.values() ].map(module => module.requests), [ [], [] ]);
+	const snapshotModules = new Map(realm.acquireModules());
+	assert.deepEqual([ ...snapshotModules.keys() ].sort(), [ "snapshot:counter", "snapshot:dependent" ]);
+	for (const [ name, module ] of snapshotModules) {
+		assert.equal(module.specifier, name);
+		assert.deepEqual(module.requests, []);
+	}
 
 	// Evaluated state survives, including the heap object shared between the two modules
 	const main = expectComplete(await agent.compileModule(`
@@ -130,20 +132,19 @@ await test("snapshot round trip", async () => {
 	});
 });
 
-await test("snapshot modules are claimed once per realm", async () => {
+await test("snapshot modules in each realm", async () => {
 	const payload = await Agent.createSnapshot({ entrypoints: [ "snapshot:counter" ], linker });
 	await using agent = await Agent.create({ snapshot: { payload } });
 	const realm = expect(await agent.createRealm());
-	const modules = realm.snapshotModules();
-	await assert.rejects(realm.snapshotModules(), { message: "Snapshot modules are not available" });
-	assert.equal(expect(await modules).length, 1);
+	assert.equal(realm.acquireModules().length, 1);
+	assert.equal(realm.acquireModules().length, 1);
 
-	// Each realm is created from the snapshot and gets its own claim
+	// Each realm is created from the snapshot and has its own
 	const second = expect(await agent.createRealm());
-	assert.equal(expect(await second.snapshotModules()).length, 1);
+	assert.equal(second.acquireModules().length, 1);
 
 	await using plain = await Agent.create();
-	await assert.rejects(expect(await plain.createRealm()).snapshotModules(), { message: "Snapshot modules are not available" });
+	assert.equal(expect(await plain.createRealm()).acquireModules().length, 0);
 });
 
 await test("snapshot creation errors", async () => {
@@ -171,7 +172,7 @@ await test("concurrent snapshot creation", async () => {
 	for (const payload of payloads) {
 		await using agent = await Agent.create({ snapshot: { payload } });
 		const realm = expect(await agent.createRealm());
-		assert.equal(expect(await realm.snapshotModules()).length, 1);
+		assert.equal(realm.acquireModules().length, 1);
 	}
 });
 
@@ -179,7 +180,7 @@ await test("runtime module in a snapshot", async () => {
 	const payload = await Agent.createSnapshot({ entrypoints: [ "snapshot:runtime" ], linker: runtimeLinker });
 	await using agent = await Agent.create({ snapshot: { payload } });
 	const realm = expect(await agent.createRealm());
-	const snapshotModules = new Map(expect(await realm.snapshotModules()));
+	const snapshotModules = new Map(realm.acquireModules());
 	// A function and a class from the snapshot's runtime module, called by the restored agent
 	const main = expectComplete(await agent.compileModule(`
 		import { now, started, Zone } from "snapshot:runtime";
@@ -220,8 +221,8 @@ await test("warmup keeps compiled functions and discards everything else", async
 
 	await using agent = await Agent.create({ snapshot: { payload: warm } });
 	const realm = expect(await agent.createRealm());
-	const snapshotModules = new Map(expect(await realm.snapshotModules()));
-	assert.deepEqual([ ...snapshotModules.keys() ], entrypoints);
+	const snapshotModules = new Map(realm.acquireModules());
+	assert.deepEqual([ ...snapshotModules.keys() ].sort(), entrypoints.toSorted());
 	const main = expectComplete(await agent.compileModule(`
 		import { count, state } from "snapshot:counter";
 		import { fibonacci } from "snapshot:lazy";
@@ -251,7 +252,7 @@ await test("warmup may use runtime objects", async () => {
 	const snapshot = await Agent.createSnapshot({ entrypoints, linker: runtimeLinker, warmup });
 	await using agent = await Agent.create({ snapshot: { payload: snapshot } });
 	const realm = expect(await agent.createRealm());
-	assert.equal(expect(await realm.snapshotModules()).length, 2);
+	assert.equal(realm.acquireModules().length, 2);
 });
 
 await test("warmup errors", async () => {

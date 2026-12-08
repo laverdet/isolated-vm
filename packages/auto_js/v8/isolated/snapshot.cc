@@ -56,7 +56,16 @@ snapshot_blob::snapshot_blob(v8::StartupData data, const isolated::external_refe
 			references
 		} {}
 
-auto claim_snapshot_modules(v8::Local<v8::Context> context) -> std::optional<std::vector<snapshot_module_entry>> {
+// Data: [ count, [ module, specifier ]... ]
+auto snapshot_blob::add_modules(v8::SnapshotCreator& creator, v8::Local<v8::Context> context, std::span<const module_entry> entries) -> void {
+	creator.AddData(context, v8::Integer::NewFromUnsigned(creator.GetIsolate(), static_cast<std::uint32_t>(entries.size())));
+	for (auto [ module, specifier ] : entries) {
+		creator.AddData(context, module);
+		creator.AddData(context, specifier);
+	}
+}
+
+auto snapshot_blob::claim_modules(v8::Local<v8::Context> context) -> std::optional<std::vector<module_entry>> {
 	auto header = v8::Local<v8::Integer>{};
 	if (!context->GetDataFromSnapshotOnce<v8::Integer>(0).ToLocal(&header)) {
 		return std::nullopt;
@@ -65,7 +74,7 @@ auto claim_snapshot_modules(v8::Local<v8::Context> context) -> std::optional<std
 	return std::vector{
 		std::from_range,
 		std::views::iota(0UZ, count) |
-			std::views::transform([ & ](std::size_t index) -> snapshot_module_entry {
+			std::views::transform([ & ](std::size_t index) -> module_entry {
 				return {
 					unmaybe(context->GetDataFromSnapshotOnce<v8::Module>(1 + (index * 2))).As<module_record>(),
 					unmaybe(context->GetDataFromSnapshotOnce<v8::String>(2 + (index * 2))),
@@ -154,15 +163,6 @@ auto snapshot_agent::revive(isolate_lock_witness lock) -> snapshot_agent& {
 	return *agent;
 }
 
-auto snapshot_agent::add_snapshot_modules(v8::Local<v8::Context> context, std::span<const snapshot_module_entry> entries) -> void {
-	// Data: [ count, [ module, specifier ]... ]
-	creator_->AddData(context, v8::Integer::NewFromUnsigned(witness().isolate(), static_cast<std::uint32_t>(entries.size())));
-	for (auto [ module, specifier ] : entries) {
-		creator_->AddData(context, module);
-		creator_->AddData(context, specifier);
-	}
-}
-
 auto snapshot_agent::finish(snapshot_params params) -> std::expected<snapshot_blob, js::error_value> {
 	using expected_type = std::expected<void, js::error_value>;
 	using serialize_api_callback = auto(v8::Local<v8::Object>, void*, util::c_function_data)->v8::StartupData;
@@ -206,11 +206,11 @@ auto snapshot_agent::finish(snapshot_params params) -> std::expected<snapshot_bl
 					auto transfer_specifier = [ & ](const std::u16string& specifier) -> v8::Local<v8::String> {
 						return js::transfer_in_strict<v8::Local<v8::String>>(specifier, lock);
 					};
-					auto entries = std::vector<snapshot_module_entry>{
+					auto entries = std::vector<snapshot_blob::module_entry>{
 						std::from_range,
 						std::views::zip(roots, params.entrypoints | std::views::values | std::views::transform(transfer_specifier)),
 					};
-					add_snapshot_modules(lock.context(), entries);
+					snapshot_blob::add_modules(*creator_, lock.context(), entries);
 				}
 				return {};
 			});
@@ -224,7 +224,7 @@ auto snapshot_agent::finish(snapshot_params params) -> std::expected<snapshot_bl
 			if (cold_) {
 				lock.isolate()->ContextDisposedNotification(v8::ContextDependants::kNoDependants);
 				context = v8::Context::New(lock.isolate());
-				add_snapshot_modules(context, claim_snapshot_modules(context).value_or(std::vector<snapshot_module_entry>{}));
+				snapshot_blob::add_modules(*creator_, context, snapshot_blob::claim_modules(context).value_or(std::vector<snapshot_blob::module_entry>{}));
 			}
 			creator_->SetDefaultContext(context, {}, {}, api_wrapper_serializer);
 		}

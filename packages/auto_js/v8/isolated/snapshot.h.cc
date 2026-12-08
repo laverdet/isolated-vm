@@ -20,6 +20,9 @@ export class snapshot_agent_storage;
 // which names the external references the blob was made with.
 export class snapshot_blob : util::non_copyable {
 	public:
+		// `[ module, specifier ]` entrypoints recorded in a snapshot context
+		using module_entry = std::pair<v8::Local<module_record>, v8::Local<v8::String>>;
+
 		// Wraps a blob from `CreateBlob`, taking ownership, and adds the preamble
 		snapshot_blob(v8::StartupData data, const external_references& references);
 		// Parses a blob made by the constructor above, which must have been made with `references`
@@ -30,6 +33,11 @@ export class snapshot_blob : util::non_copyable {
 		[[nodiscard]] auto external_references() const -> const std::intptr_t* { return external_references_.data(); }
 		[[nodiscard]] auto startup_data() const -> const v8::StartupData& { return data_; }
 
+		// Records entrypoints in a context which `creator` will snapshot
+		static auto add_modules(v8::SnapshotCreator& creator, v8::Local<v8::Context> context, std::span<const module_entry> entries) -> void;
+		// Claims the entrypoints recorded in a context restored from a snapshot
+		static auto claim_modules(v8::Local<v8::Context> context) -> std::optional<std::vector<module_entry>>;
+
 	private:
 		struct preamble;
 		constexpr static auto magic = std::uint64_t{0x6976'6d73};
@@ -38,12 +46,6 @@ export class snapshot_blob : util::non_copyable {
 		v8::StartupData data_{};
 		std::vector<std::intptr_t> external_references_;
 };
-
-// `[ module, specifier ]` entrypoints recorded in a snapshot context
-export using snapshot_module_entry = std::pair<v8::Local<module_record>, v8::Local<v8::String>>;
-
-// Claims the entrypoints recorded in a context restored from a snapshot
-export auto claim_snapshot_modules(v8::Local<v8::Context> context) -> std::optional<std::vector<snapshot_module_entry>>;
 
 // `Module.SnapshotRecord`
 export struct snapshot_params {
@@ -83,7 +85,6 @@ export class snapshot_agent final : util::non_moveable, public isolated_platform
 		static auto revive(isolate_lock_witness lock) -> snapshot_agent&;
 
 	private:
-		auto add_snapshot_modules(v8::Local<v8::Context> context, std::span<const snapshot_module_entry> entries) -> void;
 		auto finish(snapshot_params params) -> std::expected<snapshot_blob, js::error_value>;
 		auto reset_class_templates() -> void { class_templates_.clear(); }
 		[[nodiscard]] auto witness() const -> isolate_lock_witness { return isolate_lock_witness::make_witness(isolate_.get()); }

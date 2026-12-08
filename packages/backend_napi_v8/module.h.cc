@@ -1,8 +1,6 @@
-module;
-#include "auto_js/gcc_abi_tag.h"
 export module backend_napi_v8:module_;
-import :capability;
 import :environment;
+import :lock;
 import :utility;
 import napi_js;
 import std;
@@ -32,17 +30,6 @@ struct evaluate_module_options : js::optional_constructible {
 			js::struct_member{util::str<"timeout">, &evaluate_module_options::timeout},
 		};
 };
-
-struct create_capability_options {
-		std::u16string origin;
-
-		GCC_ABI_TAG constexpr static auto struct_template = js::struct_template{
-			js::struct_member{util::str<"origin">, &create_capability_options::origin},
-		};
-};
-
-using capability_type = std::variant<js::tagged_external<capability_handle>, std::u16string, std::string>;
-using capability_interface_type = js::dictionary<js::dictionary_tag, js::string_t, capability_type>;
 
 struct module_handle_link_record {
 		std::vector<js::tagged_external<module_handle>> modules;
@@ -76,7 +63,6 @@ export class module_handle {
 		static auto class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<module_handle>>;
 		template <class Scheduler>
 		static auto compile(const environment::lock& lock, Scheduler& scheduler, js::string_t source_text, compile_module_options options) -> forward_promise_type;
-		static auto create_capability(const environment::lock& lock, realm_handle& realm, capability_interface_type capability_interface, create_capability_options options) -> forward_promise_type;
 
 	private:
 		static auto compile_source(const remote_scope& lock, js::string_t source_text, compile_module_options options) -> module_handle;
@@ -85,6 +71,15 @@ export class module_handle {
 		std::optional<std::u16string> specifier_;
 		std::vector<js::iv8::module_request> requests_;
 };
+
+// `[ name, module ]`, from `acquireModules()` of a realm or `snapshotModules()` of a snapshot creator
+export using named_module_type = std::tuple<std::u16string, js::iv8::shared_remote<js::iv8::module_record>>;
+
+// Claims the entrypoints recorded in `lock.context()`, see `snapshot_blob::claim_modules`
+export auto acquire_snapshot_modules(const auto& lock) -> std::expected<std::vector<named_module_type>, js::error_value>;
+
+// `[ name, Module ][]` for JavaScript
+export auto named_modules_result(const environment::lock& lock, std::vector<named_module_type> records);
 
 // ---
 
@@ -132,5 +127,32 @@ auto module_handle::compile(
 	);
 	return js::forward{promise};
 }
+
+export auto acquire_snapshot_modules(const auto& lock) -> std::expected<std::vector<named_module_type>, js::error_value> {
+	auto entries = js::iv8::isolated::snapshot_blob::claim_modules(lock.context());
+	if (!entries) {
+		return std::unexpected{js::error_value{js::runtime_error{u"Snapshot modules are not available"}}};
+	}
+	return std::vector{
+		std::from_range,
+		*entries | std::views::transform([ & ](js::iv8::isolated::snapshot_blob::module_entry entry) -> named_module_type {
+			auto [ module, name ] = entry;
+			return {js::transfer_out_strict<std::u16string>(name, lock), make_shared_remote(lock, module)};
+		}),
+	};
+}
+
+export auto named_modules_result(const environment::lock& lock, std::vector<named_module_type> records) {
+	return js::tagged_range_of{
+		js::vector_tag{},
+		std::views::as_rvalue(std::move(records)) |
+			std::views::transform([ &lock ](named_module_type record) -> auto {
+				auto [ name, module ] = std::move(record);
+				auto module_value = js::forward{module_handle::class_template(lock)->construct(lock, std::move(module), name)};
+				return std::tuple{std::move(name), module_value};
+			}),
+	};
+}
+
 
 } // namespace backend_napi_v8

@@ -1,7 +1,7 @@
 import { equal, throws } from "node:assert/strict";
 import { test } from "node:test";
-import { Capability } from "@isolated-vm/experimental";
-import { TestAgent, clearUncaughtExceptionListeners, expectComplete, isBun } from "@isolated-vm/experimental/test/fixtures";
+import { Agent, Capability } from "@isolated-vm/experimental";
+import { TestAgent, clearUncaughtExceptionListeners, expect, expectComplete, isBun } from "@isolated-vm/experimental/test/fixtures";
 
 const supportsUncaughtTest = { skip: isBun && "nodejs-specific" };
 
@@ -60,10 +60,26 @@ await test("abandoned sync capability resolves null", async () => {
 	});
 });
 
-await test("capability is one-shot", async () => {
-	const once = { default: Capability.sync(() => {}) };
-	await using vm = await TestAgent.create({ capabilities: { once } });
-	throws(() => vm.realm.createCapability(once, { origin: "test:once" }), /already used/);
+await test("capabilities are used once", async () => {
+	await using agent = await Agent.create();
+	const once = Capability.sync(() => {});
+	const capability = new Capability({ default: once });
+	throws(() => new Capability({ default: once }), { message: "Capability function was already used" });
+	expect(await agent.createRealm({ capabilities: { "test:once": capability } }));
+	throws(() => agent.createRealm({ capabilities: { "test:twice": capability } }), { message: "Capability was already used" });
+	// @ts-expect-error
+	throws(() => Capability({}), { message: "Class constructor cannot be invoked without 'new'" });
+});
+
+await test("realm modules", async () => {
+	await using agent = await Agent.create();
+	const realm = expect(await agent.createRealm({
+		capabilities: { "test:constant": new Capability({ default: "value" }) },
+	}));
+	const modules = realm.acquireModules();
+	equal(modules.length, 1);
+	equal(modules[0]?.[0], "test:constant");
+	equal(expect(await agent.createRealm()).acquireModules().length, 0);
 });
 
 await test("suspended tasks run concurrently", async () => {

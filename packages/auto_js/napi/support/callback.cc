@@ -91,52 +91,33 @@ constexpr auto make_constructor_function(auto constructor) {
 			};
 		},
 		[](auto constructor) -> auto {
-			// These are the last steps, common to both branches
-			constexpr auto wrap = [](auto instance, const lock_type& lock, const callback_info& info) -> napi_value {
-				// Tag the result
-				napi::invoke0(napi_type_tag_object, napi_env{lock}, info.this_arg(), &type_tag_for<Type>);
-				// Wrap w/ finalizer
-				return apply_finalizer(std::move(instance), [ & ](Type* instance, node_api_basic_finalize finalize, void* hint) -> napi_value {
-					napi::invoke0(napi_wrap, napi_env{lock}, info.this_arg(), instance, finalize, hint, nullptr);
-					return info.this_arg();
-				});
-			};
-			using wrap_type = decltype(wrap);
-
+			// Invokes `callback(lock, ...args)` and wraps the result in `this`
 			constexpr auto make_with_try_catch =
 				[]<class Env, class... Args, bool Nx, class Result>(
 					std::type_identity<auto(Env, Args...) noexcept(Nx)->Result> /*signature*/,
 					auto callback
 				) -> auto {
-				static_assert(false, "untested");
 				using callback_type = decltype(callback);
 				return util::bind{
-					[](callback_type& callback, wrap_type& wrap, const lock_type& lock, const callback_info& info) noexcept(Nx) -> napi_value {
+					[](callback_type& callback, const lock_type& lock, const callback_info& info) -> napi_value {
 						return invoke_internal_error_scope(lock, [ & ] -> napi_value {
+							if (info.new_target(napi_env{lock}) == nullptr) {
+								throw js::type_error{u"Class constructor cannot be invoked without 'new'"};
+							}
 							auto instance = std::apply(
 								callback,
 								std::tuple_cat(
-									std::forward_as_tuple(lock, local_of<object_tag>::from(info.this_arg())),
+									std::forward_as_tuple(lock),
 									js::transfer_out<std::tuple<js::functional::parameter_transfer_as_t<Args>...>>(info.arguments(), lock)
 								)
 							);
-							return wrap(std::move(instance), lock, info);
+							// Tag `this`, and wrap the instance with a finalizer
+							napi::invoke0(napi_type_tag_object, napi_env{lock}, info.this_arg(), &type_tag_for<Type>);
+							return apply_finalizer(std::make_unique<Type>(std::move(instance)), [ & ](Type* instance, node_api_basic_finalize finalize, void* hint) -> napi_value {
+								napi::invoke0(napi_wrap, napi_env{lock}, info.this_arg(), instance, finalize, hint, nullptr);
+								return info.this_arg();
+							});
 						});
-					},
-					std::move(callback),
-					wrap,
-				};
-			};
-			constexpr auto make_noexcept =
-				[]<class Env, class Result>(
-					std::type_identity<auto(Env) noexcept -> Result> /*signature*/,
-					auto callback
-				) -> auto {
-				static_assert(false, "untested");
-				using callback_type = decltype(callback);
-				return util::bind{
-					[](callback_type& callback, const lock_type& lock, const callback_info& info) noexcept -> napi_value {
-						return wrap(callback(lock, local_of<object_tag>::from(info.this_arg())));
 					},
 					std::move(callback),
 				};
@@ -145,8 +126,7 @@ constexpr auto make_constructor_function(auto constructor) {
 			auto callback = js::functional::thunk_free_function<const lock_type&>(std::move(constructor));
 			using signature_type = util::function_signature_t<decltype(callback)>;
 			static_assert(util::signature_result<signature_type>{} != type<void>);
-			constexpr auto make = util::overloaded{make_with_try_catch, make_noexcept};
-			return make(std::type_identity<signature_type>{}, std::move(callback));
+			return make_with_try_catch(std::type_identity<signature_type>{}, std::move(callback));
 		},
 	};
 	auto runtime_constructor = make_invoke_runtime_constructor(std::move(constructor));

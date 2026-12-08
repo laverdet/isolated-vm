@@ -9,28 +9,78 @@ import std;
 
 namespace backend_napi_v8 {
 
-realm_handle::realm_handle(agent_handle agent, js::iv8::shared_remote<v8::Context> realm) :
+realm_handle::realm_handle(agent_handle agent, js::iv8::shared_remote<v8::Context> realm, std::vector<named_module_type> modules) :
 		agent_{std::move(agent)},
-		realm_{std::move(realm)} {}
+		realm_{std::move(realm)},
+		modules_{std::move(modules)} {}
 
-auto realm_handle::create(const environment::lock& lock, agent_handle& agent) -> forward_promise_type {
+auto realm_handle::create(const environment::lock& lock, agent_handle& agent, create_realm_options options) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(
 		lock,
-		[](const environment::lock& lock, agent_handle agent, js::iv8::shared_remote<v8::Context> realm) -> auto {
-			return js::forward{class_template(lock)->construct(lock, std::move(agent), std::move(realm))};
+		[](
+			const environment::lock& lock,
+			agent_handle agent,
+			js::iv8::shared_remote<v8::Context> realm,
+			std::vector<named_module_type> modules
+		) -> auto {
+			return js::forward{class_template(lock)->construct(lock, std::move(agent), std::move(realm), std::move(modules))};
 		}
 	);
+	// Acquire capability interfaces
+	using capability_type = std::pair<std::u16string, capability_handle::exports_type>;
+	auto capabilities = std::vector{
+		std::from_range,
+		std::move(options.capabilities).value_or(create_realm_options::capabilities_type{}) |
+			std::views::as_rvalue |
+			std::views::transform([](auto entry) -> capability_type {
+				auto [ name, capability ] = std::move(entry);
+				return {std::move(name), std::move(*capability).acquire()};
+			}),
+	};
 	agent.schedule(
 		[](
 			const agent_handle::lock& lock,
 			auto resolver,
-			agent_handle agent
+			agent_handle agent,
+			std::vector<capability_type> capabilities
 		) -> void {
-			auto realm = make_shared_remote(lock, lock->make_context());
-			resolver(std::move(agent), std::move(realm));
+			auto context = lock->make_context();
+			auto modules = context_scope_operation(lock, context, [ & ](const realm_scope& realm) -> std::vector<named_module_type> {
+				// Acquire snapshot modules
+				auto modules = acquire_snapshot_modules(realm).value_or(std::vector<named_module_type>{});
+				modules.reserve(modules.size() + capabilities.size());
+				// Add capability modules
+				for (auto& [ name, capability ] : capabilities) {
+					auto exports = std::vector{
+						std::from_range,
+						capability |
+							std::views::as_rvalue |
+							std::views::transform([ & ](auto entry) -> auto {
+								auto [ key, value ] = std::move(entry);
+								auto value_template = std::visit(
+									util::overloaded{
+										[ & ](capability_function_handle::instance_type function) -> v8::Local<v8::Template> {
+											return std::move(*function).instantiate(lock);
+										},
+										[ & ](auto value) -> v8::Local<v8::Template> {
+											return js::transfer_in<v8::Local<v8::Template>>(std::move(value), lock);
+										},
+									},
+									std::move(value)
+								);
+								return std::pair{std::move(key), value_template};
+							}),
+					};
+					auto module_record = js::iv8::module_record::create_synthetic(realm, name, std::move(exports));
+					modules.emplace_back(std::move(name), make_shared_remote(lock, module_record));
+				}
+				return modules;
+			});
+			resolver(std::move(agent), make_shared_remote(lock, context), std::move(modules));
 		},
 		std::move(resolver),
-		agent
+		agent,
+		std::move(capabilities)
 	);
 	return js::forward{promise};
 }
@@ -60,34 +110,10 @@ auto realm_handle::acquire_global_object(const environment::lock& lock) -> forwa
 	return js::forward{promise};
 }
 
-auto realm_handle::create_capability(const environment::lock& lock, capability_interface_type capability_interface, create_capability_options options) -> forward_promise_type {
-	return module_handle::create_capability(lock, *this, std::move(capability_interface), std::move(options));
-}
-
 auto realm_handle::release() -> void {
 	[[maybe_unused]] auto agent = std::move(agent_);
-	[[maybe_unused]] auto realm = std::move(realm_);
-}
-
-auto realm_handle::snapshot_modules(const environment::lock& lock) -> forward_promise_type {
-	auto [ promise, resolver ] = make_promise(lock, snapshot_modules_result);
-	agent_.schedule(
-		[ realm = realm_ ](
-			const agent_handle::lock& lock,
-			auto resolver
-		) -> void {
-			auto records = context_scope_operation(lock, realm->deref(lock), [](const realm_scope& realm) -> auto {
-				return claim_snapshot_module_records(realm);
-			});
-			if (records) {
-				resolver(*std::move(records));
-			} else {
-				resolver.reject(std::move(records).error());
-			}
-		},
-		std::move(resolver)
-	);
-	return js::forward{promise};
+	realm_.reset();
+	modules_.clear();
 }
 
 auto realm_handle::class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<realm_handle>> {
@@ -97,9 +123,8 @@ auto realm_handle::class_template(const environment::lock& lock) -> js::napi::lo
 		js::class_template{
 			js::class_constructor{util::str<"Realm">},
 			js::class_method{util::str<"acquireGlobalObject">, std::cw<&realm_handle::acquire_global_object>},
-			js::class_method{util::str<"createCapability">, std::cw<&realm_handle::create_capability>},
+			js::class_method{util::str<"acquireModules">, std::cw<&realm_handle::acquire_modules>},
 			js::class_method{util::str<"release">, std::cw<&realm_handle::release>},
-			js::class_method{util::str<"snapshotModules">, std::cw<&realm_handle::snapshot_modules>},
 		}
 	);
 }

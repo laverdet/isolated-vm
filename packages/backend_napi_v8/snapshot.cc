@@ -113,11 +113,11 @@ auto snapshot_handle_value::instantiate_runtime(const environment::lock& lock) -
 
 auto snapshot_handle_value::snapshot_modules(const environment::lock& lock) -> forward_promise_type {
 	auto& storage = open(storage_);
-	auto [ promise, resolver ] = make_promise(lock, snapshot_modules_result);
+	auto [ promise, resolver ] = make_promise(lock, named_modules_result);
 	storage.schedule(
 		[](const snapshot_agent_storage::lock& lock, auto resolver) -> void {
 			auto records = context_scope_operation(lock, lock->scratch_context(), [](const auto& lock) -> auto {
-				return claim_snapshot_module_records(lock);
+				return acquire_snapshot_modules(lock);
 			});
 			if (records) {
 				resolver(*std::move(records));

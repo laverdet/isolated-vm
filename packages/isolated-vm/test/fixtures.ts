@@ -1,9 +1,9 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference -- For `@isolated/runtime` tests
 /// <reference path="./rt.d.ts" preserve="true" />
-import type { AbstractModule, Compiler, Module, Realm, Reference, Script } from "@isolated-vm/experimental";
+import type { Compiler, Module, Realm, Reference, Script } from "@isolated-vm/experimental";
 import { afterEach } from "node:test";
 import { Agent, Capability, expect, expectComplete } from "@isolated-vm/experimental";
-import { bindLinker, makeCompositeLinker, makeLocalFileSystemLinker, makeStaticLinker } from "@isolated-vm/experimental/utility/linker";
+import { bindLinker, makeCompositeLinker, makeLocalFileSystemLinker, makeRealmLinker, makeStaticLinker } from "@isolated-vm/experimental/utility/linker";
 
 export { expect, expectComplete, expectThrow } from "@isolated-vm/experimental/utility/completion";
 
@@ -12,7 +12,7 @@ export const isBun: boolean = "isBun" in process;
 
 export interface TestAgentOptions extends Agent.CreateOptions {
 	/** Capability modules, keyed by name. `{ name }` is imported as `"test:name"`. */
-	capabilities?: Record<string, Realm.CapabilityInterface>;
+	capabilities?: Record<string, Capability.Interface>;
 	/** Module source evaluated once, after `rt` and `assert` are installed */
 	install?: string;
 	/** Compiles `@isolated-vm/*` packages from the file system, resolved as this module would resolve them */
@@ -69,7 +69,6 @@ export class TestAgent implements AsyncDisposable {
 		await using stack = new AsyncDisposableStack();
 		const { capabilities, install, packages, ...createOptions } = options;
 		const agent = stack.use(await Agent.create(createOptions));
-		const realm = expect(await agent.createRealm());
 		const handles = new Set<NodeJS.Timeout>();
 		stack.defer(() => {
 			for (const handle of handles) {
@@ -79,10 +78,9 @@ export class TestAgent implements AsyncDisposable {
 		let wake: Reference<() => void> | undefined;
 		let settle: Reference<Settle> | undefined;
 		const promises: NamedPromises = new Map();
-		const modules: Record<string, AbstractModule> = {
-			"isolated-vm:runtime": expect(await agent.instantiateRuntime()),
-			"isolated-vm:capability/timers": expect(await realm.createCapability(
-				{
+		const realm = expect(await agent.createRealm({
+			capabilities: {
+				"isolated-vm:capability/timers": new Capability({
 					initialize: Capability.void((reference: unknown) => {
 						wake = reference as Reference<() => void>;
 					}),
@@ -93,10 +91,8 @@ export class TestAgent implements AsyncDisposable {
 						}, Math.max(0, Number(timeout) - Date.now()));
 						handles.add(handle);
 					}),
-				},
-				{ origin: "isolated-vm:capability/timers" })),
-			"isolated-vm:test/promises": expect(await realm.createCapability(
-				{
+				}),
+				"isolated-vm:test/promises": new Capability({
 					initialize: Capability.sync((reference: unknown) => {
 						settle = reference as Reference<Settle>;
 					}),
@@ -104,14 +100,16 @@ export class TestAgent implements AsyncDisposable {
 						const { resolve, reject } = namedResolvers(promises, String(name));
 						(fulfilled ? resolve : reject)(value);
 					}),
-				},
-				{ origin: "isolated-vm:test/promises" })),
-		};
-		for (const [ name, capability ] of Object.entries(capabilities ?? {})) {
-			const specifier = `test:${name}`;
-			modules[specifier] = expect(await realm.createCapability(capability, { origin: specifier }));
-		}
-		const linkers = [ makeStaticLinker(modules) ];
+				}),
+				...Object.fromEntries(
+					Object.entries(capabilities ?? {}).map(([ name, capability ]) => [ `test:${name}`, new Capability(capability) ]),
+				),
+			},
+		}));
+		const linkers = [
+			makeRealmLinker(realm),
+			makeStaticLinker({ "isolated-vm:runtime": expect(await agent.instantiateRuntime()) }),
+		];
 		if (packages) {
 			linkers.push(makeLocalFileSystemLinker(packages));
 		}

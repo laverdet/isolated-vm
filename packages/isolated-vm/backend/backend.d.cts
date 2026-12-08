@@ -62,6 +62,10 @@ export namespace Agent {
 		snapshot?: SnapshotOptions | undefined;
 	}
 
+	export interface CreateRealmOptions {
+		capabilities?: Record<string, Capability> | undefined;
+	}
+
 	export interface SnapshotOptions {
 		payload: Uint8Array;
 	}
@@ -73,15 +77,26 @@ export class Agent {
 	disposeAsync(): Promise<void>;
 	compileModule(code: string, options?: Compiler.CompileModuleOptions): Promise<MaybeCompletionOf<Module>>;
 	compileScript(code: string, options?: Compiler.CompileScriptOptions): Promise<MaybeCompletionOf<Script>>;
-	createRealm(): Promise<Realm | null>;
+	createRealm(options?: Agent.CreateRealmOptions): Promise<Realm | null>;
 	instantiateRuntime(): Promise<Module | null>;
 	static create(options?: Agent.CreateOptions): Promise<Agent>;
 }
 
+export namespace Capability {
+	export type Interface = Record<string, Export>;
+	export type Export = CapabilityFunction | string;
+}
+
 export class Capability {
 	readonly #private;
-	static sync(this: void, callback: (...args: never[]) => unknown): Capability;
-	static void(this: void, callback: (...args: never[]) => void): Capability;
+	constructor(capabilities: Capability.Interface);
+	static sync(this: void, callback: (...args: never[]) => unknown): CapabilityFunction;
+	static void(this: void, callback: (...args: never[]) => void): CapabilityFunction;
+}
+
+export class CapabilityFunction {
+	readonly #private;
+	protected constructor(secret: Secret, ...args: unknown[]);
 }
 
 export namespace Module {
@@ -132,22 +147,12 @@ export class NativeModule {
 	static create(filename: string, options: NativeModule.CreateOptions): Promise<NativeModule>;
 }
 
-export namespace Realm {
-	export type CapabilityInterface = Record<string, CapabilitySignature>;
-	export type CapabilitySignature = Capability | string;
-
-	export interface CreateCapabilityOptions {
-		origin: string;
-	}
-}
-
 export class Realm {
 	readonly #private;
 	protected constructor(secret: Secret, ...args: unknown[]);
 	acquireGlobalObject(): Promise<Reference>;
-	createCapability(capability: Realm.CapabilityInterface, options: Realm.CreateCapabilityOptions): Promise<Module | null>;
+	acquireModules(): [ name: string, module: Module ][];
 	release(): void;
-	snapshotModules(): Promise<[ name: string, module: Module ][] | null>;
 }
 
 export namespace Reference {

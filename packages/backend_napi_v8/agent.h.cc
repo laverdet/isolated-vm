@@ -1,6 +1,7 @@
 export module backend_napi_v8:agent;
 import :agent_handle;
 import :module_;
+import :realm;
 import :script;
 import auto_js;
 import napi_js;
@@ -31,7 +32,7 @@ export class agent_handle_value {
 		struct clock_system;
 
 		explicit agent_handle_value(agent_handle agent) : agent_{std::move(agent)} {}
-		auto create_realm(const environment::lock& lock) -> forward_promise_type;
+		auto create_realm(const environment::lock& lock, create_realm_options options) -> forward_promise_type;
 		auto compile_module(const environment::lock& lock, js::string_t source_text, compile_module_options options) -> forward_promise_type;
 		auto compile_script(const environment::lock& lock, js::string_t source_text, compile_script_options options) -> forward_promise_type;
 		auto dispose_async(const environment::lock& lock) -> forward_promise_type;
