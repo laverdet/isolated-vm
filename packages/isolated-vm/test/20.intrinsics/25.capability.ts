@@ -37,6 +37,65 @@ await test("sync capability throws", async () => {
 	});
 });
 
+await test("async capability resolves", async () => {
+	const add = (left: number, right: number) => Promise.resolve(left + right);
+	const plain = () => "plain";
+	await using vm = await TestAgent.create({
+		capabilities: {
+			add: { default: Capability.async(add) },
+			plain: { default: Capability.async(plain) },
+		},
+	});
+	await vm.unsafeModule('import add from "test:add"; import plain from "test:plain";', async () => {
+		const promise = add(1, 2);
+		assert.ok(promise instanceof Promise);
+		// eslint-disable-next-line @typescript-eslint/await-thenable
+		assert.deepEqual([ await promise, await plain() ], [ 3, "plain" ]);
+	});
+});
+
+await test("async capability rejects", async () => {
+	const fail = () => Promise.reject(new Error("nope"));
+	const failSync = () => { throw new Error("thrown"); };
+	await using vm = await TestAgent.create({
+		capabilities: {
+			fail: { default: Capability.async(fail) },
+			failSync: { default: Capability.async(failSync) },
+		},
+	});
+	await vm.unsafeModule('import fail from "test:fail"; import failSync from "test:failSync";', async () => {
+		await assert.rejects(fail(), { message: "nope" });
+		await assert.rejects(failSync(), { message: "thrown" });
+	});
+});
+
+await test("abandoned async capability resolves null", async () => {
+	const abandoned = () => new Promise(() => void setTimeout(() => global.gc?.(), 10));
+	await using vm = await TestAgent.create({ capabilities: { abandoned: { default: Capability.async(abandoned) } } });
+	await vm.unsafeModule('import abandoned from "test:abandoned";', async () => {
+		assert.equal(await abandoned(), null);
+	});
+});
+
+await test("async capability settles after dispose", async () => {
+	const gate = Promise.withResolvers<string>();
+	const called = Promise.withResolvers<null>();
+	const wait = () => {
+		called.resolve(null);
+		return gate.promise;
+	};
+	const capability = { default: Capability.async(wait) };
+	const vm = await TestAgent.create({ capabilities: { wait: capability } });
+	const module = expectComplete(await vm.agent.compileModule('import wait from "test:wait"; void wait();'));
+	await module.link(vm.realm, vm.linker);
+	expectComplete(await module.evaluate(vm.realm));
+	await called.promise;
+	await vm[Symbol.asyncDispose]();
+	// The settlement is scheduled on an agent which is gone
+	gate.resolve("late");
+	await new Promise(resolve => { setTimeout(resolve, 10); });
+});
+
 await test("void capability throws as uncaught exception", supportsUncaughtTest, async () => {
 	using restore = clearUncaughtExceptionListeners();
 	const uncaught = new Promise<string>(resolve => {

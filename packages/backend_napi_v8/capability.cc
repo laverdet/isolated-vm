@@ -110,13 +110,13 @@ auto capability_function_handle::sync_binding::invoke(const realm_scope& lock, c
 						shared->set_value(std::unexpected{napi::externalize_caught_error(lock, *reason)});
 					},
 				};
-				auto params_value = js::napi::local_of<js::list_tag>::from(js::transfer_in_strict<napi_value>(std::move(params), lock, accept_references));
+				auto params_value = js::transfer_in_strict<js::napi::local_of<>>(std::move(params), lock, accept_references);
 				auto [ resolve_value, reject_value ] = [ & ] -> auto {
 					using transfer_type = std::array<js::napi::local_of<js::function_tag>, 2>;
 					auto subject = [ & ] -> auto { return std::forward_as_tuple(std::move(resolve), std::move(reject)); };
 					return js::transfer_in_strict<transfer_type>(subject(), lock);
 				}();
-				callback.deref(lock)->invoke_async(lock, params_value, resolve_value, reject_value);
+				callback.deref(lock)->invoke_async(lock, params_value.cast(vector_tag{}), resolve_value, reject_value);
 			});
 			if (!dispatched) {
 				shared->set_value(std::unexpected{std::move(dispatched).error()});
@@ -168,6 +168,122 @@ auto capability_function_handle::void_binding::invoke(const realm_scope& lock, c
 		callback(),
 		transfer_from_runtime<js::values_vector_t>(lock, arguments)
 	);
+}
+
+// Basically the same thing in `promise.cc` but for the isolate side
+class capability_function_handle::async_binding::result : util::non_moveable {
+	public:
+		using value_type = std::expected<js::value_t, js::error_value>;
+
+		result(agent_handle agent, js::iv8::shared_remote<v8::Context> realm, js::iv8::shared_remote<v8::Promise::Resolver> resolver) :
+				agent_{std::move(agent)},
+				realm_{std::move(realm)},
+				resolver_{std::move(resolver)} {}
+		result(const result&) = delete;
+		~result() {
+			if (resolver_) {
+				settle(value_type{std::in_place, js::null{}});
+			}
+		}
+		auto operator=(const result&) -> result& = delete;
+
+		// Settles the realm's promise in the agent. Settling more than once is UB.
+		auto settle(value_type value) -> void {
+			agent_.schedule(
+				[](
+					const agent_handle::lock& agent_lock,
+					const js::iv8::shared_remote<v8::Context>& realm,
+					js::iv8::shared_remote<v8::Promise::Resolver> resolver,
+					value_type value
+				) -> void {
+					realm_scope_operation(agent_lock, realm, [ & ](const realm_scope& lock) -> void {
+						// Reactions run in the microtask checkpoint which follows, and report their own errors
+						std::ignore = invoke_completion_scope(lock, [ & ] -> void {
+							js::iv8::recovery_frame::invoke([ & ] -> void {
+								// The checkpoint is skipped unless JS is allowed
+								auto allow_js = v8::Isolate::AllowJavascriptExecutionScope{lock.isolate()};
+								auto local = resolver->deref(lock);
+								if (value) {
+									auto result = js::transfer_in_strict<v8::Local<v8::Value>>(*std::move(value), lock, accept_references);
+									js::iv8::unmaybe(local->Resolve(lock.context(), result));
+								} else {
+									auto reason = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value).error(), lock);
+									js::iv8::unmaybe(local->Reject(lock.context(), reason));
+								}
+							});
+						});
+					});
+				},
+				realm_,
+				std::exchange(resolver_, nullptr),
+				std::move(value)
+			);
+		}
+
+	private:
+		agent_handle agent_;
+		js::iv8::shared_remote<v8::Context> realm_;
+		js::iv8::shared_remote<v8::Promise::Resolver> resolver_;
+};
+
+// `capability_function_handle::async_binding`
+auto capability_function_handle::async_binding::invoke(const realm_scope& lock, const js::iv8::callback_info& arguments) const -> void {
+	auto params = transfer_from_runtime<js::values_vector_t>(lock, arguments);
+	auto resolver = js::iv8::unmaybe(v8::Promise::Resolver::New(lock.context()));
+	auto agent_resolver = std::make_shared<async_binding::result>(
+		agent_handle{*lock},
+		get_context_shared_remote(lock),
+		js::iv8::make_shared_remote(lock, resolver)
+	);
+	scheduler()(
+		[](
+			napi_env nenv,
+			napi_value /*nothing*/,
+			const std::shared_ptr<async_binding::result>& agent_resolver,
+			const js::napi::remote<js::function_tag>& callback,
+			js::values_vector_t params
+		) -> void {
+			auto& host_environment = napi::environment::unsafe_get_environment_as<environment>(nenv);
+			auto lock = environment::lock{napi::environment_lock_witness::make_witness(host_environment), host_environment};
+			auto dispatched = napi::invoke_externalized_error_scope(lock, [ & ] -> void {
+				// Construct `resolve` and `reject` which are passed to napi
+				auto resolve = js::free_function{
+					[ agent_resolver ](const environment::lock& lock, js::forward<js::napi::local_of<>> value) -> void {
+						agent_resolver->settle(napi::invoke_externalized_error_scope(lock, [ & ] -> js::value_t {
+							return transfer_from_host<js::value_t>(lock, *value);
+						}));
+					},
+				};
+				auto reject = js::free_function{
+					[ agent_resolver ](const environment::lock& lock, js::forward<js::napi::local_of<>> reason) -> void {
+						agent_resolver->settle(std::unexpected{napi::externalize_caught_error(lock, *reason)});
+					},
+				};
+				auto params_value = js::transfer_in_strict<js::napi::local_of<>>(std::move(params), lock, accept_references);
+				using resolver_type = std::array<js::napi::local_of<js::function_tag>, 2>;
+				auto [ resolve_value, reject_value ] =
+					js::transfer_in_strict<resolver_type>(std::forward_as_tuple(std::move(resolve), std::move(reject)), lock);
+				callback.deref(lock)->invoke_async(lock, params_value.cast(vector_tag{}), resolve_value, reject_value);
+			});
+			if (!dispatched) {
+				agent_resolver->settle(std::unexpected{std::move(dispatched).error()});
+			}
+		},
+		std::move(agent_resolver),
+		std::cref(*callback()),
+		std::move(params)
+	);
+	js::iv8::return_into(lock, arguments.return_value(), js::forward{resolver->GetPromise()});
+}
+
+// `capability_function_handle::async_function`
+auto capability_function_handle::async_function::bind(const environment::lock& lock) && -> binding_type {
+	return binding_type{std::type_identity<async_binding>{}, lock, std::move(*this).callback()};
+}
+
+auto capability_function_handle::async(const environment::lock& lock, forward_callback_type callback) -> forward_function_type {
+	auto function = function_type{std::type_identity<async_function>{}, js::napi::make_shared_remote(lock, *callback)};
+	return js::forward{class_template(lock)->construct(lock, std::move(function))};
 }
 
 // `capability_function_handle::void_function`
@@ -254,6 +370,7 @@ auto capability_handle::class_template(const environment::lock& lock) -> js::nap
 		lock,
 		js::class_template{
 			js::class_constructor{util::str<"Capability">, &construct},
+			js::class_static{util::str<"async">, &capability_function_handle::async},
 			js::class_static{util::str<"sync">, &capability_function_handle::sync},
 			js::class_static{util::str<"void">, &capability_function_handle::void_},
 		}
@@ -297,10 +414,13 @@ auto capability_bindings::install(const agent_lock& lock, v8::Local<v8::Context>
 auto capability_bindings::make_trampoline(const js::iv8::isolated::platform_isolate_lock& lock, capability_kind kind, std::size_t slot) -> v8::Local<v8::FunctionTemplate> {
 	auto data = js::transfer_in_strict<v8::Local<v8::Primitive>>(encode_trampoline_data(kind, slot), lock);
 	switch (kind) {
-		case capability_kind::void_:
-			return js::iv8::isolated::make_stateless_function_template(lock, js::free_function{std::cw<&capability_trampoline<capability_function_handle::void_binding>>}, data);
+		case capability_kind::async:
+			return js::iv8::isolated::make_stateless_function_template(lock, js::free_function{std::cw<&capability_trampoline<capability_function_handle::async_binding>>}, data);
 		case capability_kind::sync:
 			return js::iv8::isolated::make_stateless_function_template(lock, js::free_function{std::cw<&capability_trampoline<capability_function_handle::sync_binding>>}, data);
+		case capability_kind::void_:
+			return js::iv8::isolated::make_stateless_function_template(lock, js::free_function{std::cw<&capability_trampoline<capability_function_handle::void_binding>>}, data);
+
 		default: std::unreachable();
 	}
 }

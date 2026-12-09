@@ -18,7 +18,12 @@ auto local_for_function::call(const auto& lock, auto&&... args) -> Result {
 }
 
 template <class Environment>
-auto local_for_function::invoke_async(const environment_lock_witness_of<Environment>& lock, local_of<list_tag> args, local_of<function_tag> resolve, local_of<function_tag> reject) -> void {
+auto local_for_function::invoke_async(
+	const environment_lock_witness_of<Environment>& lock,
+	local_of<vector_tag> args,
+	local_of<function_tag> resolve,
+	local_of<function_tag> reject
+) -> void {
 	auto argv = std::array<napi_value, 4>{napi_value{*this}, args, resolve, reject};
 	lock->runtime().async_to_callbacks(napi_env{lock})->invoke(lock, argv);
 }

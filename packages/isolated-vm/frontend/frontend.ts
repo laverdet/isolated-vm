@@ -226,6 +226,9 @@ export interface CapabilityConstructor {
 	/** Acquires each `CapabilityFunction` */
 	new (capabilities: Capability.Interface): Capability;
 
+	/** Schedules `callback` on the host and returns a promise */
+	async: (this: void, callback: (...args: never[]) => unknown) => CapabilityFunction;
+
 	/**
 	 * Calls `callback` on the host and suspends the calling task until its result, or promise,
 	 * settles. The value is returned, or thrown, inside the realm. Time spent waiting does not count
@@ -243,7 +246,7 @@ export interface CapabilityConstructor {
 export const Capability: CapabilityConstructor = backend.Capability;
 
 /**
- * A host function, made by `Capability.sync` or `Capability.void`. It can be used by one
+ * A host function, made by `Capability.async`, `Capability.sync` or `Capability.void`. It can be used by one
  * `Capability`.
  */
 export interface CapabilityFunction extends backend.CapabilityFunction {}

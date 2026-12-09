@@ -90,6 +90,7 @@ export namespace Capability {
 export class Capability {
 	readonly #private;
 	constructor(capabilities: Capability.Interface);
+	static async(this: void, callback: (...args: never[]) => unknown): CapabilityFunction;
 	static sync(this: void, callback: (...args: never[]) => unknown): CapabilityFunction;
 	static void(this: void, callback: (...args: never[]) => void): CapabilityFunction;
 }

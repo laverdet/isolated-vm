@@ -12,8 +12,9 @@ namespace backend_napi_v8 {
 
 // Kinds of capability function, in slot order
 enum class capability_kind : std::uint8_t {
-	void_,
+	async,
 	sync,
+	void_,
 };
 
 // Host `CapabilityFunction` instance, created by static `Capability` factory functions
@@ -60,7 +61,18 @@ class capability_function_handle : util::non_moveable {
 				auto invoke(const realm_scope& lock, const js::iv8::callback_info& arguments) const -> void;
 		};
 
-		using binding_type = util::covariant_value<abstract_binding, void_binding, sync_binding>;
+		// `Capability.async`
+		class async_binding final : public abstract_binding {
+			public:
+				async_binding(const environment::lock& lock, js::napi::shared_remote<js::function_tag> callback) :
+						abstract_binding{capability_kind::async, lock, std::move(callback)} {}
+				auto invoke(const realm_scope& lock, const js::iv8::callback_info& arguments) const -> void;
+
+			private:
+				class result;
+		};
+
+		using binding_type = util::covariant_value<abstract_binding, void_binding, sync_binding, async_binding>;
 
 	private:
 		// The host function before a realm binds it. Each kind binds to its own binding.
@@ -83,10 +95,10 @@ class capability_function_handle : util::non_moveable {
 		};
 
 		// NOLINTNEXTLINE(cppcoreguidelines-virtual-class-destructor)
-		class void_function final : public abstract_function {
+		class async_function final : public abstract_function {
 			public:
 				using abstract_function::abstract_function;
-				[[nodiscard]] auto kind() const -> capability_kind final { return capability_kind::void_; }
+				[[nodiscard]] auto kind() const -> capability_kind final { return capability_kind::async; }
 				auto bind(const environment::lock& lock) && -> binding_type final;
 		};
 
@@ -98,8 +110,16 @@ class capability_function_handle : util::non_moveable {
 				auto bind(const environment::lock& lock) && -> binding_type final;
 		};
 
+		// NOLINTNEXTLINE(cppcoreguidelines-virtual-class-destructor)
+		class void_function final : public abstract_function {
+			public:
+				using abstract_function::abstract_function;
+				[[nodiscard]] auto kind() const -> capability_kind final { return capability_kind::void_; }
+				auto bind(const environment::lock& lock) && -> binding_type final;
+		};
+
 	public:
-		using function_type = util::covariant_value<abstract_function, void_function, sync_function>;
+		using function_type = util::covariant_value<abstract_function, async_function, sync_function, void_function>;
 		using transfer_type = js::tagged_external<capability_function_handle>;
 		using forward_function_type = js::forward<js::napi::local_of<js::object_tag>>;
 
@@ -107,6 +127,7 @@ class capability_function_handle : util::non_moveable {
 
 		auto acquire() && -> function_type;
 
+		static auto async(const environment::lock& lock, forward_callback_type callback) -> forward_function_type;
 		static auto sync(const environment::lock& lock, forward_callback_type callback) -> forward_function_type;
 		static auto void_(const environment::lock& lock, forward_callback_type callback) -> forward_function_type;
 		static auto class_template(const environment::lock& lock) -> js::napi::local_of<js::class_tag_of<capability_function_handle>>;
@@ -192,8 +213,9 @@ auto capability_trampoline(const realm_scope& lock, js::rest /*rest*/, js::forwa
 // Trampolines, by kind, for `external_references`
 constexpr auto capability_trampolines = js::tagged_tuple{
 	js::dictionary_tag{},
-	std::pair{util::str<"void">, js::free_function{std::cw<&capability_trampoline<capability_function_handle::void_binding>>}},
+	std::pair{util::str<"async">, js::free_function{std::cw<&capability_trampoline<capability_function_handle::async_binding>>}},
 	std::pair{util::str<"sync">, js::free_function{std::cw<&capability_trampoline<capability_function_handle::sync_binding>>}},
+	std::pair{util::str<"void">, js::free_function{std::cw<&capability_trampoline<capability_function_handle::void_binding>>}},
 };
 
 // ---
