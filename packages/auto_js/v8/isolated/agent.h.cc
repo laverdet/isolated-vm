@@ -25,7 +25,7 @@ class agent_host_of;
 
 // `agent_host` behavior parameters
 export struct behavior_params {
-		using fatal_error_callback_type = util::move_only_function<auto(const fatal_error&) noexcept -> void>;
+		using fatal_error_callback_type = std::move_only_function<auto(const fatal_error&) noexcept -> void>;
 
 		isolated::memory_policy::covariant memory_policy;
 		clock::any_clock clock;
@@ -100,7 +100,7 @@ export class agent_host
 		static auto try_current(v8::Isolate* isolate) -> agent_host*;
 		static auto revive(isolate_lock_witness lock) -> agent_host&;
 		constexpr static auto uses_recovery_frame = true;
-		using dispose_callback_type = util::move_only_function<auto() noexcept -> void>;
+		using dispose_callback_type = std::move_only_function<auto() noexcept -> void>;
 
 	protected:
 		auto destroy_handles(std::function_ref<auto(isolate_lock_witness) noexcept -> void> destroy) -> void;

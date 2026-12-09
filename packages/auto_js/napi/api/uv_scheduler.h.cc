@@ -8,7 +8,7 @@ namespace js::napi {
 // Shareable libuv scheduler
 export class uv_scheduler {
 	private:
-		using task_type = util::move_only_function<auto()->void>;
+		using task_type = std::move_only_function<auto()->void>;
 
 	public:
 		auto close(std::function_ref<auto() noexcept -> void> close_hook) -> void;

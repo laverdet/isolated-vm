@@ -174,7 +174,7 @@ auto snapshot_agent::task_runner(v8::TaskPriority /*priority*/) -> std::shared_p
 	return queue_;
 }
 
-auto snapshot_agent::run() -> util::move_only_function<auto()->void> {
+auto snapshot_agent::run() -> std::move_only_function<auto()->void> {
 	auto lock = witness();
 	while (auto task = queue_->wait()) {
 		auto handle_scope = v8::HandleScope{lock.isolate()};

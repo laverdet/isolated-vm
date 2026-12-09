@@ -10,7 +10,7 @@ namespace js::napi {
 export class napi_scheduler {
 	private:
 		struct storage;
-		using task_type = util::move_only_function<auto(napi_env, napi_value) noexcept -> void>;
+		using task_type = std::move_only_function<auto(napi_env, napi_value) noexcept -> void>;
 		using threadsafe_function_type = threadsafe_function_of<storage, task_type>;
 
 	public:
@@ -66,7 +66,7 @@ auto napi_scheduler::operator()(auto task, auto&&... args) const noexcept -> boo
 			... args = std::forward<decltype(args)>(args) ](
 			napi_env env,
 			napi_value value
-		) mutable -> void {
+		) mutable noexcept -> void {
 			task(env, value, std::move(args)...);
 		}
 	);

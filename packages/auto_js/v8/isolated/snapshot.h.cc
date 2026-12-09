@@ -80,7 +80,7 @@ export class snapshot_agent final : util::non_moveable, public isolated_platform
 		[[nodiscard]] auto queue() const -> auto& { return queue_; }
 		auto make_remote_handle_lock(isolate_lock_witness lock) -> remote_handle_lock;
 		auto remote_handle_list() -> auto& { return remote_handle_list_; }
-		auto run() -> util::move_only_function<auto()->void>;
+		auto run() -> std::move_only_function<auto()->void>;
 		auto scratch_context() -> v8::Local<v8::Context>;
 
 		template <class Template>
@@ -133,9 +133,9 @@ using snapshot_context_lock = context_lock_witness_of<snapshot_agent, &snapshot_
 export class snapshot_agent_storage final : public platform::task_runner_of<snapshot_agent_storage> {
 	public:
 		using lock = snapshot_isolate_lock;
-		using closed_type = util::move_only_function<auto()->void>;
-		using completion_type = util::move_only_function<auto(std::expected<snapshot_blob, js::error_value>)->void>;
-		using task_type = util::move_only_function<auto(const snapshot_isolate_lock&)->void>;
+		using closed_type = std::move_only_function<auto()->void>;
+		using completion_type = std::move_only_function<auto(std::expected<snapshot_blob, js::error_value>)->void>;
+		using task_type = std::move_only_function<auto(const snapshot_isolate_lock&)->void>;
 
 		auto close(closed_type closed = {}) -> void;
 		auto finish(snapshot_agent::finish_params params, completion_type completion) -> void;

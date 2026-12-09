@@ -34,7 +34,7 @@ export class thread_suspension : util::non_moveable {
 // A thread owned by `thread_cache`. Runs one job at a time and returns itself to the cache after.
 export class runner_thread : util::non_moveable {
 	public:
-		using job_type = util::move_only_function<auto(runner_thread&)->void>;
+		using job_type = std::move_only_function<auto(runner_thread&)->void>;
 
 		explicit runner_thread(thread_cache& cache);
 		~runner_thread();
