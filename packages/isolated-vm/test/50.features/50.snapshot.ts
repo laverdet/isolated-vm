@@ -1,4 +1,4 @@
-import type { CompilerAgent, Module } from "@isolated-vm/experimental";
+import type { CompilerAgent, Module, Realm } from "@isolated-vm/experimental";
 import type { Loader } from "@isolated-vm/experimental/utility/linker";
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
@@ -63,6 +63,15 @@ function makeRuntimeLinker(extra?: Record<string, string>): Module.Linker {
 const linker = makeLinker();
 const runtimeLinker = makeRuntimeLinker();
 
+async function evaluateResult(agent: Agent, realm: Realm, source: string): Promise<unknown> {
+	const modules = new Map(realm.acquireModules());
+	const main = expectComplete(await agent.compileModule(source));
+	await main.link(realm, specifier => modules.get(specifier));
+	expectComplete(await main.evaluate(realm));
+	const global = await realm.acquireGlobalObject();
+	return expect(await global.get("result")).copy();
+}
+
 await test("snapshot round trip", async () => {
 	let compiler: CompilerAgent | undefined;
 	const linker = makeLinker({
@@ -95,14 +104,10 @@ await test("snapshot round trip", async () => {
 	}
 
 	// Evaluated state survives, including the heap object shared between the two modules
-	const main = expectComplete(await agent.compileModule(`
+	assert.deepEqual(await evaluateResult(agent, realm, `
 		import { count, state } from "snapshot:counter";
 		import { value } from "snapshot:dependent";
-		globalThis.result = { count, value, history: state.history, evaluations: globalThis.evaluations };`));
-	await main.link(realm, specifier => snapshotModules.get(specifier));
-	expectComplete(await main.evaluate(realm));
-	const global = await realm.acquireGlobalObject();
-	assert.deepEqual(await expect(await global.get("result")).copy(), {
+		globalThis.result = { count, value, history: state.history, evaluations: globalThis.evaluations };`), {
 		count: 2,
 		value: 20,
 		history: [ "evaluated", "dependent" ],
@@ -163,16 +168,12 @@ await test("runtime module in a snapshot", async () => {
 	const payload = await Agent.createSnapshot({ entrypoints: [ "snapshot:runtime" ], linker: runtimeLinker });
 	await using agent = await Agent.create({ snapshot: { payload } });
 	const realm = expect(await agent.createRealm());
-	const snapshotModules = new Map(realm.acquireModules());
 	// A function and a class from the snapshot's runtime module, called by the restored agent
-	const main = expectComplete(await agent.compileModule(`
+	assert.deepEqual(await evaluateResult(agent, realm, `
 		import { now, started, Zone } from "snapshot:runtime";
 		const zone = new Zone({ timeout: 100 });
-		globalThis.result = { started: typeof started, now: typeof now(), later: now() >= started, zone: zone.timeout <= 100 };`));
-	await main.link(realm, specifier => snapshotModules.get(specifier));
-	expectComplete(await main.evaluate(realm));
-	const global = await realm.acquireGlobalObject();
-	assert.deepEqual(await expect(await global.get("result")).copy(), { started: "number", now: "number", later: true, zone: true });
+		globalThis.result = { started: typeof started, now: typeof now(), later: now() >= started, zone: zone.timeout <= 100 };`),
+	{ started: "number", now: "number", later: true, zone: true });
 
 	// The preamble names the natives the snapshot references. One this build doesn't know is rejected
 	// before v8 sees the blob.
@@ -226,16 +227,11 @@ await test("warmup keeps compiled functions and discards everything else", async
 
 	await using agent = await Agent.create({ snapshot: { payload: warm } });
 	const realm = expect(await agent.createRealm());
-	const snapshotModules = new Map(realm.acquireModules());
-	assert.deepEqual([ ...snapshotModules.keys() ].sort(), entrypoints.toSorted());
-	const main = expectComplete(await agent.compileModule(`
+	assert.deepEqual(realm.acquireModules().map(([ name ]) => name).sort(), entrypoints.toSorted());
+	assert.deepEqual(await evaluateResult(agent, realm, `
 		import { count, state } from "snapshot:counter";
 		import { fibonacci } from "snapshot:lazy";
-		globalThis.result = { count, history: state.history, warm: globalThis.warm, fibonacci: fibonacci(10) };`));
-	await main.link(realm, specifier => snapshotModules.get(specifier));
-	expectComplete(await main.evaluate(realm));
-	const global = await realm.acquireGlobalObject();
-	assert.deepEqual(await expect(await global.get("result")).copy(), {
+		globalThis.result = { count, history: state.history, warm: globalThis.warm, fibonacci: fibonacci(10) };`), {
 		count: 1,
 		history: [ "evaluated" ],
 		warm: undefined,
@@ -292,11 +288,11 @@ await test("warmup errors", async () => {
 });
 
 await test("capabilities in a snapshot", async () => {
+	// A warmup may import the capability module, like any entrypoint
 	const linker = makeLinker({
 		"warmup:capability": `
 			import { notify } from "test:capability";
-			import { invoke } from "snapshot:capability";
-			globalThis.result = [ typeof notify, typeof invoke ];`,
+			import { invoke } from "snapshot:capability";`,
 	});
 	const capabilities = {
 		"test:capability": new Capability({ call: Capability.sync(() => 1), notify: Capability.void(() => {}) }),
@@ -306,20 +302,51 @@ await test("capabilities in a snapshot", async () => {
 	// Only the shape was read
 	await Agent.createSnapshot({ capabilities, entrypoints, linker });
 
-	// The capability module is restored with the entrypoints, but isn't bound to anything yet. The
-	// realm's own capabilities are slotted after the snapshot's.
+	// The capability module is restored with the entrypoints, and bound to the realm's capability of
+	// the same name. The realm's own capabilities are slotted after the snapshot's.
 	await using agent = await Agent.create({ snapshot: { payload } });
-	const realm = expect(await agent.createRealm({ capabilities: { "test:own": new Capability({ call: Capability.sync(() => 2) }) } }));
-	const modules = new Map(realm.acquireModules());
-	assert.deepEqual([ ...modules.keys() ].sort(), [ "snapshot:capability", "test:capability", "test:own" ]);
-	const main = expectComplete(await agent.compileModule(`
+	const notified: unknown[] = [];
+	const realm = expect(await agent.createRealm({
+		capabilities: {
+			"test:own": new Capability({ call: Capability.sync(() => 2) }),
+			// Exports in another order are the same shape
+			"test:capability": new Capability({ notify: Capability.void(value => { notified.push(value); }), call: Capability.sync(() => 3) }),
+		},
+	}));
+	assert.deepEqual(realm.acquireModules().map(([ name ]) => name).sort(), [ "snapshot:capability", "test:capability", "test:own" ]);
+	assert.deepEqual(await evaluateResult(agent, realm, `
 		import { invoke } from "snapshot:capability";
+		import { notify } from "test:capability";
 		import { call } from "test:own";
-		globalThis.result = { own: call(), message: (() => { try { invoke(); } catch (error) { return error.message; } })() };`));
-	await main.link(realm, specifier => modules.get(specifier));
-	expectComplete(await main.evaluate(realm));
-	const global = await realm.acquireGlobalObject();
-	assert.deepEqual(await expect(await global.get("result")).copy(), { own: 2, message: "Capability is not bound" });
+		notify("notified");
+		globalThis.result = { own: call(), invoked: invoke() };`),
+	{ own: 2, invoked: 3 });
+	assert.deepEqual(notified, [ "notified" ]);
+});
+
+await test("restored capabilities must match the snapshot", async () => {
+	const capabilities = {
+		"test:capability": new Capability({ call: Capability.sync(() => 1), notify: Capability.void(() => {}) }),
+	};
+	const payload = await Agent.createSnapshot({ capabilities, entrypoints: [ "snapshot:capability" ], linker });
+	await using agent = await Agent.create({ snapshot: { payload } });
+	await assert.rejects(
+		agent.createRealm(),
+		{ message: "Missing snapshot capability: 'test:capability'" });
+	await assert.rejects(
+		agent.createRealm({ capabilities: { "test:capability": new Capability({ call: Capability.sync(() => 1) }) } }),
+		{ message: "Snapshot capability exports differ: 'test:capability'" });
+	await assert.rejects(
+		agent.createRealm({ capabilities: { "test:capability": new Capability({ call: Capability.sync(() => 1), other: Capability.void(() => {}) }) } }),
+		{ message: "Snapshot capability exports differ: 'test:capability'" });
+	// The shape doesn't record kinds, so a function of another kind is rejected when it's called
+	const realm = expect(await agent.createRealm({
+		capabilities: { "test:capability": new Capability({ call: Capability.void(() => {}), notify: Capability.void(() => {}) }) },
+	}));
+	assert.equal(await evaluateResult(agent, realm, `
+		import { invoke } from "snapshot:capability";
+		try { invoke(); } catch (error) { globalThis.result = error.message; }`),
+	"Capability kind mismatch");
 });
 
 await test("capabilities cannot be called while a snapshot is created", async () => {

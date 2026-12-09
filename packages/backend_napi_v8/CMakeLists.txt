@@ -36,6 +36,7 @@ target_sources(${backend_napi_v8}
 		runtime/url.cc
 		script.cc
 		snapshot.cc
+		utility.cc
 		zone.cc
 	PUBLIC FILE_SET CXX_MODULES FILES
 		_module.cc

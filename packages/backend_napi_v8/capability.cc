@@ -277,13 +277,17 @@ auto decode_trampoline_data(std::int32_t data) -> std::pair<capability_kind, std
 	return {static_cast<capability_kind>(data >> slot_bits), static_cast<std::size_t>(data & slot_mask)};
 }
 
-auto capability_bindings::bind(
+auto capability_bindings::push_binding(capability_function_handle::binding_type binding) -> void {
+	bindings_.push_back(std::move(binding));
+}
+
+auto capability_bindings::push_make_binding(
 	const js::iv8::isolated::platform_isolate_lock& lock,
 	capability_function_handle::binding_type binding
 ) -> v8::Local<v8::FunctionTemplate> {
 	auto kind = binding->kind();
 	bindings_.push_back(std::move(binding));
-	return make_trampoline(lock, kind, declared_ + bindings_.size() - 1);
+	return make_trampoline(lock, kind, bindings_.size() - 1);
 }
 
 auto capability_bindings::install(const agent_lock& lock, v8::Local<v8::Context> context, capability_bindings bindings) -> void {
@@ -312,13 +316,9 @@ auto capability_bindings::binding(const realm_scope& lock, const js::iv8::callba
 		throw js::runtime_error{u"Capability is not bound"};
 	}
 	const auto& bindings = *external.As<capability_bindings_external>()->value();
-	// Slots declared in the snapshot aren't bound yet
 	auto [ kind, slot ] = decode_trampoline_data(js::transfer_out<std::int32_t>(arguments.data().As<v8::Value>(), lock));
-	if (slot < bindings.declared_) {
-		throw js::runtime_error{u"Capability is not bound"};
-	}
+	const auto& binding = bindings.bindings_.at(slot);
 	// The slot was bound to another kind than the trampoline was declared with
-	const auto& binding = bindings.bindings_.at(slot - bindings.declared_);
 	if (binding->kind() != kind) {
 		throw js::type_error{u"Capability kind mismatch"};
 	}

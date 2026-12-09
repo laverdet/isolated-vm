@@ -155,9 +155,10 @@ using capability_interface_shape = std::vector<js::string_t>;
 // its upper bits.
 class capability_bindings {
 	public:
-		explicit capability_bindings(std::size_t declared) : declared_{declared} {}
-
-		auto bind(const js::iv8::isolated::platform_isolate_lock& lock, capability_function_handle::binding_type binding) -> v8::Local<v8::FunctionTemplate>;
+		auto push_binding(capability_function_handle::binding_type binding) -> void;
+		auto reserve(std::size_t count) -> void { bindings_.reserve(count); }
+		// Binds the next slot, and makes its trampoline
+		auto push_make_binding(const js::iv8::isolated::platform_isolate_lock& lock, capability_function_handle::binding_type binding) -> v8::Local<v8::FunctionTemplate>;
 		[[nodiscard]] auto empty() const -> bool { return bindings_.empty(); }
 
 		static auto install(const agent_lock& lock, v8::Local<v8::Context> context, capability_bindings bindings) -> void;
@@ -170,7 +171,6 @@ class capability_bindings {
 		// `kDebugIdIndex` is 0
 		constexpr static auto embedder_data_index = 1;
 
-		std::size_t declared_;
 		std::vector<capability_function_handle::binding_type> bindings_;
 };
 

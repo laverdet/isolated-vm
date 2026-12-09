@@ -18,14 +18,14 @@ auto open(const std::shared_ptr<snapshot_agent_storage>& storage) -> snapshot_ag
 	return *storage;
 }
 
-// Declares a capability module in a snapshot creator from its shape. The exports are unbound
-// trampolines, slotted from `next_slot` in export order, which the returned shape records.
+// Declares a capability module in a snapshot creator from its shape
 auto declare_capability(
 	const js::iv8::isolated::platform_isolate_lock& lock,
 	std::size_t& next_slot,
 	std::u16string_view name,
 	capability_handle::shape_type shape
 ) -> std::pair<v8::Local<js::iv8::module_record>, capability_interface_shape> {
+	std::ranges::sort(shape, string_less, &capability_handle::shape_type::value_type::first);
 	auto recorded = capability_interface_shape{std::from_range, shape | std::views::keys};
 	auto bind = [ & ](capability_kind kind) -> v8::Local<v8::FunctionTemplate> {
 		return capability_bindings::make_trampoline(lock, kind, next_slot++);
@@ -64,6 +64,8 @@ auto snapshot_handle_value::create(const environment::lock& lock, create_snapsho
 				return {std::move(name), capability->shape()};
 			}),
 	};
+	// Declared & slotted in name order
+	std::ranges::sort(shapes, {}, &named_shape_type::first);
 	auto [ promise, resolver ] = make_promise(
 		lock,
 		[](

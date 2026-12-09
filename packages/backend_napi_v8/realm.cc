@@ -44,18 +44,50 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 			agent_handle agent,
 			std::vector<capability_type> capabilities
 		) -> void {
+			using expected_modules = std::expected<std::vector<named_module_type>, js::error_value>;
 			auto context = lock->make_context();
-			auto modules = context_scope_operation(lock, context, [ & ](const realm_scope& realm) -> std::vector<named_module_type> {
+			auto modules = context_scope_operation(lock, context, [ & ](const realm_scope& realm) -> expected_modules {
 				// Acquire snapshot modules
 				auto snapshot = acquire_snapshot_modules(realm).value_or(snapshot_modules_type{});
 				auto modules = std::move(snapshot.modules);
-				modules.reserve(modules.size() + capabilities.size());
-				// Add capability modules, bound after the snapshot's slots
-				auto bindings = capability_bindings{snapshot.declared};
+				// Place capability binding slots
+				auto bindings = capability_bindings{};
+				auto sizes = capabilities | std::views::values | std::views::transform(&capability_handle::exports_type::size);
+				bindings.reserve(std::ranges::fold_left(sizes, 0UZ, std::plus{}));
+				// Snapshot modules are sorted, so sort capabilities object as well
+				std::ranges::sort(capabilities, {}, &capability_type::first);
+				auto non_snapshot_capabilities = std::vector<capability_type>{};
+				auto capability = capabilities.begin();
+				for (const auto& [ name, declared ] : snapshot.capabilities) {
+					for (; capability != capabilities.end() && capability->first < name; ++capability) {
+						non_snapshot_capabilities.push_back(std::move(*capability));
+					}
+					if (capability == capabilities.end() || capability->first != name) {
+						return expected_modules{std::unexpect, js::type_error{u"Missing snapshot capability: '" + name + u"'"}};
+					}
+					// Sorted view by name
+					auto& exports = capability++->second;
+					auto sorted = std::vector{
+						std::from_range,
+						exports | std::views::transform([](auto& entry) -> auto { return std::ref(entry); })
+					};
+					constexpr auto key = &capability_handle::exports_type::value_type::first;
+					std::ranges::sort(sorted, string_less, key);
+					auto same_names = std::ranges::equal(sorted, declared, string_equal, key);
+					if (!same_names) {
+						return expected_modules{std::unexpect, js::type_error{u"Snapshot capability exports differ: '" + name + u"'"}};
+					}
+					for (auto entry : sorted) {
+						bindings.push_binding(std::move(entry.get().second));
+					}
+				}
+				non_snapshot_capabilities.append_range(std::ranges::subrange{capability, capabilities.end()} | std::views::as_rvalue);
+				// Add the extra capability modules
+				modules.reserve(modules.size() + non_snapshot_capabilities.size());
 				auto bind = [ & ](capability_function_handle::binding_type function) -> v8::Local<v8::FunctionTemplate> {
-					return bindings.bind(realm, std::move(function));
+					return bindings.push_make_binding(realm, std::move(function));
 				};
-				for (auto& [ name, exports ] : capabilities) {
+				for (auto& [ name, exports ] : non_snapshot_capabilities) {
 					auto module_record = make_capability_module(realm, name, std::move(exports), bind);
 					modules.emplace_back(std::move(name), make_shared_remote(lock, module_record));
 				}
@@ -64,7 +96,11 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 				}
 				return modules;
 			});
-			resolver(std::move(agent), make_shared_remote(lock, context), std::move(modules));
+			if (modules) {
+				resolver(std::move(agent), make_shared_remote(lock, context), *std::move(modules));
+			} else {
+				resolver.reject(std::move(modules).error());
+			}
 		},
 		std::move(resolver),
 		agent,

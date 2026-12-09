@@ -59,4 +59,8 @@ auto make_completion_record(std::expected<Expected, js::error_value> result) -> 
 	return completion_record<Expected>{std::move(result)};
 }
 
+// Code unit order of utf16 or latin1 strings, as predicates
+auto string_equal(const js::string_t& left, const js::string_t& right) -> bool;
+auto string_less(const js::string_t& left, const js::string_t& right) -> bool;
+
 } // namespace backend_napi_v8

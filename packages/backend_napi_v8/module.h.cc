@@ -76,10 +76,10 @@ export class module_handle {
 // `[ name, module ]`, from `acquireModules()` of a realm or `snapshotModules()` of a snapshot creator
 using named_module_type = std::tuple<std::u16string, js::iv8::shared_remote<js::iv8::module_record>>;
 
-// Modules recorded in a snapshot, by name, and the slots its capabilities declared
+// Modules recorded in a snapshot, sorted by name
 struct snapshot_modules_type {
 		std::vector<named_module_type> modules;
-		std::size_t declared = 0;
+		std::vector<std::pair<std::u16string, capability_interface_shape>> capabilities;
 };
 
 // Claims the entrypoints recorded in `lock.context()`, see `snapshot_blob::claim_modules`
@@ -147,9 +147,14 @@ auto acquire_snapshot_modules(const auto& lock) -> std::expected<snapshot_module
 	result.modules.reserve(recorded->entrypoints.size() + recorded->capabilities.size());
 	result.modules.append_range(recorded->entrypoints | std::views::transform(named));
 	result.modules.append_range(recorded->capabilities | std::views::transform(named));
-	for (const auto& capability : recorded->capabilities) {
-		result.declared += js::transfer_out<capability_interface_shape>(capability.shape, lock).size();
-	}
+	result.capabilities.append_range(
+		recorded->capabilities | std::views::transform([ & ](const auto& capability) -> auto {
+			return std::pair{
+				js::transfer_out_strict<std::u16string>(capability.name, lock),
+				js::transfer_out<capability_interface_shape>(capability.shape, lock),
+			};
+		})
+	);
 	return result;
 }
 
