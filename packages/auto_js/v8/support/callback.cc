@@ -44,7 +44,12 @@ constexpr auto make_free_function_with_try_catch =
 						)
 					);
 				};
-				return_into(lock, info.GetReturnValue(), util::invoke_regular(run).value_or(undefined{}));
+				// A void callback leaves the return value alone: `undefined`, unless the callback set it
+				if constexpr (std::is_void_v<decltype(run())>) {
+					run();
+				} else {
+					return_into(lock, info.GetReturnValue(), run());
+				}
 			});
 		},
 		std::move(callback),
@@ -192,7 +197,12 @@ constexpr auto make_member_function_with_try_catch =
 						)
 					);
 				};
-				return_into(lock, info.GetReturnValue(), util::invoke_regular(run).value_or(undefined{}));
+				// A void callback leaves the return value alone: `undefined`, unless the callback set it
+				if constexpr (std::is_void_v<decltype(run())>) {
+					run();
+				} else {
+					return_into(lock, info.GetReturnValue(), run());
+				}
 			});
 		},
 		std::move(callback),

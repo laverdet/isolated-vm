@@ -1,4 +1,5 @@
 export module backend_napi_v8:module_;
+import :capability;
 import :environment;
 import :lock;
 import :utility;
@@ -73,13 +74,19 @@ export class module_handle {
 };
 
 // `[ name, module ]`, from `acquireModules()` of a realm or `snapshotModules()` of a snapshot creator
-export using named_module_type = std::tuple<std::u16string, js::iv8::shared_remote<js::iv8::module_record>>;
+using named_module_type = std::tuple<std::u16string, js::iv8::shared_remote<js::iv8::module_record>>;
+
+// Modules recorded in a snapshot, by name, and the slots its capabilities declared
+struct snapshot_modules_type {
+		std::vector<named_module_type> modules;
+		std::size_t declared = 0;
+};
 
 // Claims the entrypoints recorded in `lock.context()`, see `snapshot_blob::claim_modules`
-export auto acquire_snapshot_modules(const auto& lock) -> std::expected<std::vector<named_module_type>, js::error_value>;
+auto acquire_snapshot_modules(const auto& lock) -> std::expected<snapshot_modules_type, js::error_value>;
 
-// `[ name, Module ][]` for JavaScript
-export auto named_modules_result(const environment::lock& lock, std::vector<named_module_type> records);
+// Transfer to `js::tagged_range_of` which becomes `[ name, Module ][]`
+auto named_modules_result(const environment::lock& lock, std::vector<named_module_type> records);
 
 // ---
 
@@ -128,21 +135,25 @@ auto module_handle::compile(
 	return js::forward{promise};
 }
 
-export auto acquire_snapshot_modules(const auto& lock) -> std::expected<std::vector<named_module_type>, js::error_value> {
-	auto entries = js::iv8::isolated::snapshot_blob::claim_modules(lock.context());
-	if (!entries) {
+auto acquire_snapshot_modules(const auto& lock) -> std::expected<snapshot_modules_type, js::error_value> {
+	auto recorded = js::iv8::isolated::snapshot_blob::claim_modules(lock);
+	if (!recorded) {
 		return std::unexpected{js::error_value{js::runtime_error{u"Snapshot modules are not available"}}};
 	}
-	return std::vector{
-		std::from_range,
-		*entries | std::views::transform([ & ](js::iv8::isolated::snapshot_blob::module_entry entry) -> named_module_type {
-			auto [ module, name ] = entry;
-			return {js::transfer_out_strict<std::u16string>(name, lock), make_shared_remote(lock, module)};
-		}),
+	auto named = [ & ](const auto& entry) -> named_module_type {
+		return {js::transfer_out_strict<std::u16string>(entry.name, lock), make_shared_remote(lock, entry.module)};
 	};
+	auto result = snapshot_modules_type{};
+	result.modules.reserve(recorded->entrypoints.size() + recorded->capabilities.size());
+	result.modules.append_range(recorded->entrypoints | std::views::transform(named));
+	result.modules.append_range(recorded->capabilities | std::views::transform(named));
+	for (const auto& capability : recorded->capabilities) {
+		result.declared += js::transfer_out<capability_interface_shape>(capability.shape, lock).size();
+	}
+	return result;
 }
 
-export auto named_modules_result(const environment::lock& lock, std::vector<named_module_type> records) {
+auto named_modules_result(const environment::lock& lock, std::vector<named_module_type> records) {
 	return js::tagged_range_of{
 		js::vector_tag{},
 		std::views::as_rvalue(std::move(records)) |
@@ -153,6 +164,5 @@ export auto named_modules_result(const environment::lock& lock, std::vector<name
 			}),
 	};
 }
-
 
 } // namespace backend_napi_v8

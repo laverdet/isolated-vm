@@ -13,7 +13,7 @@ namespace backend_napi_v8 {
 // `Agent.createRealm()` options
 export struct create_realm_options : js::optional_constructible {
 		using js::optional_constructible::optional_constructible;
-		using capabilities_type = js::dictionary<js::dictionary_tag, std::u16string, js::tagged_external<capability_handle>>;
+		using capabilities_type = named_capabilities_type;
 		std::optional<capabilities_type> capabilities;
 
 		constexpr static auto struct_template = js::struct_template{

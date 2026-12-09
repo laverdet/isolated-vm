@@ -1,3 +1,5 @@
+module;
+#include <cassert>
 module backend_napi_v8;
 import :capability;
 import :environment;
@@ -72,14 +74,16 @@ auto capability_function_handle::sync_binding::result::make() -> std::tuple<prom
 	return {promise{state}, future{std::move(state)}};
 }
 
-// `capability_function_handle::sync_binding`
-capability_function_handle::sync_binding::sync_binding(const environment::lock& lock, js::napi::local_of<js::function_tag> callback) :
+// `capability_function_handle::abstract_binding`
+capability_function_handle::abstract_binding::abstract_binding(capability_kind kind, const environment::lock& lock, js::napi::shared_remote<js::function_tag> callback) :
 		scheduler_{lock->scheduler().make_ref(lock)},
-		callback_{js::napi::make_unique_remote(lock, callback)} {}
+		callback_{std::move(callback)},
+		kind_{kind} {}
 
-auto capability_function_handle::sync_binding::invoke(const realm_scope& lock, const js::iv8::callback_info& arguments) const -> js::forward<v8::Local<v8::Value>> {
+// `capability_function_handle::sync_binding`
+auto capability_function_handle::sync_binding::invoke(const realm_scope& lock, const js::iv8::callback_info& arguments) const -> void {
 	auto [ promise, future ] = sync_binding::result::make();
-	(*scheduler_)(
+	scheduler()(
 		// Invoked in the node thread. Invokes `callback(...params)` and settles `promise` through one
 		// of the two functions.
 		[](
@@ -119,7 +123,7 @@ auto capability_function_handle::sync_binding::invoke(const realm_scope& lock, c
 			}
 		},
 		std::move(promise),
-		std::cref(*callback_),
+		std::cref(*callback()),
 		transfer_from_runtime<js::values_vector_t>(lock, arguments)
 	);
 	// Block until the host settles, or the agent is terminated.
@@ -132,7 +136,8 @@ auto capability_function_handle::sync_binding::invoke(const realm_scope& lock, c
 	if (value) {
 		if (*value) {
 			// Resolved
-			return js::forward{js::transfer_in_strict<v8::Local<v8::Value>>(**std::move(value), lock, accept_references)};
+			auto result = js::transfer_in_strict<v8::Local<v8::Value>>(**std::move(value), lock, accept_references);
+			js::iv8::return_into(lock, arguments.return_value(), js::forward{result});
 		} else {
 			// Rejected
 			lock.isolate()->ThrowException(js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value)->error(), lock));
@@ -140,17 +145,13 @@ auto capability_function_handle::sync_binding::invoke(const realm_scope& lock, c
 		}
 	} else {
 		// Abandoned
-		return js::forward{js::transfer_in_strict<v8::Local<v8::Value>>(js::null{}, lock)};
+		js::iv8::return_into(lock, arguments.return_value(), js::null{});
 	}
 }
 
 // `capability_function_handle::void_binding`
-capability_function_handle::void_binding::void_binding(const environment::lock& lock, js::napi::local_of<js::function_tag> callback) :
-		scheduler_{lock->scheduler().make_ref(lock)},
-		callback_{js::napi::make_shared_remote(lock, callback)} {}
-
 auto capability_function_handle::void_binding::invoke(const realm_scope& lock, const js::iv8::callback_info& arguments) const -> void {
-	(*scheduler_)(
+	scheduler()(
 		[](
 			napi_env nenv,
 			napi_value /*nothing*/,
@@ -164,27 +165,37 @@ auto capability_function_handle::void_binding::invoke(const realm_scope& lock, c
 				callback->deref(lock)->invoke(lock, argv);
 			});
 		},
-		callback_,
+		callback(),
 		transfer_from_runtime<js::values_vector_t>(lock, arguments)
 	);
 }
 
+// `capability_function_handle::void_function`
+auto capability_function_handle::void_function::bind(const environment::lock& lock) && -> binding_type {
+	return binding_type{std::type_identity<void_binding>{}, lock, std::move(*this).callback()};
+}
+
+// `capability_function_handle::sync_function`
+auto capability_function_handle::sync_function::bind(const environment::lock& lock) && -> binding_type {
+	return binding_type{std::type_identity<sync_binding>{}, lock, std::move(*this).callback()};
+}
+
 // `capability_function_handle`
-auto capability_function_handle::acquire() && -> binding_type {
-	if (!binding_) {
+auto capability_function_handle::acquire() && -> function_type {
+	if (!function_) {
 		throw js::runtime_error{u"Capability function was already used"};
 	}
-	return *std::exchange(binding_, std::nullopt);
+	return *std::exchange(function_, std::nullopt);
 }
 
 auto capability_function_handle::sync(const environment::lock& lock, forward_callback_type callback) -> forward_function_type {
-	auto binding = binding_type{std::in_place_type<sync_binding>, lock, *callback};
-	return js::forward{class_template(lock)->construct(lock, std::move(binding))};
+	auto function = function_type{std::type_identity<sync_function>{}, js::napi::make_shared_remote(lock, *callback)};
+	return js::forward{class_template(lock)->construct(lock, std::move(function))};
 }
 
 auto capability_function_handle::void_(const environment::lock& lock, forward_callback_type callback) -> forward_function_type {
-	auto binding = binding_type{std::in_place_type<void_binding>, lock, *callback};
-	return js::forward{class_template(lock)->construct(lock, std::move(binding))};
+	auto function = function_type{std::type_identity<void_function>{}, js::napi::make_shared_remote(lock, *callback)};
+	return js::forward{class_template(lock)->construct(lock, std::move(function))};
 }
 
 auto capability_function_handle::class_template(const environment::lock& lock) -> js::napi::local_of<js::class_tag_of<capability_function_handle>> {
@@ -198,29 +209,43 @@ auto capability_function_handle::class_template(const environment::lock& lock) -
 }
 
 // `capability_handle`
-capability_handle::capability_handle(capability_interface_type capability_interface) {
-	// Host functions are taken from `CapabilityFunction` handles, plain values are kept as-is
-	constexpr auto unwrap = util::overloaded{
-		[](js::tagged_external<capability_function_handle> handle) -> export_type {
-			return std::move(*handle).acquire();
-		},
-		[](auto value) -> export_type { return value; },
-	};
+capability_handle::capability_handle(interface_type capability_interface) {
+	// The host functions are taken from their `CapabilityFunction` handles
 	exports_.emplace(
 		std::from_range,
 		std::move(capability_interface) |
-			std::views::transform([ & ](auto pair) -> std::pair<js::string_t, export_type> {
-				auto [ key, value ] = std::move(pair);
-				return {std::move(key), std::visit(unwrap, std::move(value))};
+			std::views::transform([](auto pair) -> std::pair<js::string_t, capability_function_handle::function_type> {
+				auto [ key, handle ] = std::move(pair);
+				return {std::move(key), std::move(*handle).acquire()};
 			})
 	);
 }
 
-auto capability_handle::acquire() && -> exports_type {
+auto capability_handle::acquire(const environment::lock& lock) && -> exports_type {
 	if (!exports_) {
 		throw js::runtime_error{u"Capability was already used"};
 	}
-	return *std::exchange(exports_, std::nullopt);
+	return exports_type{
+		std::from_range,
+		*std::exchange(exports_, std::nullopt) |
+			std::views::as_rvalue |
+			std::views::transform([ & ](auto entry) -> std::pair<js::string_t, capability_function_handle::binding_type> {
+				auto [ key, function ] = std::move(entry);
+				return {std::move(key), std::move(*function).bind(lock)};
+			}),
+	};
+}
+
+auto capability_handle::shape() const -> shape_type {
+	if (!exports_) {
+		throw js::runtime_error{u"Capability was already used"};
+	}
+	return shape_type{
+		std::from_range,
+		*exports_ | std::views::transform([](const auto& entry) -> std::pair<js::string_t, capability_kind> {
+			return {entry.first, entry.second->kind()};
+		}),
+	};
 }
 
 auto capability_handle::class_template(const environment::lock& lock) -> js::napi::local_of<js::class_tag_of<capability_handle>> {
@@ -238,49 +263,66 @@ auto capability_handle::class_template(const environment::lock& lock) -> js::nap
 // `capability_bindings`
 using capability_bindings_external = js::iv8::untagged_external<capability_bindings>;
 
+// Trampoline callback data is the slot with the kind in the two bits above it. 30 bits in all, so
+// it stays a Smi.
+constexpr auto slot_bits = 28;
+constexpr auto slot_mask = (std::int32_t{1} << slot_bits) - 1;
+
+auto encode_trampoline_data(capability_kind kind, std::size_t slot) -> std::int32_t {
+	assert(slot <= static_cast<std::size_t>(slot_mask));
+	return static_cast<std::int32_t>(slot) | (std::int32_t{std::to_underlying(kind)} << slot_bits);
+}
+
+auto decode_trampoline_data(std::int32_t data) -> std::pair<capability_kind, std::size_t> {
+	return {static_cast<capability_kind>(data >> slot_bits), static_cast<std::size_t>(data & slot_mask)};
+}
+
 auto capability_bindings::bind(
 	const js::iv8::isolated::platform_isolate_lock& lock,
 	capability_function_handle::binding_type binding
 ) -> v8::Local<v8::FunctionTemplate> {
-	auto make_template = [ & ](auto trampoline, std::size_t index) -> v8::Local<v8::FunctionTemplate> {
-		auto data = js::transfer_in_strict<v8::Local<v8::Primitive>>(static_cast<std::uint32_t>(index), lock);
-		return js::iv8::isolated::make_stateless_function_template(lock, js::free_function{trampoline}, data);
-	};
-	return std::visit(
-		util::overloaded{
-			[ & ](capability_function_handle::sync_binding binding) -> v8::Local<v8::FunctionTemplate> {
-				sync_.push_back(std::move(binding));
-				return make_template(std::cw<&sync_trampoline>, sync_.size() - 1);
-			},
-			[ & ](capability_function_handle::void_binding binding) -> v8::Local<v8::FunctionTemplate> {
-				void_.push_back(std::move(binding));
-				return make_template(std::cw<&void_trampoline>, void_.size() - 1);
-			},
-		},
-		std::move(binding)
-	);
+	auto kind = binding->kind();
+	bindings_.push_back(std::move(binding));
+	return make_trampoline(lock, kind, declared_ + bindings_.size() - 1);
 }
 
 auto capability_bindings::install(const agent_lock& lock, v8::Local<v8::Context> context, capability_bindings bindings) -> void {
 	context->SetEmbedderDataV2(embedder_data_index, capability_bindings_external::make_collected(lock, std::move(bindings)));
 }
 
-auto capability_bindings::get(const realm_scope& lock) -> const capability_bindings& {
-	auto data = lock.context()->GetEmbedderDataV2(embedder_data_index);
-	return *data.As<v8::Value>().As<capability_bindings_external>()->value();
+auto capability_bindings::make_trampoline(const js::iv8::isolated::platform_isolate_lock& lock, capability_kind kind, std::size_t slot) -> v8::Local<v8::FunctionTemplate> {
+	auto data = js::transfer_in_strict<v8::Local<v8::Primitive>>(encode_trampoline_data(kind, slot), lock);
+	switch (kind) {
+		case capability_kind::void_:
+			return js::iv8::isolated::make_stateless_function_template(lock, js::free_function{std::cw<&capability_trampoline<capability_function_handle::void_binding>>}, data);
+		case capability_kind::sync:
+			return js::iv8::isolated::make_stateless_function_template(lock, js::free_function{std::cw<&capability_trampoline<capability_function_handle::sync_binding>>}, data);
+		default: std::unreachable();
+	}
 }
 
-// Trampolines
-auto binding_index(const realm_scope& lock, const js::iv8::callback_info& arguments) -> std::size_t {
-	return js::transfer_out<std::uint32_t>(arguments.data().As<v8::Value>(), lock);
-}
-
-auto sync_trampoline(const realm_scope& lock, js::rest /*rest*/, js::forward<js::iv8::callback_info, js::vector_tag> arguments) -> js::forward<v8::Local<v8::Value>> {
-	return capability_bindings::get(lock).sync_binding(binding_index(lock, *arguments)).invoke(lock, *arguments);
-}
-
-auto void_trampoline(const realm_scope& lock, js::rest /*rest*/, js::forward<js::iv8::callback_info, js::vector_tag> arguments) -> void {
-	capability_bindings::get(lock).void_binding(binding_index(lock, *arguments)).invoke(lock, *arguments);
+auto capability_bindings::binding(const realm_scope& lock, const js::iv8::callback_info& arguments) -> const capability_function_handle::binding_type& {
+	// Nothing is bound in a context without the embedder data slot
+	auto context = lock.context();
+	if (context->GetNumberOfEmbedderDataFields() <= embedder_data_index) {
+		throw js::runtime_error{u"Capability is not bound"};
+	}
+	auto external = context->GetEmbedderDataV2(embedder_data_index).As<v8::Value>();
+	if (!external->IsExternal()) {
+		throw js::runtime_error{u"Capability is not bound"};
+	}
+	const auto& bindings = *external.As<capability_bindings_external>()->value();
+	// Slots declared in the snapshot aren't bound yet
+	auto [ kind, slot ] = decode_trampoline_data(js::transfer_out<std::int32_t>(arguments.data().As<v8::Value>(), lock));
+	if (slot < bindings.declared_) {
+		throw js::runtime_error{u"Capability is not bound"};
+	}
+	// The slot was bound to another kind than the trampoline was declared with
+	const auto& binding = bindings.bindings_.at(slot - bindings.declared_);
+	if (binding->kind() != kind) {
+		throw js::type_error{u"Capability kind mismatch"};
+	}
+	return binding;
 }
 
 } // namespace backend_napi_v8

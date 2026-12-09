@@ -54,14 +54,6 @@ await test("synthetic module with circular reference", async () => {
 	});
 });
 
-await test("synthetic module with data templates", async () => {
-	const string = "string";
-	await using vm = await TestAgent.create({
-		capabilities: { capability: { string } },
-	});
-	await vm.unsafeModule('import { string } from "test:capability";', () => { assert.equal(string, "string"); });
-});
-
 await test("throw from linker", async () => {
 	await using vm = await TestAgent.create();
 	const left = expectComplete(await vm.agent.compileModule('import "right";'));

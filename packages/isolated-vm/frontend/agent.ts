@@ -16,7 +16,7 @@ interface SnapshotCreator extends backend.SnapshotCreator, CompilerAgent {
 interface SnapshotCreatorConstructor {
 	readonly name: string;
 	readonly prototype: SnapshotCreator;
-	create: (this: void, cold?: Agent.SnapshotOptions) => Promise<SnapshotCreator>;
+	create: (this: void, options?: backend.SnapshotCreator.CreateOptions) => Promise<SnapshotCreator>;
 }
 
 const SnapshotCreator: SnapshotCreatorConstructor = backend.SnapshotCreator as never;
@@ -27,28 +27,32 @@ extend(Agent, {
 	},
 }, {
 	async createSnapshot(options) {
-		const cold = await snapshotWith(options.entrypoints, options.linker);
+		const { capabilities, entrypoints, linker } = options;
+		const cold = await snapshotWith(entrypoints, linker, { capabilities });
 		const warmup = options.warmup ?? [];
-		return warmup.length === 0 ? cold : snapshotWith(warmup, options.linker, cold);
+		return warmup.length === 0 ? cold : snapshotWith(warmup, linker, { snapshot: { payload: cold } });
 	},
 });
 
 /**
- * Evaluates `specifiers` in a snapshot creator and returns the snapshot. Given `cold`, the creator
- * warms it up instead: `specifiers` may only import its entrypoints, and are discarded after
- * evaluation.
+ * Evaluates `specifiers` in a snapshot creator and returns the snapshot. Given a snapshot, the
+ * creator warms it up instead: `specifiers` may only import its entrypoints and capabilities, and
+ * are discarded after evaluation.
  */
-async function snapshotWith(specifiers: readonly string[], linker: Module.Linker, cold?: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
-	const creator = await SnapshotCreator.create(cold && { payload: cold });
+async function snapshotWith(specifiers: readonly string[], linker: Module.Linker, options: backend.SnapshotCreator.CreateOptions): Promise<Uint8Array<ArrayBuffer>> {
+	const creator = await SnapshotCreator.create(options);
 	try {
-		const { resolver } = linker;
 		const loader = linker.loader(creator);
+		const warm = options.snapshot !== undefined;
 
-		// Entrypoints of `cold`, by the name `resolver` gave them
-		const snapshotModules = cold && new Map(await creator.snapshotModules());
+		// Declared capabilities, and the entrypoints of the cold snapshot by the name `resolver` gave
+		// them. A specifier which names one of these modules is resolved to it.
+		const provided = new Map(await creator.snapshotModules());
+		const resolver: Module.Resolver = (specifier, referrer, attributes) =>
+			provided.has(specifier) ? specifier : linker.resolver(specifier, referrer, attributes);
 		const resolved = await Promise.all(specifiers.map(async specifier => {
 			const name = await resolver(specifier, undefined);
-			const module = name === undefined ? undefined : await (snapshotModules?.get(name) ?? loader(name));
+			const module = name === undefined ? undefined : await (provided.get(name) ?? loader(name));
 			if (name === undefined || module === undefined) {
 				throw new Error(`Cannot find module '${specifier}'`);
 			}
@@ -58,15 +62,14 @@ async function snapshotWith(specifiers: readonly string[], linker: Module.Linker
 		const names = resolved.map(entry => entry.name);
 		const linkRecord = await makeLinkRecord(entrypoints, async (specifier, referrer, attributes) => {
 			const name = await resolver(specifier, referrer, attributes);
-			if (snapshotModules === undefined) {
-				return name === undefined ? undefined : loader(name, attributes);
-			}
-			const module = name === undefined ? undefined : snapshotModules.get(name);
-			if (module === undefined) {
+			const module = name === undefined ? undefined : provided.get(name);
+			if (module !== undefined) {
+				return module;
+			} else if (warm) {
 				const from = referrer === undefined ? "" : ` imported from ${referrer}`;
 				throw new Error(`Module '${specifier}'${from} is not a snapshot entrypoint`);
 			}
-			return module;
+			return name === undefined ? undefined : loader(name, attributes);
 		});
 		return await creator.createSnapshot({ entrypoints, linkRecord, names });
 	} finally {

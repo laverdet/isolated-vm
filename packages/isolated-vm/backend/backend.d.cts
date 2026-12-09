@@ -84,8 +84,7 @@ export class Agent {
 }
 
 export namespace Capability {
-	export type Interface = Record<string, Export>;
-	export type Export = CapabilityFunction | string;
+	export type Interface = Record<string, CapabilityFunction>;
 }
 
 export class Capability {
@@ -195,7 +194,16 @@ export class SnapshotCreator {
 	disposeAsync(): Promise<void>;
 	instantiateRuntime(): Promise<Module>;
 	snapshotModules(): Promise<[ name: string, module: Module ][]>;
-	static create(cold?: Agent.SnapshotOptions): Promise<SnapshotCreator>;
+	static create(options?: SnapshotCreator.CreateOptions): Promise<SnapshotCreator>;
+}
+
+export namespace SnapshotCreator {
+	export interface CreateOptions {
+		/** Snapshot to warm up */
+		snapshot?: Agent.SnapshotOptions | undefined;
+		/** Capability modules to declare, by name. Only their shapes are read. */
+		capabilities?: Record<string, Capability> | undefined;
+	}
 }
 
 declare const exports: {

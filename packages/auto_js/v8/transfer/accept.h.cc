@@ -519,11 +519,11 @@ struct accept_v8_value_of {
 // `return_into(...)`
 struct return_into_marker {};
 
-auto return_into(auto& env, v8::ReturnValue<v8::Value> return_value, auto value) -> void {
+export auto return_into(auto& env, v8::ReturnValue<v8::Value> return_value, auto value) -> void {
 	std::ignore = js::transfer_in_strict<return_into_marker>(std::move(value), env, return_value);
 }
 
-template <class Type>
+export template <class Type>
 auto return_into(auto& /*env*/, v8::ReturnValue<v8::Value> return_value, js::forward<v8::Local<Type>> value) -> void {
 	return_value.Set(*value);
 }

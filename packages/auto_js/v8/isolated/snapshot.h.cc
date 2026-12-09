@@ -20,8 +20,7 @@ export class snapshot_agent_storage;
 // which names the external references the blob was made with.
 export class snapshot_blob : util::non_copyable {
 	public:
-		// `[ module, specifier ]` entrypoints recorded in a snapshot context
-		using module_entry = std::pair<v8::Local<module_record>, v8::Local<v8::String>>;
+		struct recorded_modules;
 
 		// Wraps a blob from `CreateBlob`, taking ownership, and adds the preamble
 		snapshot_blob(v8::StartupData data, const external_references& references);
@@ -33,10 +32,10 @@ export class snapshot_blob : util::non_copyable {
 		[[nodiscard]] auto external_references() const -> const std::intptr_t* { return external_references_.data(); }
 		[[nodiscard]] auto startup_data() const -> const v8::StartupData& { return data_; }
 
-		// Records entrypoints in a context which `creator` will snapshot
-		static auto add_modules(v8::SnapshotCreator& creator, v8::Local<v8::Context> context, std::span<const module_entry> entries) -> void;
-		// Claims the entrypoints recorded in a context restored from a snapshot
-		static auto claim_modules(v8::Local<v8::Context> context) -> std::optional<std::vector<module_entry>>;
+		// Records modules in a context which `creator` will snapshot
+		static auto add_modules(context_lock_witness lock, v8::SnapshotCreator& creator, const recorded_modules& modules) -> void;
+		// Claims the modules recorded in a context restored from a snapshot
+		static auto claim_modules(context_lock_witness lock) -> std::optional<recorded_modules>;
 
 	private:
 		struct preamble;
@@ -47,13 +46,21 @@ export class snapshot_blob : util::non_copyable {
 		std::vector<std::intptr_t> external_references_;
 };
 
-// `Module.SnapshotRecord`
-export struct snapshot_params {
-		// `[ module, specifier ]`, evaluated and captured in order
-		std::vector<std::pair<shared_remote<module_record>, std::u16string>> entrypoints;
-		// Link record covering every module reachable from the roots, see `module_link_record`
-		std::vector<shared_remote<module_record>> modules;
-		std::vector<unsigned> payload;
+// Modules recorded in a snapshot context, by name
+struct snapshot_blob::recorded_modules {
+		struct entrypoint {
+				v8::Local<v8::String> name;
+				v8::Local<module_record> module;
+		};
+		// Capability module, with the shape it was declared from
+		struct capability {
+				v8::Local<v8::String> name;
+				v8::Local<module_record> module;
+				v8::Local<v8::Value> shape;
+		};
+
+		std::vector<entrypoint> entrypoints;
+		std::vector<capability> capabilities;
 };
 
 // `isolate_lock_witness_of` adapter
@@ -66,6 +73,7 @@ class snapshot_remote_handle_lock : public remote_handle_lock {
 // for its whole lifetime, so v8 only ever sees that thread.
 export class snapshot_agent final : util::non_moveable, public isolated_platform_agent {
 	public:
+		struct finish_params;
 		explicit snapshot_agent(external_references references, std::optional<snapshot_blob> cold = {});
 		~snapshot_agent() override;
 
@@ -85,7 +93,7 @@ export class snapshot_agent final : util::non_moveable, public isolated_platform
 		static auto revive(isolate_lock_witness lock) -> snapshot_agent&;
 
 	private:
-		auto finish(snapshot_params params) -> std::expected<snapshot_blob, js::error_value>;
+		auto finish(finish_params params) -> std::expected<snapshot_blob, js::error_value>;
 		auto reset_class_templates() -> void { class_templates_.clear(); }
 		[[nodiscard]] auto witness() const -> isolate_lock_witness { return isolate_lock_witness::make_witness(isolate_.get()); }
 
@@ -101,6 +109,22 @@ export class snapshot_agent final : util::non_moveable, public isolated_platform
 		iv8::remote_handle_list remote_handle_list_;
 };
 
+struct snapshot_agent::finish_params {
+		// Capability module declared in the snapshot creator, captured with its shape but not evaluated
+		struct capability {
+				std::u16string name;
+				shared_remote<module_record> module;
+				unique_remote<v8::Value> shape;
+		};
+
+		// `[ specifier, module ]`, evaluated and captured in order
+		std::vector<std::pair<std::u16string, shared_remote<module_record>>> entrypoints;
+		std::vector<capability> capabilities;
+		// Link record covering every module reachable from the roots, see `module_link_record`
+		std::vector<shared_remote<module_record>> modules;
+		std::vector<unsigned> payload;
+};
+
 // Lock witnesses
 using snapshot_isolate_lock = isolate_lock_witness_of<snapshot_agent, &snapshot_agent::revive, snapshot_remote_handle_lock>;
 using snapshot_context_lock = context_lock_witness_of<snapshot_agent, &snapshot_agent::revive, snapshot_remote_handle_lock>;
@@ -114,7 +138,7 @@ export class snapshot_agent_storage final : public platform::task_runner_of<snap
 		using task_type = util::move_only_function<auto(const snapshot_isolate_lock&)->void>;
 
 		auto close(closed_type closed = {}) -> void;
-		auto finish(snapshot_params params, completion_type completion) -> void;
+		auto finish(snapshot_agent::finish_params params, completion_type completion) -> void;
 		template <class... Args>
 		auto schedule(std::invocable<const snapshot_isolate_lock&, Args...> auto task, Args... args) -> void;
 
@@ -125,7 +149,7 @@ export class snapshot_agent_storage final : public platform::task_runner_of<snap
 	private:
 		friend snapshot_agent;
 		struct finish_request {
-				snapshot_params params;
+				snapshot_agent::finish_params params;
 				completion_type completion;
 		};
 

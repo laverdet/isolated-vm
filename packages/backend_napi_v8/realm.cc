@@ -32,9 +32,9 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 		std::from_range,
 		std::move(options.capabilities).value_or(create_realm_options::capabilities_type{}) |
 			std::views::as_rvalue |
-			std::views::transform([](auto entry) -> capability_type {
+			std::views::transform([ & ](auto entry) -> capability_type {
 				auto [ name, capability ] = std::move(entry);
-				return {std::move(name), std::move(*capability).acquire()};
+				return {std::move(name), std::move(*capability).acquire(lock)};
 			}),
 	};
 	agent.schedule(
@@ -47,46 +47,16 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 			auto context = lock->make_context();
 			auto modules = context_scope_operation(lock, context, [ & ](const realm_scope& realm) -> std::vector<named_module_type> {
 				// Acquire snapshot modules
-				auto modules = acquire_snapshot_modules(realm).value_or(std::vector<named_module_type>{});
+				auto snapshot = acquire_snapshot_modules(realm).value_or(snapshot_modules_type{});
+				auto modules = std::move(snapshot.modules);
 				modules.reserve(modules.size() + capabilities.size());
-				// Add capability modules
-				auto bindings = capability_bindings{};
-				auto sync_count = std::size_t{};
-				auto void_count = std::size_t{};
-				for (const auto& exports : capabilities | std::views::values) {
-					for (const auto& value : exports | std::views::values) {
-						if (const auto* binding = std::get_if<capability_function_handle::binding_type>(&value)) {
-							switch (binding->index()) {
-								case 0: ++sync_count; break;
-								case 1: ++void_count; break;
-								default: std::unreachable();
-							}
-						}
-					}
-				}
-				bindings.reserve(sync_count, void_count);
-				for (auto& [ name, capability ] : capabilities) {
-					auto exports = std::vector{
-						std::from_range,
-						capability |
-							std::views::as_rvalue |
-							std::views::transform([ & ](auto entry) -> auto {
-								auto [ key, value ] = std::move(entry);
-								auto value_template = std::visit(
-									util::overloaded{
-										[ & ](capability_function_handle::binding_type function) -> v8::Local<v8::Template> {
-											return bindings.bind(realm, std::move(function));
-										},
-										[ & ](auto value) -> v8::Local<v8::Template> {
-											return js::transfer_in<v8::Local<v8::Template>>(std::move(value), lock);
-										},
-									},
-									std::move(value)
-								);
-								return std::pair{std::move(key), value_template};
-							}),
-					};
-					auto module_record = js::iv8::module_record::create_synthetic(realm, name, std::move(exports));
+				// Add capability modules, bound after the snapshot's slots
+				auto bindings = capability_bindings{snapshot.declared};
+				auto bind = [ & ](capability_function_handle::binding_type function) -> v8::Local<v8::FunctionTemplate> {
+					return bindings.bind(realm, std::move(function));
+				};
+				for (auto& [ name, exports ] : capabilities) {
+					auto module_record = make_capability_module(realm, name, std::move(exports), bind);
 					modules.emplace_back(std::move(name), make_shared_remote(lock, module_record));
 				}
 				if (!bindings.empty()) {

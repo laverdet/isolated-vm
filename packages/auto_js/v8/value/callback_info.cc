@@ -27,6 +27,7 @@ export class callback_info {
 		[[nodiscard]] auto end() const -> iterator;
 		[[nodiscard]] auto size() const -> int { return info_->Length(); }
 		[[nodiscard]] auto data() const -> v8::Local<v8::Data> { return callback_data(*info_); }
+		[[nodiscard]] auto return_value() const -> v8::ReturnValue<v8::Value> { return info_->GetReturnValue(); }
 
 	private:
 		const v8::FunctionCallbackInfo<v8::Value>* info_;

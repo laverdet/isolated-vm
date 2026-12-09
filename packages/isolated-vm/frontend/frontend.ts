@@ -129,8 +129,15 @@ export namespace Agent {
 	}
 
 	// TODO(docs): Snapshots need a guide: what is captured, how `realm.acquireModules` hands the
-	// entrypoints back, and the restrictions (no capabilities at build time).
+	// entrypoints back, and how capabilities are declared at build time and bound in each realm.
 	export interface CreateSnapshotOptions {
+		/**
+		 * Capability modules which `entrypoints` and `warmup` may import, keyed by name. Only their
+		 * shapes are read, so the same capabilities can be given to `createRealm`. Calling one while
+		 * the snapshot is created throws.
+		 */
+		capabilities?: Record<string, Capability> | undefined;
+
 		/**
 		 * Specifiers to compile, link, and evaluate into the snapshot. Each is resolved without a
 		 * referrer, and `realm.acquireModules` returns them by resolved name.
@@ -144,7 +151,7 @@ export namespace Agent {
 		 * Specifiers which warm up the snapshot, resolved by `linker`. They are evaluated against the
 		 * finished snapshot, and then everything they did is discarded except for the functions they
 		 * compiled, which are kept for every agent made from the snapshot. A warmup may only import
-		 * `entrypoints`.
+		 * `entrypoints` and `capabilities`.
 		 */
 		warmup?: readonly string[] | undefined;
 	}
@@ -204,8 +211,7 @@ export interface AgentConstructor extends AbstractConstructor<Agent> {
 export const Agent: AgentConstructor = backend.Agent as never;
 
 export namespace Capability {
-	export type Interface = Record<string, Export>;
-	export type Export = CapabilityFunction | string;
+	export type Interface = Record<string, CapabilityFunction>;
 }
 
 /** A module of host functions which code in a realm can import */

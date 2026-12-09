@@ -18,27 +18,101 @@ auto open(const std::shared_ptr<snapshot_agent_storage>& storage) -> snapshot_ag
 	return *storage;
 }
 
+// Declares a capability module in a snapshot creator from its shape. The exports are unbound
+// trampolines, slotted from `next_slot` in export order, which the returned shape records.
+auto declare_capability(
+	const js::iv8::isolated::platform_isolate_lock& lock,
+	std::size_t& next_slot,
+	std::u16string_view name,
+	capability_handle::shape_type shape
+) -> std::pair<v8::Local<js::iv8::module_record>, capability_interface_shape> {
+	auto recorded = capability_interface_shape{std::from_range, shape | std::views::keys};
+	auto bind = [ & ](capability_kind kind) -> v8::Local<v8::FunctionTemplate> {
+		return capability_bindings::make_trampoline(lock, kind, next_slot++);
+	};
+	auto module = make_capability_module(lock, name, std::move(shape), bind);
+	return {module, std::move(recorded)};
+}
+
+// snapshot_handle_value
+snapshot_handle_value::snapshot_handle_value(std::shared_ptr<js::iv8::isolated::snapshot_agent_storage> snapshot, std::vector<capability_type> capabilities) :
+		storage_{std::move(snapshot)},
+		capabilities_{std::move(capabilities)} {}
+
 snapshot_handle_value::~snapshot_handle_value() {
 	if (storage_) {
 		storage_->close();
 	}
 }
 
-auto snapshot_handle_value::create(const environment::lock& lock, std::optional<snapshot_options> cold) -> forward_promise_type {
-	auto cold_blob = cold.transform([ & ](const snapshot_options& snapshot) -> auto {
+auto snapshot_handle_value::create(const environment::lock& lock, create_snapshot_creator_options options) -> forward_promise_type {
+	// A warm creator imports the cold snapshot's capabilities, and doesn't record new ones
+	if (options.snapshot && options.capabilities) {
+		throw js::type_error{u"Capabilities cannot be declared in a warm snapshot"};
+	}
+	auto cold_blob = options.snapshot.transform([ & ](const snapshot_options& snapshot) -> auto {
 		return snapshot.acquire_blob(lock);
 	});
+	// Only the shapes are needed, the capabilities themselves are left for `createRealm`
+	using named_shape_type = std::pair<std::u16string, capability_handle::shape_type>;
+	auto shapes = std::vector{
+		std::from_range,
+		std::move(options.capabilities).value_or(named_capabilities_type{}) |
+			std::views::as_rvalue |
+			std::views::transform([](auto entry) -> named_shape_type {
+				auto [ name, capability ] = std::move(entry);
+				return {std::move(name), capability->shape()};
+			}),
+	};
 	auto [ promise, resolver ] = make_promise(
 		lock,
-		[](const environment::lock& lock, std::shared_ptr<snapshot_agent_storage> snapshot) -> auto {
-			return js::forward{class_template(lock)->construct(lock, std::move(snapshot))};
+		[](
+			const environment::lock& lock,
+			std::shared_ptr<snapshot_agent_storage> snapshot,
+			std::vector<capability_type> capabilities
+		) -> auto {
+			return js::forward{class_template(lock)->construct(lock, std::move(snapshot), std::move(capabilities))};
 		}
 	);
 	lock->cluster().make_snapshot_agent(
 		runtime_interface::snapshot_external_references(),
 		std::move(cold_blob),
-		[ resolver = std::move(resolver) ](std::shared_ptr<snapshot_agent_storage> snapshot) mutable -> void {
-			resolver(std::move(snapshot));
+		[ resolver = std::move(resolver),
+			shapes = std::move(shapes) ](
+			std::shared_ptr<snapshot_agent_storage> snapshot
+		) mutable -> void {
+			auto& storage = *snapshot;
+			storage.schedule(
+				[](
+					const snapshot_agent_storage::lock& lock,
+					auto resolver,
+					std::shared_ptr<snapshot_agent_storage> snapshot,
+					std::vector<named_shape_type> shapes
+				) -> void {
+					// Declare the capability modules, slotted in order, and record their shapes
+					auto platform_lock = js::iv8::isolated::platform_isolate_lock{util::slice(lock), *lock};
+					auto next_slot = std::size_t{};
+					auto capabilities = context_scope_operation(lock, lock->scratch_context(), [ & ](const auto& context_lock) -> auto {
+						return std::vector{
+							std::from_range,
+							shapes | std::views::as_rvalue | std::views::transform([ & ](named_shape_type entry) -> capability_type {
+								auto [ name, shape ] = std::move(entry);
+								auto [ module, recorded ] = declare_capability(platform_lock, next_slot, name, std::move(shape));
+								auto shape_value = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(recorded), context_lock);
+								return {
+									.name = std::move(name),
+									.module = make_shared_remote(lock, module),
+									.shape = make_unique_remote(lock, shape_value),
+								};
+							}),
+						};
+					});
+					resolver(std::move(snapshot), std::move(capabilities));
+				},
+				std::move(resolver),
+				std::move(snapshot),
+				std::move(shapes)
+			);
 		}
 	);
 	return js::forward{promise};
@@ -55,15 +129,16 @@ auto snapshot_handle_value::create_snapshot(const environment::lock& lock, creat
 		return js::forward{js::napi::local_of<js::typed_array_tag_of<std::uint8_t>>::make(lock, buffer, 0, size)};
 	});
 	auto remote_of = [](const js::tagged_external<module_handle>& module) -> auto { return module->module_record(); };
-	auto params = js::iv8::isolated::snapshot_params{
+	auto params = js::iv8::isolated::snapshot_agent::finish_params{
 		.entrypoints = std::vector{
 			std::from_range,
-			std::views::zip(options.entrypoints | std::views::transform(remote_of), options.names | std::views::as_rvalue) |
+			std::views::zip(options.names | std::views::as_rvalue, options.entrypoints | std::views::transform(remote_of)) |
 				std::views::transform([](auto entry) -> auto {
-					auto [ module, specifier ] = std::move(entry);
-					return std::pair{std::move(module), std::move(specifier)};
+					auto [ specifier, module ] = std::move(entry);
+					return std::pair{std::move(specifier), std::move(module)};
 				}),
 		},
+		.capabilities = std::exchange(capabilities_, {}),
 		.modules = std::vector{std::from_range, options.link_record.modules | std::views::transform(remote_of)},
 		.payload = std::move(options.link_record.payload),
 	};
@@ -114,18 +189,24 @@ auto snapshot_handle_value::instantiate_runtime(const environment::lock& lock) -
 auto snapshot_handle_value::snapshot_modules(const environment::lock& lock) -> forward_promise_type {
 	auto& storage = open(storage_);
 	auto [ promise, resolver ] = make_promise(lock, named_modules_result);
+	// The modules recorded in the cold snapshot if there is one, and the declared capabilities
+	auto declared = std::vector{
+		std::from_range,
+		capabilities_ | std::views::transform([](const capability_type& capability) -> named_module_type {
+			return {capability.name, capability.module};
+		}),
+	};
 	storage.schedule(
-		[](const snapshot_agent_storage::lock& lock, auto resolver) -> void {
-			auto records = context_scope_operation(lock, lock->scratch_context(), [](const auto& lock) -> auto {
+		[](const snapshot_agent_storage::lock& lock, auto resolver, std::vector<named_module_type> declared) -> void {
+			auto snapshot = context_scope_operation(lock, lock->scratch_context(), [](const auto& lock) -> auto {
 				return acquire_snapshot_modules(lock);
 			});
-			if (records) {
-				resolver(*std::move(records));
-			} else {
-				resolver.reject(std::move(records).error());
-			}
+			auto modules = std::move(snapshot).value_or(snapshot_modules_type{}).modules;
+			modules.append_range(std::views::as_rvalue(declared));
+			resolver(std::move(modules));
 		},
-		std::move(resolver)
+		std::move(resolver),
+		std::move(declared)
 	);
 	return js::forward{promise};
 }

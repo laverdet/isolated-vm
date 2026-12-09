@@ -74,11 +74,11 @@ await test("capabilities are used once", async () => {
 await test("realm modules", async () => {
 	await using agent = await Agent.create();
 	const realm = expect(await agent.createRealm({
-		capabilities: { "test:constant": new Capability({ default: "value" }) },
+		capabilities: { "test:module": new Capability({ default: Capability.void(() => {}) }) },
 	}));
 	const modules = realm.acquireModules();
 	equal(modules.length, 1);
-	equal(modules[0]?.[0], "test:constant");
+	equal(modules[0]?.[0], "test:module");
 	equal(expect(await agent.createRealm()).acquireModules().length, 0);
 });
 
