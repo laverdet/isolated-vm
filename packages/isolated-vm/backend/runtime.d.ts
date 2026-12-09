@@ -147,6 +147,14 @@ declare module "isolated-vm:runtime" {
 	/** Runs the basic URL parser on `input` against `base`. `undefined` is failure. */
 	export function parseURL(input: string, base?: string): URLRecord | undefined;
 
+	/**
+	 * Sets the function which is invoked at the end of the task for each promise created in this realm
+	 * which was rejected and still has no handler.
+	 */
+	export function setUnhandledPromiseRejectionHandler(
+		handler: (reason: unknown, promise: Promise<unknown>) => void,
+	): void;
+
 	/** Monotonic time in milliseconds, the same clock as the host's `Agent.steadyClockTime()`. */
 	export function steadyClockTime(): number;
 

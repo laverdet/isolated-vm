@@ -182,6 +182,23 @@ await test("runtime module in a snapshot", async () => {
 	assert.throws(() => Agent.create({ snapshot: { payload: foreign } }), { message: "Invalid snapshot" });
 });
 
+await test("unhandled rejection handler in a snapshot", async () => {
+	const linker = makeRuntimeLinker({
+		"snapshot:rejections": `
+			import { setUnhandledPromiseRejectionHandler } from "isolated-vm:runtime";
+			globalThis.rejections = [];
+			setUnhandledPromiseRejectionHandler(reason => rejections.push(reason));`,
+	});
+	const payload = await Agent.createSnapshot({ entrypoints: [ "snapshot:rejections" ], linker });
+	await using agent = await Agent.create({ snapshot: { payload } });
+	const realm = expect(await agent.createRealm());
+	await evaluateResult(agent, realm, `
+		Promise.reject(1);
+		Promise.reject(2).catch(() => {});
+		globalThis.result = null;`);
+	assert.deepEqual(await evaluateResult(agent, realm, "globalThis.result = rejections;"), [ 1 ]);
+});
+
 await test("runtime functions which need an agent are unavailable in a snapshot", async () => {
 	const linker = makeRuntimeLinker({
 		"snapshot:runtime-agent": `

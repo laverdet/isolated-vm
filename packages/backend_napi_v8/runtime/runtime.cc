@@ -1,3 +1,5 @@
+module;
+#include <cassert>
 module backend_napi_v8;
 import :agent;
 import :capability;
@@ -102,6 +104,20 @@ auto transfer_record::transfer(js::iv8::context_lock_witness lock) const -> js::
 	return js::iv8::value_of{lock, transfer_.Get(lock.isolate())};
 }
 
+// unhandled_rejection_handler
+auto unhandled_rejection_handler::set(js::iv8::context_lock_witness lock, js::forward<v8::Local<js::iv8::Function>> handler) -> void {
+	lock.context()->SetEmbedderDataV2(embedder_data_index, *handler);
+}
+
+auto unhandled_rejection_handler::report(js::iv8::isolate_lock_witness lock, v8::Local<v8::Context> context, v8::Local<v8::Promise> promise) noexcept -> void {
+	assert(context->GetNumberOfEmbedderDataFields() <= embedder_data_index);
+	auto handler = context->GetEmbedderDataV2(embedder_data_index).As<v8::Value>();
+	if (handler->IsFunction()) {
+		auto argv = std::array{promise->Result(), promise.As<v8::Value>()};
+		std::ignore = handler.As<v8::Function>()->Call(context, v8::Undefined(lock.isolate()), argv.size(), argv.data());
+	}
+}
+
 // runtime_interface
 constexpr auto runtime_module_interface = js::tagged_tuple{
 	js::dictionary_tag{},
@@ -109,6 +125,7 @@ constexpr auto runtime_module_interface = js::tagged_tuple{
 	std::pair{util::str<"enqueueMicrotask">, js::free_function{std::cw<&enqueue_microtask>}},
 	std::pair{util::str<"getPromiseInternal">, js::free_function{std::cw<&get_promise_internal>}},
 	std::pair{util::str<"parseURL">, js::free_function{std::cw<&parse_url>}},
+	std::pair{util::str<"setUnhandledPromiseRejectionHandler">, js::free_function{std::cw<&unhandled_rejection_handler::set>}},
 	std::pair{util::str<"steadyClockTime">, js::free_function{std::cw<&steady_clock_time>}},
 	std::pair{util::str<"transfer">, js::free_function{std::cw<&transfer>}},
 	std::pair{util::str<"triggerFatalForTesting">, js::free_function{std::cw<&trigger_fatal_for_testing>}},

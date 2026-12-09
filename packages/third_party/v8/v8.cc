@@ -173,6 +173,9 @@ using v8::Message;
 using v8::ScriptOrigin;
 using v8::ScriptOriginOptions;
 
+// v8-microtask.h
+using v8::MicrotasksCompletedCallbackWithData;
+
 // v8-object.h
 using v8::IndexFilter;
 using v8::KeyCollectionMode;

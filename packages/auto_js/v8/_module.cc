@@ -18,6 +18,7 @@ export import :remote;
 export import :transfer_allocator;
 export import :transfer_list;
 export import :typeof_of;
+export import :promise_rejection_tracker;
 export import :unmaybe;
 export import :value;
 export import :value.tag;

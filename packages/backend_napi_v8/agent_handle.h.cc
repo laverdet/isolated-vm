@@ -22,7 +22,8 @@ constexpr inline auto runtime_class_names = std::tuple{
 // This storage is managed by the external isolate, not napi.
 class agent_environment : public js::iv8::class_template_references<runtime_class_names> {
 	public:
-		explicit agent_environment(const agent_lock& /*lock*/) {}
+		explicit agent_environment(const agent_lock& lock) :
+				promise_rejection_tracker_{lock, std::cw<1>, std::cw<&unhandled_rejection_handler::report>} {}
 
 		auto initialize(const agent_lock& lock) -> void {
 			runtime_interface_.emplace(std::monostate{}, lock);
@@ -33,8 +34,11 @@ class agent_environment : public js::iv8::class_template_references<runtime_clas
 			return runtime_interface_->instantiate(lock);
 		}
 
+		auto promise_rejection_tracker() -> auto& { return promise_rejection_tracker_; }
+
 	private:
 		std::optional<runtime_interface> runtime_interface_;
+		js::iv8::promise_rejection_tracker promise_rejection_tracker_;
 };
 
 // Internal handle which eventually holds a weak reference to the isolate

@@ -19,6 +19,7 @@ target_sources(${v8_js}
 		support/error.cc
 		support/lock.cc
 		support/recovery.cc
+		support/promise_rejection_tracker.cc
 		transfer/accept.cc
 		transfer/transfer_allocator.cc
 		value/array_buffer.cc
@@ -43,6 +44,7 @@ target_sources(${v8_js}
 		support/error.h.cc
 		support/lock.h.cc
 		support/recovery.h.cc
+		support/promise_rejection_tracker.h.cc
 		support/unmaybe.cc
 		transfer/accept.h.cc
 		transfer/transfer_allocator.h.cc
