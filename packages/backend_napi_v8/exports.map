@@ -1,0 +1,13 @@
+{
+	global:
+		# nodejs addon entry points
+		napi_register_module_v1;
+		node_api_module_get_api_version_v1;
+		# `isolated_vm` addon API
+		_ZN11isolated_vm*;
+		_ZNK11isolated_vm*;
+		# `js::error` typeinfo
+		_ZTIN2jsW7auto_js5errorE;
+	local:
+		*;
+};

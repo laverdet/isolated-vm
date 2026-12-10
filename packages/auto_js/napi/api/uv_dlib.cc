@@ -25,4 +25,12 @@ uv_dlib::~uv_dlib() {
 	}
 }
 
+auto uv_dlib::symbol_address(const std::string& name) -> void* {
+	void* address{};
+	if (host_uv_dlsym(&lib_, name.c_str(), &address) != 0) {
+		return nullptr;
+	}
+	return address;
+}
+
 } // namespace js::napi

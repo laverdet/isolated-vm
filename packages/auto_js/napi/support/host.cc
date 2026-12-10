@@ -269,6 +269,8 @@ constexpr auto node_uv_dlopen =
 	[](const char* filename, uv_lib_t* lib) -> int { return uv_dlopen(filename, lib); };
 constexpr auto node_uv_dlclose =
 	[](uv_lib_t* lib) -> void { uv_dlclose(lib); };
+constexpr auto node_uv_dlsym =
+	[](uv_lib_t* lib, const char* name, void** ptr) -> int { return uv_dlsym(lib, name, ptr); };
 
 constexpr auto unknown_uv_dlerror =
 	[](const uv_lib_t* /*lib*/) -> const char* { return "Dynamic libraries are not supported in this environment"; };
@@ -276,6 +278,8 @@ constexpr auto unknown_uv_dlopen =
 	[](const char* /*filename*/, uv_lib_t* /*lib*/) -> int { return -1; };
 constexpr auto unknown_uv_dlclose =
 	[](uv_lib_t* /*lib*/) -> void { std::unreachable(); };
+constexpr auto unknown_uv_dlsym =
+	[](uv_lib_t* /*lib*/, const char* /*name*/, void** /*ptr*/) -> int { std::unreachable(); };
 
 auto initialize_host_environment(napi_env env) -> void {
 	if (!*host_environment_initialized.read()) {
@@ -338,6 +342,7 @@ auto initialize_host_environment(napi_env env) -> void {
 				host_uv_dlclose = node_uv_dlclose;
 				host_uv_dlerror = node_uv_dlerror;
 				host_uv_dlopen = node_uv_dlopen;
+				host_uv_dlsym = node_uv_dlsym;
 				make_sab_data_view = v8_make_sab_data_view;
 				make_sab_typed_array_of<double> = v8_make_sab_typed_array_of<double>;
 				make_sab_typed_array_of<float> = v8_make_sab_typed_array_of<float>;
@@ -373,6 +378,7 @@ auto initialize_host_environment(napi_env env) -> void {
 				host_uv_dlclose = unknown_uv_dlclose;
 				host_uv_dlerror = unknown_uv_dlerror;
 				host_uv_dlopen = unknown_uv_dlopen;
+				host_uv_dlsym = unknown_uv_dlsym;
 				make_sab_data_view = unknown_sab_throw<local_of<data_view_tag>>;
 				make_sab_typed_array_of<double> = unknown_sab_throw<local_of<typed_array_tag_of<double>>>;
 				make_sab_typed_array_of<float> = unknown_sab_throw<local_of<typed_array_tag_of<float>>>;

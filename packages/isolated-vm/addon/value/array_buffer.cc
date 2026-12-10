@@ -4,6 +4,7 @@ export module isolated_vm:value.array_buffer;
 import :handle.local_of;
 import :handle.value_of;
 import :value.object;
+import :value.primitive;
 import auto_js;
 import std;
 

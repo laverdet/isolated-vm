@@ -1,7 +1,8 @@
 add_library(nodejs STATIC)
 target_compile_features(nodejs PUBLIC cxx_std_23)
-# Bind the module's references to its own libstdc++ template instantiations
-target_link_options(nodejs INTERFACE $<$<PLATFORM_ID:Linux>:-Wl,-Bsymbolic>)
+target_link_options(nodejs INTERFACE
+	"$<$<PLATFORM_ID:Linux>:-Wl,--dynamic-list=${CMAKE_CURRENT_SOURCE_DIR}/dynamic_list.txt>"
+	"$<$<PLATFORM_ID:Darwin>:-Wl,-undefined,dynamic_lookup>")
 
 # Set `NAPI_VERSION` macro
 if(NOT DEFINED NAPI_VERSION)

@@ -93,11 +93,8 @@ include(CheckCXXSymbolExists)
 check_cxx_symbol_exists(__GLIBCXX__ version GLIBCXX)
 check_cxx_symbol_exists(_LIBCPP_VERSION version LIBCPP)
 
-# Apple dylib flags
-if(APPLE)
-	set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3")
-	set(CMAKE_SHARED_LINKER_FLAGS "-dynamiclib -undefined dynamic_lookup")
-endif()
+# Apple deployment target
+set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3")
 
 # Microsoft Visual C++. It can't actually compile the templates in `js`, but this would be required
 # if it could.
@@ -182,6 +179,10 @@ set(EXPORT_IS_EXPORT ON)
 # nodejs require-able module
 add_subdirectory(packages/isolated-vm/addon)
 add_subdirectory(packages/backend_napi_v8)
+
+# Addon test: `ninja -C build addon_test && ctest --test-dir build`
+enable_testing()
+add_subdirectory(packages/isolated-vm/addon_test EXCLUDE_FROM_ALL)
 
 # Playground
 add_subdirectory(playground EXCLUDE_FROM_ALL)

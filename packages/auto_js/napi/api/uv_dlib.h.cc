@@ -14,7 +14,14 @@ export class uv_dlib {
 		auto operator=(uv_dlib&&) noexcept -> uv_dlib&;
 		~uv_dlib();
 
+		template <class Type>
+		[[nodiscard]] auto symbol(const std::string& name) -> Type* {
+			return static_cast<Type*>(symbol_address(name));
+		}
+
 	private:
+		[[nodiscard]] auto symbol_address(const std::string& name) -> void*;
+
 		uv_lib_t lib_;
 };
 

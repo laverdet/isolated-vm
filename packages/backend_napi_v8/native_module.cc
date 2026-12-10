@@ -1,7 +1,4 @@
 module;
-#if __MUSL__
-#include <dlfcn.h>
-#endif
 #include <cassert>
 module backend_napi_v8;
 import :lock;
@@ -12,33 +9,6 @@ import util;
 import v8_js;
 
 namespace backend_napi_v8 {
-
-#if __MUSL__
-// musl has some unique behavior with bare .so names. There is a lot of discussion here:
-
-// https://github.com/JuliaLang/julia/issues/40556
-// and also a totally deranged but impressive PR which mucks with internal dynamic so structures to
-// workaround it here:
-// https://github.com/JuliaPackaging/JLLWrappers.jl/pull/34/files
-
-// Anyway, this is a different approach which just loads our symbols into the global namespace,
-// which is also fine. nodejs forces your module to load with RTLD_LOCAL but if you reopen it you
-// can "promote" it.
-struct promoted_self {
-		promoted_self() {
-			Dl_info info;
-			dladdr(reinterpret_cast<void*>(&handle), &info);
-			handle = dlopen(info.dli_fname, RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD);
-		};
-
-		~promoted_self() {
-			dlclose(handle);
-		}
-
-		void* handle;
-};
-auto promoted = promoted_self{};
-#endif
 
 // `native_module_interface`
 auto native_module_interface::instantiate(js::iv8::isolate_lock_witness lock) const -> v8::Local<js::iv8::module_record> {
@@ -108,10 +78,14 @@ auto native_module_handle::create(const environment::lock& lock, std::string fil
 	auto [ promise, resolver ] = make_promise(
 		lock,
 		[ filename = std::move(filename) ](const environment::lock& lock, create_native_module_options options) -> auto {
-			auto [ lib, registration ] = isolated_vm::subscribe_registration([ & ] -> auto {
-				return js::napi::uv_dlib{filename};
-			});
-			auto handle = native_module_handle::class_template(lock)->construct(lock, std::move(lib), registration, std::move(options));
+			// The addon exports its registration, see `isolated_vm:support.initialize_fwd`
+			static auto symbol_name = std::string{"isolated_vm_addon_registration_v1"};
+			auto lib = js::napi::uv_dlib{filename};
+			const auto* const* registration = lib.symbol<const isolated_vm::addon::registration*>(symbol_name);
+			if (registration == nullptr || *registration == nullptr) {
+				throw js::runtime_error{u"isolated-vm 'NativeModule' did not register"};
+			}
+			auto handle = native_module_handle::class_template(lock)->construct(lock, std::move(lib), **registration, std::move(options));
 			return js::forward{handle};
 		}
 	);

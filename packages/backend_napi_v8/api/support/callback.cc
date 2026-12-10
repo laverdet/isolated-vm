@@ -3,6 +3,7 @@ import :support.callback_info;
 import :support.callback_storage;
 import :support.cast;
 import :support.lock;
+import auto_js;
 import std;
 import util;
 import v8_js;
@@ -15,7 +16,15 @@ auto addon_function_trampoline(const v8::FunctionCallbackInfo<v8::Value>& info) 
 	auto witness = iv8::context_lock_witness{info};
 	auto* callback = reinterpret_cast<runtime_callback_type>(info.DataV2().As<v8::External>()->Value(v8::ExternalPointerTypeTag{}));
 	auto runtime_lock = runtime_lock_implementation{witness};
-	info.GetReturnValue().Set(cast_in(callback(runtime_lock, callback_info_implementation{info}, nullptr)));
+	try {
+		info.GetReturnValue().Set(cast_in(callback(runtime_lock, callback_info_implementation{info}, nullptr)));
+	} catch (const iv8::pending_error& /*error*/) {
+		// Already thrown in the isolate
+	} catch (const js::error& error) {
+		// Thrown by the addon
+		auto exception = js::transfer_in_strict<v8::Local<v8::Value>>(error, witness);
+		witness.isolate()->ThrowException(exception);
+	}
 }
 
 auto make_function_callback(iv8::isolate_lock_witness witness, runtime_callback_data_span_type data) {

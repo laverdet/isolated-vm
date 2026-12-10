@@ -14,15 +14,12 @@ using accept_addon_values = auto(std::span<local_of<prototype_tag>>) -> void;
 using instantiate_addon = auto(const basic_lock&, std::function_ref<accept_addon_values>) -> void;
 } // namespace detail
 
-export class EXPORT addon {
+export class addon {
 	public:
 		struct registration;
 
 		template <class Type>
 		explicit addon(std::type_identity<Type> /*environment*/, auto callback);
-
-	private:
-		static auto register_addon(const registration& registration) -> void;
 };
 
 struct addon::registration {
@@ -32,6 +29,14 @@ struct addon::registration {
 		std::span<const runtime_callback_type> references;
 		void* reserved{};
 };
+
+} // namespace isolated_vm
+
+extern "C" {
+ADDON_EXPORT const isolated_vm::addon::registration* isolated_vm_addon_registration_v1 = nullptr;
+}
+
+namespace isolated_vm {
 
 // ---
 
@@ -125,7 +130,7 @@ addon::addon(std::type_identity<Type> /*environment*/, auto callback) {
 			.instantiate = instantiate,
 			.references = references,
 		};
-		register_addon(registration);
+		isolated_vm_addon_registration_v1 = &registration;
 	}();
 }
 

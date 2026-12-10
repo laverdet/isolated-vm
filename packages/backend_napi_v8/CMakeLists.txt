@@ -15,6 +15,9 @@ else()
 endif()
 target_compile_definitions(${backend_napi_v8} PRIVATE EXPORT_IS_EXPORT)
 
+# Export for `addon_test`
+set_property(GLOBAL PROPERTY ISOLATED_VM_BACKEND ${backend_napi_v8})
+
 # An additional target 'backend_napi_v8' which copies or links the binary where nodejs can find it.
 add_custom_target(backend_napi_v8)
 add_dependencies(backend_napi_v8 ${backend_napi_v8})
@@ -80,10 +83,11 @@ target_sources(isolated_vm
 )
 target_link_libraries(isolated_vm PRIVATE ${v8_js})
 
-# Detect musl libc for dlopen workaround
-triplet_util(HOST_TOOLCHAIN %e)
-if(HOST_TOOLCHAIN STREQUAL -musl)
-	target_compile_definitions(${backend_napi_v8} PRIVATE __MUSL__)
+# Prevent export of libstdc++ symbols, and "y8" symbols.
+if(LINUX)
+	set(LOCAL_BACKEND_EXPORTS "${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
+	target_link_options(${backend_napi_v8} PRIVATE "-Wl,--version-script=${LOCAL_BACKEND_EXPORTS}")
+	set_property(TARGET ${backend_napi_v8} APPEND PROPERTY LINK_DEPENDS "${LOCAL_BACKEND_EXPORTS}")
 endif()
 
 # ICU
@@ -168,6 +172,7 @@ if(APPLE)
 		_uv_dlclose
 		_uv_dlerror
 		_uv_dlopen
+		_uv_dlsym
 	)
 endif()
 

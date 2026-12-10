@@ -1,0 +1,5 @@
+/* Preemptible symbols of an isolated-vm addon. Everything else binds locally, as `-Bsymbolic`. */
+{
+	/* `js::error` typeinfo, shared with the backend so that `catch` matches by address */
+	_ZTIN2jsW7auto_js5errorE;
+};

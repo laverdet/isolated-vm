@@ -337,26 +337,20 @@ jobs:
           cp -a "$PWD/build/packages/backend_napi_v8/artifacts/$PLATFORM" "packages/isolated-vm/node_modules/@isolated-vm/experimental-$PLATFORM"
           node -e "require('@isolated-vm/experimental')"
 
-      # Addon & auto_js test
+      # Addon test
       - if: runner.os == 'Windows'
         uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Addon test [napi, v8, NativeModule]
-        working-directory: packages/addon_example
+      - name: Addon test [napi, NativeModule]
         run: |
-          cmake \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_MODULE_PATH="$(pnpm exec auto_js cmake-include)" \
-            ${NINJA_PATH:+"-DCMAKE_MAKE_PROGRAM=${NINJA_PATH}"} \
-            ${ECO_STD:+"-DCMAKE_CXX_STDLIB_MODULES_JSON=${ECO_STD}"} \
-            -G Ninja -B build \
-          ;
-          ninja -C build
-          node addon.js
+          set -ux
+          ninja -C build addon_test
+          ctest --test-dir build --output-on-failure
           # Ensure that the library wasn't linked with a full path
-          mv ../isolated-vm/node_modules ../
-          node addon.js
+          mv packages/isolated-vm/node_modules packages/
+          ctest --test-dir build --output-on-failure
+          mv packages/node_modules packages/isolated-vm/
 
       # Diagnostics
       - if: runner.os == 'Linux'

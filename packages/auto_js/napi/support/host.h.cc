@@ -84,6 +84,7 @@ template make_sab_typed_array_constructor<std::uint8_t>* make_sab_typed_array_of
 auto (*host_uv_dlerror)(const uv_lib_t* lib) -> const char*;
 auto (*host_uv_dlopen)(const char* filename, uv_lib_t* lib) -> int;
 auto (*host_uv_dlclose)(uv_lib_t* lib) -> void;
+auto (*host_uv_dlsym)(uv_lib_t* lib, const char* name, void** ptr) -> int;
 
 // Once per process, this detects the host environment (nodejs vs bun)
 auto initialize_host_environment(napi_env env) -> void;
