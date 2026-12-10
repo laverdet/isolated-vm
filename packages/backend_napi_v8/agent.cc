@@ -1,5 +1,6 @@
 module backend_napi_v8;
 import :agent;
+import :native_module;
 import :realm;
 import :runtime;
 import :utility;
@@ -82,7 +83,9 @@ auto agent_handle_value::create(const environment::lock& lock, std::optional<cre
 
 	// `snapshot`
 	auto snapshot_ = [ & ] -> std::optional<snapshot_blob> {
-		return options.snapshot.transform([ & ](const snapshot_options& snapshot) -> auto { return snapshot.acquire_blob(lock); });
+		return options.snapshot.transform([ & ](const snapshot_options& snapshot) -> auto {
+			return snapshot.acquire_blob(lock, snapshot.external_references());
+		});
 	};
 
 	cluster.make_agent(
@@ -168,7 +171,10 @@ auto agent_handle_value::class_template(const environment::lock& lock) -> js::na
 }
 
 // `snapshot_options`
-auto snapshot_options::acquire_blob(const environment::lock& lock) const -> js::iv8::isolated::snapshot_blob {
+auto snapshot_options::acquire_blob(
+	const environment::lock& lock,
+	const js::iv8::isolated::external_references& references
+) const -> js::iv8::isolated::snapshot_blob {
 	// Shares the data block with the caller's `Uint8Array`
 	auto view = js::transfer_out<js::napi::value_of<js::typed_array_tag_of<std::uint8_t>>>(*payload, lock);
 	auto block = js::data_block{view.buffer()};
@@ -178,8 +184,36 @@ auto snapshot_options::acquire_blob(const environment::lock& lock) const -> js::
 	auto slice = js::data_block{bytes.size(), {std::move(block).acquire_ownership(), data}};
 	return js::iv8::isolated::snapshot_blob{
 		js::array_buffer{js::share_block, std::move(slice)},
-		runtime_interface::snapshot_external_references(),
+		references,
 	};
+}
+
+auto snapshot_options::external_references() const -> js::iv8::isolated::external_references {
+	return snapshot_external_references(native_modules.value_or(native_modules_type{}));
+}
+
+auto snapshot_external_references(std::span<const native_module_handle::transfer_type> native_modules) -> js::iv8::isolated::external_references {
+	constexpr auto address_of = [](auto* callback) -> std::intptr_t {
+		return reinterpret_cast<std::intptr_t>(callback);
+	};
+	constexpr auto count_references = [](const auto& module) {
+		return module->interface().registration.references.size();
+	};
+	// Initialize address vector (target of trampoline)
+	auto addresses_counts = native_modules | std::views::transform(count_references);
+	auto addresses = std::vector<std::intptr_t>{};
+	addresses.reserve(std::ranges::fold_left(addresses_counts, std::size_t{1}, std::plus{}));
+	addresses.push_back(address_of(&isolated_vm::addon_function_trampoline));
+	// Initialize identity vector (sanity checking)
+	auto identity = std::vector<std::uint64_t>{};
+	identity.reserve(native_modules.size());
+	// Fill vectors
+	for (const auto& module : native_modules) {
+		const auto& registration = module->interface().registration;
+		identity.push_back(registration.identity);
+		addresses.append_range(registration.references | std::views::transform(address_of));
+	}
+	return {runtime_interface::snapshot_external_references(), util::hash_identity(identity), addresses};
 }
 
 } // namespace backend_napi_v8

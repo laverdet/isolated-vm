@@ -14,6 +14,7 @@ export class external_references {
 		// The callbacks of synthetic module interfaces, made with `platform_isolate_lock`
 		template <class... Interfaces>
 		explicit external_references(std::in_place_t /*in_place*/, const Interfaces&... interfaces);
+		external_references(const external_references& base, std::uint64_t identity, std::span<const std::intptr_t> addresses);
 
 		[[nodiscard]] auto identity() const -> std::uint64_t { return identity_; }
 		[[nodiscard]] auto table() const -> std::span<const std::intptr_t> { return table_; }
@@ -69,10 +70,12 @@ external_references::external_references(std::in_place_t /*in_place*/, const Int
 		external_references{
 			util::type_hash64<std::tuple<Interfaces...>>,
 			[ & ] -> std::vector<std::intptr_t> {
-				constexpr auto address_of = [](v8::FunctionCallback callback) -> std::intptr_t { return reinterpret_cast<std::intptr_t>(callback); };
+				constexpr auto address_of = [](v8::FunctionCallback callback) -> std::intptr_t {
+					return reinterpret_cast<std::intptr_t>(callback);
+				};
 				constexpr auto [... ii ] = util::sequence<sizeof...(Interfaces)>;
 				auto addresses = std::vector<std::intptr_t>{};
-				addresses.reserve(0 + (... + std::tuple_size_v<Interfaces...[ ii ]>));
+				addresses.reserve((0 + ... + std::tuple_size_v<Interfaces...[ ii ]>));
 				(..., [ & ] -> void {
 					const auto& [... entries ] = interfaces...[ ii ];
 					(..., addresses.append_range(stateless_callbacks_of(entries.second) | std::views::transform(address_of)));

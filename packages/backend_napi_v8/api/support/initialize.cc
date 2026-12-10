@@ -1,25 +1,27 @@
 export module isolated_vm:support.initialize;
 import :support.initialize_fwd;
+import v8;
 
 namespace isolated_vm {
 
-inline thread_local detail::make_addon_names* names_registration_callback = nullptr;
-inline thread_local detail::initialize_addon* exports_registration_callback = nullptr;
+inline thread_local const addon::registration* addon_registration = nullptr;
 
+// Shared trampoline for all addon functions
+export auto addon_function_trampoline(const v8::FunctionCallbackInfo<v8::Value>& info) -> void;
+
+// Invokes the function, which should dlopen an addon. Returns the result & registration.
 export inline auto subscribe_registration(auto invoke) -> auto {
-	auto result = invoke();
-	auto names_callback = std::exchange(names_registration_callback, {});
-	auto exports_callback = std::exchange(exports_registration_callback, {});
-	if (names_callback == nullptr || exports_callback == nullptr) {
+	auto&& result = invoke();
+	const auto* registration = std::exchange(addon_registration, nullptr);
+	if (registration == nullptr) {
 		throw js::runtime_error{u"isolated-vm 'NativeModule' did not register"};
 	} else {
-		return std::tuple{invoke(), names_callback, exports_callback};
+		return std::tuple{std::move(result), *registration};
 	}
 }
 
-auto addon::register_addon(detail::make_addon_names* names, detail::initialize_addon* initialize) -> void {
-	names_registration_callback = names;
-	exports_registration_callback = initialize;
+auto addon::register_addon(const registration& registration) -> void {
+	addon_registration = &registration;
 }
 
 } // namespace isolated_vm

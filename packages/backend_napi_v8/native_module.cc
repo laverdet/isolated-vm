@@ -8,6 +8,7 @@ import :lock;
 import :module_;
 import :native_module;
 import isolated_vm;
+import util;
 import v8_js;
 
 namespace backend_napi_v8 {
@@ -39,16 +40,27 @@ struct promoted_self {
 auto promoted = promoted_self{};
 #endif
 
-native_module_handle::native_module_handle(
-	js::napi::uv_dlib lib,
-	isolated_vm::detail::initialize_addon* initialize,
-	create_native_module_options options,
-	std::vector<std::u16string> names
-) :
+// `native_module_interface`
+auto native_module_interface::instantiate(js::iv8::isolate_lock_witness lock) const -> v8::Local<js::iv8::module_record> {
+	auto addon_lock = isolated_vm::basic_lock_implementation{lock};
+	auto module = v8::Local<js::iv8::module_record>{};
+	auto make = [ & ](std::span<isolated_vm::local_of<prototype_tag>> values) -> void {
+		auto v8_origin = js::transfer_in<v8::Local<v8::String>>(origin, lock);
+		auto v8_names = js::transfer_in<std::vector<v8::Local<v8::String>>>(registration.names(), lock);
+		auto v8_values = std::bit_cast<std::span<v8::Local<v8::Template>>>(values);
+		module = js::iv8::module_record::create_synthetic(lock, v8_origin, v8_names, v8_values);
+	};
+	registration.instantiate(addon_lock, make);
+	if (module.IsEmpty()) {
+		throw js::runtime_error{u"Module did not self-register"};
+	}
+	return module;
+}
+
+// `native_module_handle`
+native_module_handle::native_module_handle(js::napi::uv_dlib lib, isolated_vm::addon::registration registration, create_native_module_options options) :
 		lib_{std::move(lib)},
-		initialize_{initialize},
-		options_{std::move(options)},
-		names_{std::move(names)} {}
+		interface_{.registration = registration, .origin = std::move(options.origin)} {}
 
 auto native_module_handle::instantiate(const environment::lock& lock, realm_handle* realm) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(
@@ -61,26 +73,8 @@ auto native_module_handle::instantiate(const environment::lock& lock, realm_hand
 		return js::forward{promise};
 	}
 	realm->agent().schedule(
-		[ realm = realm->realm(),
-			names = names_,
-			options = options_,
-			initialize = initialize_ ](
-			const agent_handle::lock& lock,
-			auto resolver
-		) -> void {
-			context_scope_operation(lock, realm->deref(lock), [ & ](const realm_scope& realm) -> void {
-				auto addon_lock = isolated_vm::basic_lock_implementation{lock};
-				auto module_result = v8::Local<js::iv8::module_record>{};
-				auto make = [ & ](std::span<isolated_vm::local_of<prototype_tag>> values) -> void {
-					auto v8_origin = js::transfer_in<v8::Local<v8::String>>(options.origin, lock);
-					auto v8_names = js::transfer_in<std::vector<v8::Local<v8::String>>>(names, lock);
-					auto v8_values = std::bit_cast<std::span<v8::Local<v8::Template>>>(values);
-					module_result = js::iv8::module_record::create_synthetic(realm, v8_origin, v8_names, v8_values);
-				};
-				initialize(addon_lock, make);
-				assert(module_result != v8::Local<js::iv8::module_record>{});
-				resolver(make_shared_remote(lock, module_result));
-			});
+		[ interface = interface_ ](const agent_handle::lock& lock, auto resolver) -> void {
+			resolver(make_shared_remote(lock, interface.instantiate(lock)));
 		},
 		std::move(resolver)
 	);
@@ -114,10 +108,10 @@ auto native_module_handle::create(const environment::lock& lock, std::string fil
 	auto [ promise, resolver ] = make_promise(
 		lock,
 		[ filename = std::move(filename) ](const environment::lock& lock, create_native_module_options options) -> auto {
-			auto [ lib, names, initialize ] = isolated_vm::subscribe_registration([ & ] -> auto {
+			auto [ lib, registration ] = isolated_vm::subscribe_registration([ & ] -> auto {
 				return js::napi::uv_dlib{filename};
 			});
-			auto handle = native_module_handle::class_template(lock)->construct(lock, std::move(lib), initialize, std::move(options), names());
+			auto handle = native_module_handle::class_template(lock)->construct(lock, std::move(lib), registration, std::move(options));
 			return js::forward{handle};
 		}
 	);

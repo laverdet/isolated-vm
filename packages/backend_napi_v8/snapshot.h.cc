@@ -2,6 +2,7 @@ export module backend_napi_v8:snapshot;
 import :agent;
 import :environment;
 import :module_;
+import :native_module;
 import auto_js;
 import napi_js;
 import std;
@@ -28,10 +29,12 @@ struct create_snapshot_creator_options : js::optional_constructible {
 		using js::optional_constructible::optional_constructible;
 		std::optional<snapshot_options> snapshot;
 		std::optional<named_capabilities_type> capabilities;
+		std::optional<native_modules_type> native_modules;
 
 		constexpr static auto struct_template = js::struct_template{
 			js::struct_member{util::str<"snapshot">, &create_snapshot_creator_options::snapshot},
 			js::struct_member{util::str<"capabilities">, &create_snapshot_creator_options::capabilities},
+			js::struct_member{util::str<"nativeModules">, &create_snapshot_creator_options::native_modules},
 		};
 };
 
@@ -41,7 +44,11 @@ export class snapshot_handle_value {
 		using transfer_type = js::tagged_external<snapshot_handle_value>;
 		using capability_type = js::iv8::isolated::snapshot_agent::finish_params::capability;
 
-		snapshot_handle_value(std::shared_ptr<js::iv8::isolated::snapshot_agent_storage> snapshot, std::vector<capability_type> capabilities);
+		snapshot_handle_value(
+			std::shared_ptr<js::iv8::isolated::snapshot_agent_storage> snapshot,
+			std::vector<capability_type> capabilities,
+			std::vector<named_module_type> native_modules
+		);
 		~snapshot_handle_value();
 
 		auto compile_module(const environment::lock& lock, js::string_t source_text, compile_module_options options) -> forward_promise_type;
@@ -55,6 +62,7 @@ export class snapshot_handle_value {
 	private:
 		std::shared_ptr<js::iv8::isolated::snapshot_agent_storage> storage_;
 		std::vector<capability_type> capabilities_;
+		std::vector<named_module_type> native_modules_;
 };
 
 } // namespace backend_napi_v8

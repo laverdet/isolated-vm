@@ -126,6 +126,9 @@ export namespace Agent {
 		 * must not come from untrusted input.
 		 */
 		payload: Uint8Array;
+
+		/** Native modules which `payload` was created with, in the same order. */
+		nativeModules?: readonly NativeModule[] | undefined;
 	}
 
 	// TODO(docs): Snapshots need a guide: what is captured, how `realm.acquireModules` hands the
@@ -146,6 +149,12 @@ export namespace Agent {
 
 		/** Resolves and loads `entrypoints` and their imports */
 		linker: Module.Linker;
+
+		/**
+		 * Native modules which `entrypoints` may import, by their `origin`. Agents made from the
+		 * snapshot must be given the same ones, in the same order.
+		 */
+		nativeModules?: readonly NativeModule[] | undefined;
 
 		/**
 		 * Specifiers which warm up the snapshot, resolved by `linker`. They are evaluated against the

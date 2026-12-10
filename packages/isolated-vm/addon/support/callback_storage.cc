@@ -35,6 +35,13 @@ struct runtime_callback_function_storage : runtime_callback_data_storage {
 
 const auto max_callback_storage_size = sizeof(runtime_callback_function_storage<void*>);
 
+// Native module function callback which can be snapshot
+template <class Function>
+constexpr auto stateless_callback = runtime_callback_type{[](const runtime_lock& lock, callback_info info, const void* /*data*/) -> local_of<> {
+	static_assert(std::is_empty_v<Function>);
+	return Function{}(lock, info);
+}};
+
 // Make callback storage for an addon function. It returns `std::pair<callback_type, data_type>`
 // where `data_type` is either `void*` for trivial word-sized functions, `std::array<std::byte, N>`
 // for larger trivial functions, or `std::unique_ptr<T>` for non-trivial functions with allocated

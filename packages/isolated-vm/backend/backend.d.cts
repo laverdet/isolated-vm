@@ -68,6 +68,7 @@ export namespace Agent {
 
 	export interface SnapshotOptions {
 		payload: Uint8Array;
+		nativeModules?: readonly NativeModule[] | undefined;
 	}
 }
 
@@ -200,10 +201,9 @@ export class SnapshotCreator {
 
 export namespace SnapshotCreator {
 	export interface CreateOptions {
-		/** Snapshot to warm up */
 		snapshot?: Agent.SnapshotOptions | undefined;
-		/** Capability modules to declare, by name. Only their shapes are read. */
 		capabilities?: Record<string, Capability> | undefined;
+		nativeModules?: readonly NativeModule[] | undefined;
 	}
 }
 

@@ -27,10 +27,14 @@ extend(Agent, {
 	},
 }, {
 	async createSnapshot(options) {
-		const { capabilities, entrypoints, linker } = options;
-		const cold = await snapshotWith(entrypoints, linker, { capabilities });
+		const { capabilities, entrypoints, linker, nativeModules } = options;
+		const cold = await snapshotWith(entrypoints, linker, { capabilities, nativeModules });
 		const warmup = options.warmup ?? [];
-		return warmup.length === 0 ? cold : snapshotWith(warmup, linker, { snapshot: { payload: cold } });
+		if (warmup.length === 0) {
+			return cold;
+		} else {
+			return snapshotWith(warmup, linker, { snapshot: { payload: cold, nativeModules } });
+		}
 	},
 });
 

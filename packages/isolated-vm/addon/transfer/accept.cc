@@ -131,8 +131,13 @@ struct accept_vm_prototype : accept_value_with<Meta, accept_as<local_of<primitiv
 		auto operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, auto subject) const -> local_of<function_prototype_tag> {
 			using lock_type = const runtime_lock&;
 			auto [ function, length ] = make_free_function<lock_type>(std::move(subject).callback);
-			auto data = make_callback_storage(std::move(function));
-			return local_of<function_prototype_tag>::make(lock(), std::move(data), length);
+			using function_type = decltype(function);
+			if constexpr (std::is_empty_v<function_type>) {
+				return local_of<function_prototype_tag>::make(lock(), stateless_callback<function_type>, length);
+			} else {
+				auto data = make_callback_storage(std::move(function));
+				return local_of<function_prototype_tag>::make(lock(), std::move(data), length);
+			}
 		}
 };
 

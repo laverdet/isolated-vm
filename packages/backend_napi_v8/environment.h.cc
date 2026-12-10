@@ -29,6 +29,7 @@ constexpr auto string_literals = std::tuple{
 	"modules"sv,
 	"name"sv,
 	"names"sv,
+	"nativeModules"sv,
 	"onCatastrophicError"sv,
 	"onEvaluated"sv,
 	"origin"sv,

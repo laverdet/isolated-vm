@@ -1,6 +1,7 @@
 export module backend_napi_v8:agent;
 import :agent_handle;
 import :module_;
+import :native_module;
 import :realm;
 import :script;
 import auto_js;
@@ -10,15 +11,24 @@ import v8_js;
 
 namespace backend_napi_v8 {
 
+// External references for the runtime, trampolines, and modules
+auto snapshot_external_references(std::span<const native_module_handle::transfer_type> native_modules) -> js::iv8::isolated::external_references;
+
 // `SnapshotOptions`, passed to `Agent.create` or `SnapshotCreator.create`.
 export struct snapshot_options {
 		js::forward<js::napi::local_of<js::typed_array_tag_of<std::uint8_t>>> payload;
+		std::optional<native_modules_type> native_modules;
 
-		// The blob over `payload`, which shares its data block with the caller's `Uint8Array`
-		[[nodiscard]] auto acquire_blob(const environment::lock& lock) const -> js::iv8::isolated::snapshot_blob;
+		// Construct `snapshot_blob`. Shares underlying data block with the host.
+		[[nodiscard]] auto acquire_blob(
+			const environment::lock& lock,
+			const js::iv8::isolated::external_references& references
+		) const -> js::iv8::isolated::snapshot_blob;
+		[[nodiscard]] auto external_references() const -> js::iv8::isolated::external_references;
 
 		constexpr static auto struct_template = js::struct_template{
 			js::struct_member{util::str<"payload">, &snapshot_options::payload},
+			js::struct_member{util::str<"nativeModules">, &snapshot_options::native_modules},
 		};
 };
 

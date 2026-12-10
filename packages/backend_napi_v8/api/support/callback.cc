@@ -11,6 +11,13 @@ import v8;
 namespace isolated_vm {
 using namespace js;
 
+auto addon_function_trampoline(const v8::FunctionCallbackInfo<v8::Value>& info) -> void {
+	auto witness = iv8::context_lock_witness{info};
+	auto* callback = reinterpret_cast<runtime_callback_type>(info.DataV2().As<v8::External>()->Value(v8::ExternalPointerTypeTag{}));
+	auto runtime_lock = runtime_lock_implementation{witness};
+	info.GetReturnValue().Set(cast_in(callback(runtime_lock, callback_info_implementation{info}, nullptr)));
+}
+
 auto make_function_callback(iv8::isolate_lock_witness witness, runtime_callback_data_span_type data) {
 	// Trivial data-only function type. `Data()` is a latin1 string containing the callback & function data.
 	if (data.size() > max_callback_storage_size) {
