@@ -26,7 +26,7 @@ auto agent_handle_value::create(const environment::lock& lock, std::optional<cre
 			if (static_cast<double>(casted) != limit) {
 				throw js::range_error("Invalid memoryLimitBytes: {}\n", limit);
 			}
-			return {std::type_identity<memory_policy::limited>{}, limit};
+			return {std::in_place_type<memory_policy::limited>, limit};
 		}
 	};
 	auto clock_ = [ & ] -> clock::any_clock {
@@ -89,7 +89,7 @@ auto agent_handle_value::create(const environment::lock& lock, std::optional<cre
 	};
 
 	cluster.make_agent(
-		std::type_identity<agent_environment>{},
+		std::in_place_type<agent_environment>,
 		{
 			.memory_policy = memory_policy_(),
 			.clock = clock_(),

@@ -24,7 +24,7 @@ export class cluster : util::non_moveable {
 		}
 
 		template <class Environment>
-		auto make_agent(std::type_identity<Environment> environment, behavior_params params, auto callback) -> void;
+		auto make_agent(std::in_place_type_t<Environment> environment, behavior_params params, auto callback) -> void;
 		auto make_snapshot_agent(
 			external_references references,
 			std::optional<snapshot_blob> cold,
@@ -57,7 +57,7 @@ export class cluster : util::non_moveable {
 // ---
 
 template <class Environment>
-auto cluster::make_agent(std::type_identity<Environment> /*environment*/, behavior_params params, auto callback) -> void {
+auto cluster::make_agent(std::in_place_type_t<Environment> /*environment*/, behavior_params params, auto callback) -> void {
 	auto storage = acquire_agent_storage();
 	auto& runner = storage->foreground_runner();
 	runner.schedule_client_task(

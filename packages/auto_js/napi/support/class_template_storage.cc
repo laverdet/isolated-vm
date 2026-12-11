@@ -13,7 +13,7 @@ namespace js::napi {
 template <const auto& Strings>
 constexpr auto class_template_references_of = [] consteval -> auto {
 	const auto [... strings ] = Strings;
-	return util::sealed_map{std::type_identity<napi::reference<class_tag>>{}, strings...};
+	return util::sealed_map{std::in_place_type<napi::reference<class_tag>>, strings...};
 }();
 
 // Environment storage for class template references

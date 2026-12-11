@@ -278,22 +278,22 @@ auto capability_function_handle::async_binding::invoke(const realm_scope& lock, 
 
 // `capability_function_handle::async_function`
 auto capability_function_handle::async_function::bind(const environment::lock& lock) && -> binding_type {
-	return binding_type{std::type_identity<async_binding>{}, lock, std::move(*this).callback()};
+	return binding_type{std::in_place_type<async_binding>, lock, std::move(*this).callback()};
 }
 
 auto capability_function_handle::async(const environment::lock& lock, forward_callback_type callback) -> forward_function_type {
-	auto function = function_type{std::type_identity<async_function>{}, js::napi::make_shared_remote(lock, *callback)};
+	auto function = function_type{std::in_place_type<async_function>, js::napi::make_shared_remote(lock, *callback)};
 	return js::forward{class_template(lock)->construct(lock, std::move(function))};
 }
 
 // `capability_function_handle::void_function`
 auto capability_function_handle::void_function::bind(const environment::lock& lock) && -> binding_type {
-	return binding_type{std::type_identity<void_binding>{}, lock, std::move(*this).callback()};
+	return binding_type{std::in_place_type<void_binding>, lock, std::move(*this).callback()};
 }
 
 // `capability_function_handle::sync_function`
 auto capability_function_handle::sync_function::bind(const environment::lock& lock) && -> binding_type {
-	return binding_type{std::type_identity<sync_binding>{}, lock, std::move(*this).callback()};
+	return binding_type{std::in_place_type<sync_binding>, lock, std::move(*this).callback()};
 }
 
 // `capability_function_handle`
@@ -305,12 +305,12 @@ auto capability_function_handle::acquire() && -> function_type {
 }
 
 auto capability_function_handle::sync(const environment::lock& lock, forward_callback_type callback) -> forward_function_type {
-	auto function = function_type{std::type_identity<sync_function>{}, js::napi::make_shared_remote(lock, *callback)};
+	auto function = function_type{std::in_place_type<sync_function>, js::napi::make_shared_remote(lock, *callback)};
 	return js::forward{class_template(lock)->construct(lock, std::move(function))};
 }
 
 auto capability_function_handle::void_(const environment::lock& lock, forward_callback_type callback) -> forward_function_type {
-	auto function = function_type{std::type_identity<void_function>{}, js::napi::make_shared_remote(lock, *callback)};
+	auto function = function_type{std::in_place_type<void_function>, js::napi::make_shared_remote(lock, *callback)};
 	return js::forward{class_template(lock)->construct(lock, std::move(function))};
 }
 

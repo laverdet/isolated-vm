@@ -30,12 +30,12 @@ constexpr auto exports = std::tuple{
 // napi module
 using napi_lock = napi::environment_lock_witness_of<napi::environment>;
 napi::napi_js_module module_namespace{
-	std::type_identity<napi::environment>{},
+	std::in_place_type<napi::environment>,
 	[](const napi_lock& /*lock*/) -> auto { return exports<napi_lock>; }
 };
 
 // @isolated-vm/experimental module
 isolated_vm::addon sandbox_namespace{
-	std::type_identity<std::monostate>{},
+	std::in_place_type<std::monostate>,
 	[] -> auto { return exports<isolated_vm::runtime_lock>; }
 };

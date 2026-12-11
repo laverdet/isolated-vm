@@ -23,7 +23,7 @@ auto check_transfer(
 
 // Initialize this module
 js::napi::napi_js_module module_namespace{
-	std::type_identity<environment>{},
+	std::in_place_type<environment>,
 	[](const environment::lock& lock) -> auto {
 		// 2mb limit on parsed URLs. For `data:` URLs we could parse in JS if we wanted.
 		ada::set_max_input_length(2 << 20);

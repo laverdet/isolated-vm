@@ -13,7 +13,7 @@ namespace js::iv8 {
 template <const auto& Strings>
 constexpr auto class_template_indices_of = [] consteval -> auto {
 	const auto [... strings ] = Strings;
-	return util::sealed_map{std::type_identity<std::monostate>{}, strings...};
+	return util::sealed_map{std::in_place_type<std::monostate>, strings...};
 }();
 
 // Environment storage for class templates

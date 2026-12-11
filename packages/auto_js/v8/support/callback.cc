@@ -90,7 +90,7 @@ constexpr auto make_free_function(auto function) {
 // Constructor callback maker. `this` is wrapped with the constructed instance.
 constexpr auto make_constructor_function_with_try_catch =
 	[]<class Type, class Lock, class... Args, bool Nx, class Result>(
-		std::type_identity<Type> /*type*/,
+		std::in_place_type_t<Type> /*type*/,
 		std::type_identity<auto(Lock, Args...) noexcept(Nx)->Result> /*signature*/,
 		auto callback
 	) -> auto {
@@ -135,7 +135,7 @@ constexpr auto make_constructor_function(auto constructor) {
 		[](auto constructor) -> auto {
 			auto callback = js::functional::thunk_free_function<revived_lock_type, context_lock_witness>(std::move(constructor));
 			using signature_type = util::function_signature_t<decltype(callback)>;
-			return make_constructor_function_with_try_catch(std::type_identity<Type>{}, std::type_identity<signature_type>{}, std::move(callback));
+			return make_constructor_function_with_try_catch(std::in_place_type<Type>, std::type_identity<signature_type>{}, std::move(callback));
 		},
 	};
 	return make(std::move(constructor));

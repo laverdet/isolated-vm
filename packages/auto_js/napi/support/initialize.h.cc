@@ -24,7 +24,7 @@ export class initialize_require : util::non_copyable {
 export template <class Environment, class Make, class... Args>
 class napi_js_module final : private detail::initialize_require {
 	public:
-		explicit napi_js_module(std::type_identity<Environment> /*env*/, Make make_exports, Args... args) :
+		explicit napi_js_module(std::in_place_type_t<Environment> /*env*/, Make make_exports, Args... args) :
 				detail::initialize_require{0, *this},
 				make_exports_{std::move(make_exports)},
 				args_{std::move(args)...} {}

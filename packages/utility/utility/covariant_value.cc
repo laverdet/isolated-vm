@@ -10,12 +10,12 @@ export template <class Type, class... Types>
 // NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
 class covariant_value : public pointer_facade {
 	public:
-		constexpr covariant_value() : covariant_value{std::type_identity<Types...[ 0 ]>{}} {}
+		constexpr covariant_value() : covariant_value{std::in_place_type<Types...[ 0 ]>} {}
 
 		template <class Derived>
 			requires(... || (type<Derived> == type<Types>))
 		// NOLINTNEXTLINE(google-explicit-constructor)
-		constexpr covariant_value(std::type_identity<Derived>, auto&&... args) :
+		constexpr covariant_value(std::in_place_type_t<Derived>, auto&&... args) :
 				value_{std::in_place_type<Derived>, std::forward<decltype(args)>(args)...} {}
 
 		constexpr auto operator*(this auto& self) noexcept -> auto& {

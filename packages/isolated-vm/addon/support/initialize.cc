@@ -19,7 +19,7 @@ export class addon {
 		struct registration;
 
 		template <class Type>
-		explicit addon(std::type_identity<Type> /*environment*/, auto callback);
+		explicit addon(std::in_place_type_t<Type> /*environment*/, auto callback);
 };
 
 struct addon::registration {
@@ -57,7 +57,7 @@ consteval auto get_descriptors(auto index, auto ns) {
 };
 
 template <class Type>
-addon::addon(std::type_identity<Type> /*environment*/, auto callback) {
+addon::addon(std::in_place_type_t<Type> /*environment*/, auto callback) {
 	using callback_type = decltype(callback);
 	static_assert(std::is_empty_v<callback_type>);
 

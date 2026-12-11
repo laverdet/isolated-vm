@@ -19,7 +19,7 @@ auto log(std::string message) -> void {
 }
 
 js::napi::napi_js_module module_namespace{
-	std::type_identity<environment>{},
+	std::in_place_type<environment>,
 	[](environment& env) -> auto {
 		return std::tuple{
 			std::in_place,
@@ -84,7 +84,7 @@ class environment
 };
 
 js::napi::napi_js_module module_namespace{
-	std::type_identity<environment>{},
+	std::in_place_type<environment>,
 	[](environment& env) -> auto {
 		return std::tuple{
 			std::in_place,

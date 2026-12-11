@@ -250,7 +250,7 @@ auto elapsed_ms(js::js_clock::time_point t) -> double {
 
 // ── Module ────────────────────────────────────────────────────────────────────
 js::napi::napi_js_module module_namespace{
-	std::type_identity<environment>{},
+	std::in_place_type<environment>,
 	[](environment& env) -> auto {
 		return std::tuple{
 			// Strings

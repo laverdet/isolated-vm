@@ -48,7 +48,7 @@ class sealed_map {
 
 	public:
 		// Default constructed values
-		explicit consteval sealed_map(std::type_identity<Type> /*default_construct*/, auto... keys)
+		explicit consteval sealed_map(std::in_place_type_t<Type> /*default_construct*/, auto... keys)
 			requires std::default_initializable<Type> :
 				sealed_map{
 					sorted_equivalent_t{},
@@ -109,7 +109,7 @@ class sealed_map {
 };
 
 template <class Key, class Type, class... Rest>
-sealed_map(std::type_identity<Type>, Key, Rest...) -> sealed_map<Key, Type, sizeof...(Rest) + 1>;
+sealed_map(std::in_place_type_t<Type>, Key, Rest...) -> sealed_map<Key, Type, sizeof...(Rest) + 1>;
 
 template <class Key, class Type, class... Rest>
 sealed_map(std::in_place_t, std::pair<Key, Type>, Rest...) -> sealed_map<Key, Type, sizeof...(Rest) + 1>;

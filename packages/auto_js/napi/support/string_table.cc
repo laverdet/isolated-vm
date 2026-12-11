@@ -12,7 +12,7 @@ namespace js::napi {
 template <const auto& Strings>
 constexpr auto string_table_of = [] consteval -> auto {
 	const auto [... strings ] = Strings;
-	return util::sealed_map{std::type_identity<napi::reference<string_tag>>{}, strings...};
+	return util::sealed_map{std::in_place_type<napi::reference<string_tag>>, strings...};
 }();
 
 // You can turn off `strict` if you don't care about a string table
