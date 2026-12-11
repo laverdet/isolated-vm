@@ -98,11 +98,8 @@ addon::addon(std::type_identity<Type> /*environment*/, auto callback) {
 				[]<class Function>(const js::free_function<Function>& function) consteval {
 					auto [ callback, length ] = make_free_function<const runtime_lock&>(function.callback);
 					using function_type = decltype(callback);
-					if constexpr (std::is_empty_v<function_type>) {
-						return std::make_tuple(std::pair{type<Function>, type<function_type>});
-					} else {
-						return std::tuple{};
-					}
+					static_assert(std::is_empty_v<function_type>, "use 'std::cw'");
+					return std::make_tuple(std::pair{type<Function>, type<function_type>});
 				},
 				[](const auto& /*value*/) consteval { return std::tuple{}; },
 			};
