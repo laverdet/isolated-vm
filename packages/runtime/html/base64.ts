@@ -1,5 +1,5 @@
 // https://html.spec.whatwg.org/multipage/webappapis.html#atob
-import { GlobalIsNaN, StringCharCodeAt, StringConstructor, StringFromCharCode } from "@isolated-vm/intrinsics";
+import { GlobalIsNaN, String, StringCharCodeAt, StringFromCharCode } from "@isolated-vm/intrinsics";
 import { DOMException } from "./exception.js";
 
 // https://datatracker.ietf.org/doc/html/rfc4648#section-4
@@ -28,7 +28,7 @@ reverseAlphabet[32] = kAlphabetSizeish;
 
 export function atob(data: string): string;
 export function atob(inputString: unknown): string {
-	const string = StringConstructor(inputString);
+	const string = String(inputString);
 	let result = "";
 	for (let ii = 0, length = string.length; ii < length;) {
 		const read = () => {
@@ -63,7 +63,7 @@ export function atob(inputString: unknown): string {
 
 export function btoa(data: string): string;
 export function btoa(inputString: unknown): string {
-	const string = StringConstructor(inputString);
+	const string = String(inputString);
 	let result = "";
 	for (let ii = 0, length = string.length; ii < length;) {
 		const read = () => {

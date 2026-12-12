@@ -4,7 +4,7 @@
 import type { EventInternal } from "./event.js";
 import type { AbortSignal } from "@isolated-vm/runtime/dom/abort";
 import type { Dictionary } from "@isolated-vm/runtime/webidl";
-import { ArrayIndexOf, ArrayPush, ArraySlice, ArraySplice, BooleanConstructor, ReflectApply, TypeErrorConstructor, kEmptyObject } from "@isolated-vm/intrinsics";
+import { ArrayIndexOf, ArrayPush, ArraySlice, ArraySplice, Boolean, ReflectApply, TypeError, kEmptyObject } from "@isolated-vm/intrinsics";
 import { addAbortAlgorithm, isAbortSignal, isAborted } from "@isolated-vm/runtime/dom/abort/brand";
 import { DOMException, reportException } from "@isolated-vm/runtime/html/exception";
 import { defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
@@ -50,7 +50,7 @@ function convertEventListener(value: unknown): object | null {
 	} else if (typeof value === "object" || typeof value === "function") {
 		return value;
 	}
-	throw new TypeErrorConstructor("Provided value is not of type 'EventListener'");
+	throw new TypeError("Provided value is not of type 'EventListener'");
 }
 
 // https://dom.spec.whatwg.org/#event-flatten-more
@@ -62,14 +62,14 @@ function flattenOptions(options: unknown) {
 	if (options != null && (typeof options === "object" || typeof options === "function")) {
 		const { capture, once, passive, signal } = options as Dictionary;
 		return {
-			capture: BooleanConstructor(capture),
-			once: BooleanConstructor(once),
-			passive: BooleanConstructor(passive),
+			capture: Boolean(capture),
+			once: Boolean(once),
+			passive: Boolean(passive),
 			signal,
 		};
 	}
 	return {
-		capture: BooleanConstructor(options),
+		capture: Boolean(options),
 		once: false,
 		passive: false,
 		signal: undefined,
@@ -118,7 +118,7 @@ function callUserObjectOperation(callback: object, thisArg: EventTarget | null, 
 	} else {
 		const { handleEvent } = callback as { handleEvent?: unknown };
 		if (typeof handleEvent !== "function") {
-			throw new TypeErrorConstructor("'handleEvent' is not a function");
+			throw new TypeError("'handleEvent' is not a function");
 		}
 		ReflectApply(handleEvent, callback, [ event ]);
 	}
@@ -201,7 +201,7 @@ export class EventTarget {
 			if (signal === undefined) {
 				return undefined;
 			} else if (!isAbortSignal(signal)) {
-				throw new TypeErrorConstructor("Provided value is not of type 'AbortSignal'");
+				throw new TypeError("Provided value is not of type 'AbortSignal'");
 			}
 			return signal;
 		}();
@@ -245,7 +245,7 @@ export class EventTarget {
 		this.#listeners;
 		requireArguments(arguments.length, 1);
 		if (!isEvent(event)) {
-			throw new TypeErrorConstructor("Provided value is not of type 'Event'");
+			throw new TypeError("Provided value is not of type 'Event'");
 		}
 		const internal = getEventInternal(event);
 		if (internal.dispatch) {

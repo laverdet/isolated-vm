@@ -1,6 +1,6 @@
 // https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#dom-settimeout-dev
 import type { Comparator } from "@isolated-vm/runtime/utility/comparator";
-import { ArrayShift, ArraySplice, FunctionConstructor, MapConstructor, MapDelete, MapGet, MapSet, Number_MAX_SAFE_INTEGER, StringConstructor } from "@isolated-vm/intrinsics";
+import { ArrayShift, ArraySplice, Function, Map, MapDelete, MapGet, MapSet, Number_MAX_SAFE_INTEGER, String } from "@isolated-vm/intrinsics";
 import { arrayLowerBound } from "@isolated-vm/runtime/utility/algorithm";
 import { makeMicrotaskDebounce } from "@isolated-vm/runtime/utility/microtask";
 import { coerceLong } from "@isolated-vm/runtime/webidl";
@@ -32,7 +32,7 @@ let nextSequence = 0;
 // Time the host has skipped ahead by passing `now` to `runTimers`
 let skippedTime = 0;
 
-const timersById = new MapConstructor<number, AnyTimer>();
+const timersById = new Map<number, AnyTimer>();
 /** Sorted (ascending) list of timers by absolute timeout point, then insertion order. */
 const timersByTime: AnyTimer[] = [];
 
@@ -48,9 +48,10 @@ function coerceHandler(codeStringOrFunction: unknown, ...args: unknown[]): () =>
 			return () => codeStringOrFunction(...args);
 		}
 	} else {
-		const string = StringConstructor(codeStringOrFunction);
+		const string = String(codeStringOrFunction);
 		return () => {
-			const callback = new FunctionConstructor(string);
+			// eslint-disable-next-line @typescript-eslint/no-implied-eval
+			const callback = new Function(string);
 			// eslint-disable-next-line @typescript-eslint/no-unsafe-call
 			callback();
 		};

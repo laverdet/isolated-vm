@@ -1,5 +1,5 @@
 // https://streams.spec.whatwg.org/#misc-abstract-ops
-import { ArrayPush, ArrayShift, NumberIsNaN, PromiseReject, PromiseResolve, PromiseThen, RangeErrorConstructor } from "@isolated-vm/intrinsics";
+import { ArrayPush, ArrayShift, NumberIsNaN, PromiseReject, PromiseResolve, PromiseThen, RangeError } from "@isolated-vm/intrinsics";
 import { defineInternal } from "@isolated-vm/runtime/webidl";
 
 function noop() {}
@@ -45,7 +45,7 @@ export class QueueWithSizes<Type> {
 	// https://streams.spec.whatwg.org/#enqueue-value-with-size
 	enqueueValueWithSize(value: Type, size: number): void {
 		if (typeof size !== "number" || NumberIsNaN(size) || size < 0 || size === Infinity) {
-			throw new RangeErrorConstructor("Size must be a finite, non-negative number");
+			throw new RangeError("Size must be a finite, non-negative number");
 		}
 		ArrayPush(this.queue, { value, size });
 		this.queueTotalSize += size;

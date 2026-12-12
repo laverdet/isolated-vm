@@ -1,1 +1,1 @@
-export const GlobalIsNaN = isNaN;
+export const GlobalIsNaN: typeof isNaN = isNaN;

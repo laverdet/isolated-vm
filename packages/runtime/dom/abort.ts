@@ -1,7 +1,7 @@
 // https://dom.spec.whatwg.org/#aborting-ongoing-activities
 /* eslint-disable @typescript-eslint/prefer-for-of -- `for-of` goes through the patchable array iterator */
 import type { EventHandler } from "./event/handler.js";
-import { ArrayIndexOf, ArrayPush, ArraySplice, TypeErrorConstructor, WeakRefConstructor, WeakRefDeref } from "@isolated-vm/intrinsics";
+import { ArrayIndexOf, ArrayPush, ArraySplice, TypeError, WeakRef, WeakRefDeref } from "@isolated-vm/intrinsics";
 import { DOMException } from "@isolated-vm/runtime/html/exception";
 import { setTimeout } from "@isolated-vm/runtime/html/timers";
 import { InternalParameter, coerceEnforceRangeUnsignedLongLong, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
@@ -58,7 +58,7 @@ function pushWeak(refs: WeakRef<AbortSignal>[], signal: AbortSignal) {
 		}
 	}
 	refs.length = length;
-	ArrayPush(refs, new WeakRefConstructor(signal));
+	ArrayPush(refs, new WeakRef(signal));
 }
 
 // https://dom.spec.whatwg.org/#run-the-abort-steps
@@ -196,7 +196,7 @@ export class AbortSignal extends EventTarget {
 	constructor(internal: unknown = undefined) {
 		const unwrapped = InternalParameter.unwrap<AbortSignalInternal>(internal);
 		if (unwrapped === undefined) {
-			throw new TypeErrorConstructor("Illegal constructor");
+			throw new TypeError("Illegal constructor");
 		}
 		super();
 		this.#internal = unwrapped;
@@ -227,13 +227,13 @@ export class AbortSignal extends EventTarget {
 		requireArguments(arguments.length, 1);
 		// https://webidl.spec.whatwg.org/#es-sequence -- strings are iterable but are not sequences
 		if (signals == null || (typeof signals !== "object" && typeof signals !== "function")) {
-			throw new TypeErrorConstructor("Provided value is not of type 'sequence'");
+			throw new TypeError("Provided value is not of type 'sequence'");
 		}
 		const list: AbortSignal[] = [];
 		// Sequence conversion deliberately iterates the developer's object
 		for (const signal of signals as Iterable<unknown>) {
 			if (!isAbortSignal(signal)) {
-				throw new TypeErrorConstructor("Provided value is not of type 'AbortSignal'");
+				throw new TypeError("Provided value is not of type 'AbortSignal'");
 			}
 			ArrayPush(list, signal);
 		}

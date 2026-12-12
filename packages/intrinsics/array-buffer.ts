@@ -1,3 +1,4 @@
 /* eslint-disable @typescript-eslint/unbound-method */
-export const ArrayBufferIsView = ArrayBuffer.isView;
-export const Uint8ArrayConstructor = Uint8Array;
+export const Uint8Array: Uint8ArrayConstructor = globalThis.Uint8Array;
+
+export const ArrayBufferIsView: typeof ArrayBuffer.isView = ArrayBuffer.isView;

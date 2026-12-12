@@ -1,7 +1,7 @@
 // https://dom.spec.whatwg.org/#interface-event
 /* eslint-disable @typescript-eslint/restrict-template-expressions -- `${value}` is `ToString`, which is the DOMString conversion */
 import type { EventTarget } from "./target.js";
-import { BooleanConstructor, DateNow, ObjectDefineProperty, ObjectFreeze, ObjectGetOwnPropertyDescriptor, kEmptyObject } from "@isolated-vm/intrinsics";
+import { Boolean, DateNow, ObjectDefineProperty, ObjectFreeze, ObjectGetOwnPropertyDescriptor, kEmptyObject } from "@isolated-vm/intrinsics";
 import { assertDictionary, defineConstants, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
 
 // https://dom.spec.whatwg.org/#dictdef-eventinit
@@ -130,9 +130,9 @@ export class Event {
 			target: null,
 			currentTarget: null,
 			eventPhase: NONE,
-			bubbles: BooleanConstructor(bubbles),
-			cancelable: BooleanConstructor(cancelable),
-			composed: BooleanConstructor(composed),
+			bubbles: Boolean(bubbles),
+			cancelable: Boolean(cancelable),
+			composed: Boolean(composed),
 			isTrusted: false,
 			// TODO: clock
 			timeStamp: DateNow(),
@@ -157,12 +157,12 @@ export class Event {
 	get timeStamp(): number { return this.#internal.timeStamp; }
 
 	/** @deprecated */
-	set cancelBubble(value: unknown) { this.#internal.stopPropagation ||= BooleanConstructor(value); }
+	set cancelBubble(value: unknown) { this.#internal.stopPropagation ||= Boolean(value); }
 	get cancelBubble(): boolean { return this.#internal.stopPropagation; }
 
 	/** @deprecated */
 	get returnValue(): boolean { return !this.#internal.canceled; }
-	set returnValue(value: unknown) { BooleanConstructor(value) || setTheCanceledFlag(this.#internal); }
+	set returnValue(value: unknown) { Boolean(value) || setTheCanceledFlag(this.#internal); }
 
 	/** @deprecated */
 	get srcElement(): EventTarget | null { return this.#internal.target; }
@@ -198,7 +198,7 @@ export class Event {
 		requireArguments(arguments.length, 1);
 		const typeString = `${type}`;
 		if (!internal.dispatch) {
-			initialize(internal, typeString, BooleanConstructor(bubbles), BooleanConstructor(cancelable));
+			initialize(internal, typeString, Boolean(bubbles), Boolean(cancelable));
 		}
 	}
 }
@@ -233,7 +233,7 @@ export class CustomEvent extends Event {
 		const typeString = `${type}`;
 		const internal = getEventInternal(this);
 		if (!internal.dispatch) {
-			initialize(internal, typeString, BooleanConstructor(bubbles), BooleanConstructor(cancelable));
+			initialize(internal, typeString, Boolean(bubbles), Boolean(cancelable));
 			this.#detail = detail;
 		}
 	}

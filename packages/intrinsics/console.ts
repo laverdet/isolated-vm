@@ -1,1 +1,1 @@
-export const ConsoleError = console.error;
+export const ConsoleError: typeof console.error = console.error;
