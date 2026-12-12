@@ -8,8 +8,8 @@ import std;
 namespace js::iv8 {
 
 [[noreturn]] auto abort_with_fatal_error(const char* location, const char* message) -> void {
-	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
-	std::print(stderr, "\n#\n# Fatal error in {}\n# {}\n#\n\n", location, message);
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg, modernize-use-std-print)
+	std::fprintf(stderr, "\n#\n# Fatal error in %s\n# %s\n#\n\n", location, message);
 	std::fflush(stderr);
 	std::abort();
 }
