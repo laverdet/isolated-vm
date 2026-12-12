@@ -98,6 +98,7 @@ class Scheduler {
 };
 
 class LockedScheduler : protected Scheduler, public node::IsolatePlatformDelegate {
+	friend IsolateEnvironment;
 	friend Scheduler::AsyncWait;
 	public:
 		using Scheduler::Scheduler;

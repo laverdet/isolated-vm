@@ -36,6 +36,7 @@ class ThreePhaseTask {
 		 */
 		struct CalleeInfo {
 			RemoteTuple<v8::Promise::Resolver, v8::Context, v8::StackTrace> remotes;
+			std::shared_ptr<class Execution> execution;
 			node::async_context async {0, 0};
 			CalleeInfo(
 				v8::Local<v8::Promise::Resolver> resolver,

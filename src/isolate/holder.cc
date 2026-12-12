@@ -1,5 +1,6 @@
 #include "holder.h"
 #include "environment.h"
+#include "execution.h"
 #include "scheduler.h"
 #include "util.h"
 #include "lib/timer.h"
@@ -62,11 +63,55 @@ void IsolateHolder::ScheduleTask(std::unique_ptr<Runnable> task, bool run_inline
 	}
 }
 
+namespace {
+
+class ForegroundTask final : public Runnable {
+	public:
+		ForegroundTask(std::unique_ptr<v8::Task> task, std::shared_ptr<Execution> execution) :
+			task{std::move(task)}, execution{std::move(execution)} {}
+		void Run() final {
+			if (execution) {
+				execution->Run([&]() { task->Run(); }, true);
+			} else {
+				task->Run();
+			}
+		}
+	private:
+		std::unique_ptr<v8::Task> task;
+		std::shared_ptr<Execution> execution;
+};
+
+class ForegroundWake final : public Runnable {
+	public:
+		explicit ForegroundWake(std::weak_ptr<IsolateEnvironment> env) : env{std::move(env)} {}
+		void Run() final {
+			if (auto current = env.lock(); current && !current->terminated) {
+				current->GetScheduler().Lock()->WakeIsolate(std::move(current));
+			}
+		}
+	private:
+		std::weak_ptr<IsolateEnvironment> env;
+};
+
+} // namespace
+
+IsolateTaskRunner::IsolateTaskRunner(const std::shared_ptr<IsolateEnvironment>& isolate, std::weak_ptr<Execution> execution) :
+	weak_env{isolate}, execution{std::move(execution)},
+	default_runner{PlatformDelegate::GetForegroundTaskRunner(Executor::GetDefaultEnvironment().GetIsolate())} {}
+
 // Methods for v8::TaskRunner
-void IsolateTaskRunner::PostTaskImpl(std::unique_ptr<v8::Task> task, const v8::SourceLocation& /*location*/) {
+void IsolateTaskRunner::PostTaskImpl(std::unique_ptr<v8::Task> task, const v8::SourceLocation& location) {
 	auto env = weak_env.lock();
-	if (env) {
-		env->GetScheduler().Lock()->tasks.push(std::move(task));
+	if (env && !env->terminated) {
+		auto current_execution = execution.lock();
+		if (!current_execution) {
+			env->GetScheduler().Lock()->tasks.push(std::move(task));
+			return;
+		}
+		env->GetScheduler().Lock()->tasks.push(std::make_unique<ForegroundTask>(std::move(task), std::move(current_execution)));
+		if (auto runner = default_runner.lock()) {
+			runner->PostTask(std::make_unique<ForegroundWake>(weak_env), location);
+		}
 	}
 }
 

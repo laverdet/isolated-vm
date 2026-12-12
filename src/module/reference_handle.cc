@@ -1,4 +1,5 @@
 #include "reference_handle.h"
+#include "isolate/execution.h"
 #include "external_copy/external_copy.h"
 #include "isolate/run_with_timeout.h"
 #include "isolate/three_phase_task.h"
@@ -267,6 +268,8 @@ class ApplyRunner final : public ThreePhaseTask {
 			}
 			std::vector<Local<Value>> argv_inner = TransferArguments();
 			Local<Value> recv_inner = recv->TransferIn();
+			auto& env = IsolateEnvironment::GetCurrent();
+			ExecutionScope execution{env, Execution::New(env, timeout)};
 			Local<Value> result = RunWithTimeout(timeout,
 				[&fn, &context_handle, &recv_inner, &argv_inner]() {
 					return fn.As<Function>()->Call(context_handle, recv_inner, argv_inner.size(), argv_inner.empty() ? nullptr : &argv_inner[0]);

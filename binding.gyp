@@ -1,4 +1,5 @@
 {
+	'variables': { 'ivm_build_tests%': 0 },
 	'target_defaults': {
 		'default_configuration': 'Release',
 		'configurations': {
@@ -82,6 +83,7 @@
 				'src/isolate/environment.cc',
 				'src/isolate/cpu_profile_manager.cc',
 				'src/isolate/executor.cc',
+				'src/isolate/execution.cc',
 				'src/isolate/holder.cc',
 				'src/isolate/inspector.cc',
 				'src/isolate/platform_delegate.cc',
@@ -123,5 +125,13 @@
 				'src/isolate/allocator_nortti.cc',
 			],
 		},
+	],
+	'conditions': [
+		[ 'ivm_build_tests == 1', {
+			'targets': [ {
+				'target_name': 'wasm_async_probe',
+				'sources': [ 'tests/native/wasm_async_probe.cc' ],
+			} ],
+		} ],
 	],
 }

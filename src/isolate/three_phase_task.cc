@@ -1,4 +1,5 @@
 #include "three_phase_task.h"
+#include "execution.h"
 #include "external_copy/external_copy.h"
 #include <cstring>
 
@@ -14,15 +15,16 @@ ThreePhaseTask::CalleeInfo::CalleeInfo(
 	Local<Promise::Resolver> resolver,
 	Local<Context> context,
 	Local<StackTrace> stack_trace
-) : remotes(resolver, context, stack_trace) {
+) : remotes(resolver, context, stack_trace), execution{IsolateEnvironment::GetCurrent().GetCurrentExecution()} {
 	auto& env = IsolateEnvironment::GetCurrent();
+	if (execution) execution->Retain();
 	if (env.IsDefault()) {
 		async = node::EmitAsyncInit(env.GetIsolate(), resolver->GetPromise(), StringTable::Get().isolatedVm);
 	}
 }
 
 ThreePhaseTask::CalleeInfo::CalleeInfo(CalleeInfo&& that) noexcept :
-		remotes{std::move(that.remotes)}, async{std::exchange(that.async, {0, 0})} {}
+		remotes{std::move(that.remotes)}, execution{std::move(that.execution)}, async{std::exchange(that.async, {0, 0})} {}
 
 ThreePhaseTask::CalleeInfo::~CalleeInfo() {
 	auto& env = IsolateEnvironment::GetCurrent();
@@ -75,6 +77,14 @@ ThreePhaseTask::Phase2Runner::~Phase2Runner() {
 				info(std::move(info)) {}
 
 			void Run() final {
+				if (info.execution) {
+					info.execution->Run([&]() { Resolve(); });
+				} else {
+					Resolve();
+				}
+			}
+
+			void Resolve() {
 				// Revive our persistent handles
 				Isolate* isolate = Isolate::GetCurrent();
 				auto context_local = info.remotes.Deref<1>();
@@ -117,6 +127,14 @@ void ThreePhaseTask::Phase2Runner::Run() {
 			error(std::move(error)) {}
 
 		void Run() final {
+			if (info.execution) {
+				info.execution->Run([&]() { Resolve(); });
+			} else {
+				Resolve();
+			}
+		}
+
+		void Resolve() {
 			// Revive our persistent handles
 			Isolate* isolate = Isolate::GetCurrent();
 			auto context_local = info.remotes.Deref<1>();
@@ -134,7 +152,7 @@ void ThreePhaseTask::Phase2Runner::Run() {
 			}
 			// If Reject fails then I think that's bad..
 			Unmaybe(promise_local->Reject(context_local, rejection));
-				isolate->PerformMicrotaskCheckpoint();
+			isolate->PerformMicrotaskCheckpoint();
 		}
 	};
 
@@ -151,6 +169,14 @@ void ThreePhaseTask::Phase2Runner::Run() {
 			info(std::move(info)) {}
 
 		void Run() final {
+			if (info.execution) {
+				info.execution->Run([&]() { Resolve(); });
+			} else {
+				Resolve();
+			}
+		}
+
+		void Resolve() {
 			Isolate* isolate = Isolate::GetCurrent();
 			auto context_local = info.remotes.Deref<1>();
 			Context::Scope context_scope(context_local);
