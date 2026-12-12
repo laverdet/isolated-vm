@@ -2,6 +2,7 @@
 #include <memory>
 #include <cstdint>
 #include <functional>
+#include <cstdint>
 
 namespace ivm {
 
