@@ -1,0 +1,113 @@
+name: Build, Test, Release
+on: [ push ]
+
+defaults:
+  run:
+    shell: sh
+
+jobs:
+  darwin-arm64:
+    uses: ./.github/workflows/platform.yml
+    with:
+      platform: darwin-arm64
+      runs-on: macos-15
+      test-runs-on: macos-15
+
+  linux-arm64-gnu:
+    uses: ./.github/workflows/platform.yml
+    with:
+      platform: linux-arm64-gnu
+      runs-on: ubuntu-24.04-arm
+      runs-on-v8: runs-on=${{ github.run_id }}/family=m7g/cpu=32+48/image=ubuntu24-full-arm64
+      container: debian:sid
+      test-runs-on: ubuntu-24.04-arm
+      test-container: debian:forky
+
+  linux-arm64-musl:
+    uses: ./.github/workflows/platform.yml
+    with:
+      platform: linux-arm64-musl
+      runs-on: ubuntu-24.04-arm
+      runs-on-v8: runs-on=${{ github.run_id }}/family=m7g/cpu=32+48/image=ubuntu24-full-arm64
+      container: alpine:edge
+      test-runs-on: ubuntu-24.04-arm
+      test-container: alpine:edge
+      # Bun doesn't support musl. Actually, the gcompat hack from `laverdet/alpine-arm64`
+      # lets the tests run but this is probably not a platform you would find in the wild.
+      # https://github.com/oven-sh/bun/issues/14292
+      exclude: '[ { "runtime": "bun" } ]'
+
+  linux-x64-gnu:
+    uses: ./.github/workflows/platform.yml
+    with:
+      platform: linux-x64-gnu
+      runs-on: ubuntu-24.04
+      # Default disk is 28G, which is not enough to build v8 on Linux (sysroot required).
+      runs-on-v8: runs-on=${{ github.run_id }}/family=m7a+m7i/cpu=32+48/image=ubuntu24-full-x64,volume=64g
+      container: debian:sid
+      test-runs-on: ubuntu-24.04
+      test-container: debian:forky
+
+  linux-x64-musl:
+    uses: ./.github/workflows/platform.yml
+    with:
+      platform: linux-x64-musl
+      runs-on: ubuntu-24.04
+      runs-on-v8: runs-on=${{ github.run_id }}/family=m7a+m7i/cpu=32+48/image=ubuntu24-full-x64,volume=64g
+      container: alpine:edge
+      test-runs-on: ubuntu-24.04
+      test-container: alpine:edge
+      exclude: '[ { "runtime": "bun" } ]'
+
+  win32-x64:
+    uses: ./.github/workflows/platform.yml
+    with:
+      platform: win32-x64
+      runs-on: windows-2025-vs2026
+      test-runs-on: windows-2025
+
+  release:
+    name: Release
+    needs:
+      - darwin-arm64
+      - linux-arm64-gnu
+      - linux-arm64-musl
+      - linux-x64-gnu
+      - linux-x64-musl
+      - win32-x64
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      # Setup
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 'lts/*'
+      - run: npm config set --location user access=public
+      - uses: ./.github/actions/repo-install
+
+      # Receive artifacts
+      - uses: actions/download-artifact@v8
+        id: artifacts
+        with:
+          path: ${{ runner.temp }}/artifacts
+
+      # Publish
+      - if: github.repository == 'laverdet/isolated-vm' && github.ref_name == 'experimental' && github.event_name == 'push'
+        id: publish
+        env:
+          AUTO_JS_ARTIFACTS: ${{ steps.artifacts.outputs.download-path }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # https://github.com/pnpm/pnpm/issues/5894
+          if [ "$(git status --porcelain)" ]; then
+            git status && false
+          fi
+          pnpm publish --no-git-checks --recursive --publish-branch experimental --provenance
+      - if: steps.publish.outcome == 'skipped'
+        name: Publish [Dry Run]
+        env:
+          AUTO_JS_ARTIFACTS: ${{ steps.artifacts.outputs.download-path }}
+          AUTO_JS_DRY_RUN: 1
+        run: pnpm publish --dry-run --no-git-checks --recursive --publish-branch experimental

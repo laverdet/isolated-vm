@@ -1,0 +1,12 @@
+description: Install npm dependencies and build TypeScript
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v5
+    - shell: sh
+      run: |
+        set -ux
+        pnpm install --frozen-lockfile
+        # TODO: remove workaround for windows nodejs 26.14.0
+        node node_modules/typescript/bin/tsc -b

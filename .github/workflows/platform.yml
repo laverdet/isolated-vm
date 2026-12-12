@@ -1,5 +1,30 @@
-name: Build, Test, Release
-on: [ push ]
+name: Platform
+on:
+  workflow_call:
+    inputs:
+      platform:
+        description: nodejs platform [darwin-arm64, linux-x64-gnu, win32-x64]
+        required: true
+        type: string
+      runs-on:
+        description: Runner used to build isolated-vm when v8 is cached
+        required: true
+        type: string
+      runs-on-v8:
+        description: Runner used to build v8 and isolated-vm when v8 is not cached
+        type: string
+      container:
+        type: string
+      test-runs-on:
+        description: Runner used to run the test suite
+        required: true
+        type: string
+      test-container:
+        type: string
+      exclude:
+        description: JSON array of `{ runtime }` test matrix entries to exclude [node@24, node@26, bun]
+        type: string
+        default: '[]'
 
 defaults:
   run:
@@ -9,94 +34,50 @@ env:
   V8_REF: 15.7.112.23
 
 jobs:
-  # First, check to see if v8 has been built for each target. If not, then a more powerful `runs-on`
+  # First, check to see if v8 has been built for this target. If not, then a more powerful `runs-on`
   # builder is used on EC2.
   # nb: Windows support w/ runs-on is beta and doesn't include the same tooling as GitHub.
   # https://runs-on.com
   # https://github.com/runs-on/runs-on
   configure:
-    strategy:
-      matrix:
-        host:
-          - runs-on: ubuntu-24.04-arm
-            platform: linux-arm64-musl
-          - runs-on: ubuntu-24.04-arm
-            platform: linux-arm64-gnu
-          - runs-on: ubuntu-24.04
-            platform: linux-x64-musl
-          - runs-on: ubuntu-24.04
-            platform: linux-x64-gnu
-    name: Configure [${{ matrix.host.platform }}]
-    runs-on: ${{ matrix.host.runs-on }}
+    name: Configure
+    if: inputs.runs-on-v8 != ''
+    runs-on: ubuntu-latest
     outputs:
-      linux-arm64-musl: ${{ steps.output.outputs.linux-arm64-musl }}
-      linux-arm64-gnu: ${{ steps.output.outputs.linux-arm64-gnu }}
-      linux-x64-musl: ${{ steps.output.outputs.linux-x64-musl }}
-      # nb: Does not come with /c/msys64, so it doesn't work for me
-      win32-x64: ${{ steps.output.outputs.win32-x64 }}
-      linux-x64-gnu: ${{ steps.output.outputs.linux-x64-gnu }}
+      runs-on: ${{ steps.output.outputs.runs-on }}
     steps:
       - uses: actions/cache/restore@v5
         id: cache
         with:
-          key: v8/${{ env.V8_REF }}/${{ matrix.host.platform }}
+          key: v8/${{ env.V8_REF }}/${{ inputs.platform }}
           lookup-only: true
           path: deps/v8/out
       - id: output
         env:
           CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
-          PLATFORM: ${{ matrix.host.platform }}
-          RUNS_ON: ${{ matrix.host.runs-on }}
+          RUNS_ON: ${{ inputs.runs-on }}
+          RUNS_ON_V8: ${{ inputs.runs-on-v8 }}
         run: |
           set -ux
           if [ "$CACHE_HIT" = true ]; then
-            echo "$PLATFORM=$RUNS_ON" >> "$GITHUB_OUTPUT"
+            echo "runs-on=$RUNS_ON" >> "$GITHUB_OUTPUT"
           else
-            case "$RUNS_ON" in
-              ubuntu-24.04)
-                # Default disk is 28G, which is not enough to build v8 on Linux (sysroot required).
-                echo "$PLATFORM=runs-on=$GITHUB_RUN_ID/family=m7a+m7i/cpu=32+48/image=ubuntu24-full-x64,volume=64g" >> "$GITHUB_OUTPUT"
-                ;;
-              ubuntu-24.04-arm)
-                echo "$PLATFORM=runs-on=$GITHUB_RUN_ID/family=m7g/cpu=32+48/image=ubuntu24-full-arm64" >> "$GITHUB_OUTPUT"
-                ;;
-              windows-2025-vs2026)
-                echo "$PLATFORM=runs-on=$GITHUB_RUN_ID/family=m7a+m7i/cpu=32+48/image=windows25-full-x64" >> "$GITHUB_OUTPUT"
-                ;;
-            esac
+            echo "runs-on=$RUNS_ON_V8" >> "$GITHUB_OUTPUT"
           fi
 
   # Build isolated-vm
   build:
-    name: Build [${{ matrix.host.platform }}]
+    name: Build
     needs: configure
-    strategy:
-      fail-fast: false
-      matrix:
-        host:
-          - runs-on: ${{ needs.configure.outputs.linux-arm64-musl }}
-            container: alpine:edge
-            platform: linux-arm64-musl
-          - runs-on: macos-15
-            platform: darwin-arm64
-          - runs-on: ${{ needs.configure.outputs.linux-arm64-gnu }}
-            container: debian:sid
-            platform: linux-arm64-gnu
-          - runs-on: ${{ needs.configure.outputs.linux-x64-musl }}
-            container: alpine:edge
-            platform: linux-x64-musl
-          - runs-on: windows-2025-vs2026
-            platform: win32-x64
-          - runs-on: ${{ needs.configure.outputs.linux-x64-gnu }}
-            container: debian:sid
-            platform: linux-x64-gnu
-    runs-on: ${{ matrix.host.runs-on }}
-    container: ${{ matrix.host.container }}
-    concurrency: ${{ matrix.host.platform }}
+    # `configure` is skipped when there is no `runs-on-v8`, which would otherwise skip this job too
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ${{ needs.configure.outputs.runs-on || inputs.runs-on }}
+    container: ${{ inputs.container }}
+    concurrency: ${{ inputs.platform }}
     env:
-      PLATFORM: ${{ matrix.host.platform }}
+      PLATFORM: ${{ inputs.platform }}
     steps:
-      - if: matrix.host.platform == 'linux-arm64-musl'
+      - if: inputs.platform == 'linux-arm64-musl'
         uses: laverdet/alpine-arm64@v1
 
       # Setup
@@ -108,7 +89,7 @@ jobs:
           echo "TRIPLET=$(triplet_util -p "$PLATFORM" %t)" >> "$GITHUB_ENV"
 
       # Install toolchain
-      - if: matrix.host.container == 'debian:sid'
+      - if: inputs.container == 'debian:sid'
         name: Sources [Debian]
         uses: laverdet/install/apt/sources@v1
         with:
@@ -120,7 +101,7 @@ jobs:
             Components: main
             Signed-By: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
 
-      - if: matrix.host.container == 'alpine:edge'
+      - if: inputs.container == 'alpine:edge'
         name: Toolchain [Alpine]
         uses: laverdet/install@v1
         with:
@@ -143,7 +124,7 @@ jobs:
             CC=clang-22
             CXX=clang++-22
 
-      - if: matrix.host.container == 'debian:sid'
+      - if: inputs.container == 'debian:sid'
         name: Toolchain [Debian]
         uses: laverdet/install@v1
         with:
@@ -163,7 +144,7 @@ jobs:
             CC=gcc-16
             CXX=g++-16
             LLD=lld-22
-      - if: matrix.host.container == 'debian:sid'
+      - if: inputs.container == 'debian:sid'
         name: Toolchain [Debian]
         run: ln -s "$(which "$LLD")" /usr/bin/ld.lld
 
@@ -264,7 +245,7 @@ jobs:
       - uses: actions/cache/restore@v5
         id: v8-cache
         with:
-          key: v8/${{ env.V8_REF }}/${{ matrix.host.platform }}
+          key: v8/${{ env.V8_REF }}/${{ inputs.platform }}
           path: deps/v8/out
 
       # Build v8 on cache miss
@@ -272,9 +253,9 @@ jobs:
         name: Build v8
         uses: ./.github/actions/v8
         with:
-          container: ${{ matrix.host.container }}
+          container: ${{ inputs.container }}
           ref: ${{ env.V8_REF }}
-          platform: ${{ matrix.host.platform }}
+          platform: ${{ inputs.platform }}
 
       # Cache v8
       - if: steps.v8-cache.outputs.cache-hit != 'true'
@@ -291,13 +272,7 @@ jobs:
           path: deps/downloads
 
       # Build isolated-vm
-      - uses: pnpm/action-setup@v5
-      - name: pnpm install
-        run: |
-          set -ux
-          pnpm install --frozen-lockfile
-          # TODO: remove workaround for windows nodejs 26.14.0
-          node node_modules/typescript/bin/tsc -b
+      - uses: ./.github/actions/repo-install
       - name: Configure
         env:
           V8_REF: ${{ env.V8_REF }}
@@ -386,8 +361,8 @@ jobs:
       # Upload build artifacts
       - uses: actions/upload-artifact@v6
         with:
-          name: ${{ matrix.host.platform }}
-          path: build/packages/backend_napi_v8/artifacts/${{ matrix.host.platform }}
+          name: ${{ inputs.platform }}
+          path: build/packages/backend_napi_v8/artifacts/${{ inputs.platform }}
           if-no-files-found: error
 
       # Console on failure
@@ -396,85 +371,48 @@ jobs:
 
   # Run tests
   test:
-    name:
-      Test [${{ matrix.host.container || matrix.host.runs-on }}
-        ${{
-          (endsWith(matrix.host.runs-on, '-arm') && 'arm64') ||
-          (endsWith(matrix.host.runs-on, '-intel') && 'x64') ||
-          (startsWith(matrix.host.runs-on, 'macos') && 'arm64') ||
-          (startsWith(matrix.host.runs-on, 'ubuntu') && 'x64') ||
-          (startsWith(matrix.host.runs-on, 'windows') && 'x64') ||
-          '??'
-        }}
-        ${{ matrix.runtime.runtime }}${{ (matrix.runtime.runtime == 'node' && format(':{0}', matrix.runtime.node)) || '' }}]
+    name: Test [${{ matrix.runtime }}]
     needs: build
+    # nb: `configure` is skipped on some platforms, so this needs a special condition. The implicit
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        host:
-          - runs-on: ubuntu-24.04-arm
-            container: alpine:edge
-          - runs-on: macos-15
-          - runs-on: ubuntu-24.04-arm
-            container: debian:forky
-          - runs-on: ubuntu-24.04
-            container: alpine:edge
-          - runs-on: windows-2025
-          - runs-on: ubuntu-24.04
-            container: debian:forky
-        runtime:
-          - runtime: node
-            node: 24
-          - runtime: node
-            node: 26
-          - runtime: bun
-            node: 24
-        exclude:
-          # Bun doesn't support musl. Actually, the gcompat hack from `laverdet/alpine-arm64`
-          # lets the tests run but this is probably not a platform you would find in the wild.
-          # https://github.com/oven-sh/bun/issues/14292
-          - host:
-              container: alpine:edge
-            runtime:
-              runtime: bun
-    runs-on: ${{ matrix.host.runs-on }}
-    container: ${{ matrix.host.container }}
+        runtime: [ node@24, node@26, bun ]
+        exclude: ${{ fromJSON(inputs.exclude) }}
+    runs-on: ${{ inputs.test-runs-on }}
+    container: ${{ inputs.test-container }}
+    env:
+      PLATFORM: ${{ inputs.platform }}
+      NODE_VERSION: ${{ (matrix.runtime == 'node@26' && '26') || '24' }}
+      TEST_SCOPE: ${{ (matrix.runtime == 'bun' && 'bun') || 'node' }}
     steps:
-      - if: matrix.host.container == 'alpine:edge'
+      - if: inputs.test-container == 'alpine:edge'
         uses: laverdet/alpine-arm64@v1
-      - if: matrix.host.container == 'alpine:edge'
+      - if: inputs.test-container == 'alpine:edge'
         uses: laverdet/install@v1
         with:
           packages: bash
 
       # TODO(?): Remove this. The requirement on libatomic is in the distributed nodejs binaries.
       # https://github.com/nodejs/node/issues/60790
-      - if: matrix.host.container == 'debian:forky' && matrix.runtime.node == '26'
+      - if: inputs.test-container == 'debian:forky' && env.NODE_VERSION == '26'
         uses: laverdet/install@v1
         with:
           packages: libatomic1
 
       # Setup
       - uses: actions/checkout@v5
-      - run: |
-          echo "$GITHUB_WORKSPACE/packages/auto_js/js/cmake" >> "$GITHUB_PATH"
-          echo "$GITHUB_WORKSPACE/scripts" >> "$GITHUB_PATH"
-
-      # Detect platform
-      - id: platform
-        run: echo "platform=$(triplet_util %p)" >> "$GITHUB_OUTPUT"
 
       # Receive artifacts
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ steps.platform.outputs.platform }}
-          path: build/packages/backend_napi_v8/artifacts/${{ steps.platform.outputs.platform }}
+          name: ${{ inputs.platform }}
+          path: build/packages/backend_napi_v8/artifacts/${{ inputs.platform }}
 
       # Install nodejs [musl]
-      - if: endsWith(steps.platform.outputs.platform, '-musl')
+      - if: endsWith(inputs.platform, '-musl')
         id: musl
-        env:
-          NODE_VERSION: ${{ matrix.runtime.node }}
         run: |
           set -ux
           echo https://dl-cdn.alpinelinux.org/alpine/edge/community/ >> /etc/apk/repositories
@@ -496,39 +434,32 @@ jobs:
       - if: steps.musl.outcome == 'skipped'
         uses: actions/setup-node@v6
         with:
-          node-version: ${{ matrix.runtime.node }}
+          node-version: ${{ env.NODE_VERSION }}
 
       # Install unzip in containers for setup-bun action
-      - if: matrix.runtime.runtime == 'bun' && (matrix.host.container == 'alpine:edge' || matrix.host.container == 'debian:forky')
+      - if: matrix.runtime == 'bun' && inputs.test-container != ''
         uses: laverdet/install@v1
         with:
           packages: unzip
 
       # Install Bun (maybe)
-      - if: matrix.runtime.runtime == 'bun'
+      - if: matrix.runtime == 'bun'
         uses: oven-sh/setup-bun@v2
         with:
           # https://github.com/oven-sh/bun/issues/37201
           bun-version: canary
 
       # Install npm dependencies, build TypeScript, check module sanity
-      - uses: pnpm/action-setup@v5
-      - name: Install
-        env:
-          PLATFORM: ${{ steps.platform.outputs.platform }}
+      - uses: ./.github/actions/repo-install
+      - name: Sanity Check
         run: |
           set -ux
-          pnpm install --frozen-lockfile
-          # TODO: remove workaround for windows nodejs 26.14.0
-          node node_modules/typescript/bin/tsc -b
           mkdir -p node_modules/@isolated-vm
           mv build/packages/backend_napi_v8/artifacts/$PLATFORM node_modules/@isolated-vm/experimental-$PLATFORM
           node -e "require('@isolated-vm/experimental-$PLATFORM')"
 
       # Run tests
       - name: Test
-        env:
-          TEST_SCOPE: ${{ matrix.runtime.runtime }}
         timeout-minutes: 1
         run: |
           pnpm config set script-shell /bin/sh
@@ -537,50 +468,3 @@ jobs:
       # Console on failure
       - uses: laverdet/console@v1
         if: failure()
-
-  release:
-    name: Release
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-    steps:
-      # Setup
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 'lts/*'
-      - uses: pnpm/action-setup@v5
-      - name: Setup
-        id: setup
-        run: |
-          set -ux
-          npm config set --location user access=public
-          pnpm install --frozen-lockfile
-          # TODO: remove workaround for windows nodejs 26.14.0
-          node node_modules/typescript/bin/tsc -b
-
-      # Receive artifacts
-      - uses: actions/download-artifact@v8
-        id: artifacts
-        with:
-          path: ${{ runner.temp }}/artifacts
-
-      # Publish
-      - if: github.repository == 'laverdet/isolated-vm' && github.ref_name == 'experimental' && github.event_name == 'push'
-        id: publish
-        env:
-          AUTO_JS_ARTIFACTS: ${{ steps.artifacts.outputs.download-path }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # https://github.com/pnpm/pnpm/issues/5894
-          if [ "$(git status --porcelain)" ]; then
-            git status && false
-          fi
-          pnpm publish --no-git-checks --recursive --publish-branch experimental --provenance
-      - if: steps.publish.outcome == 'skipped'
-        name: Publish [Dry Run]
-        env:
-          AUTO_JS_ARTIFACTS: ${{ steps.artifacts.outputs.download-path }}
-          AUTO_JS_DRY_RUN: 1
-        run: pnpm publish --dry-run --no-git-checks --recursive --publish-branch experimental
