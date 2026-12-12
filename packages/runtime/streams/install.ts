@@ -1,3 +1,4 @@
+import "@isolated-vm/intrinsics/install";
 import { ByteLengthQueuingStrategy, CountQueuingStrategy, ReadableStream, ReadableStreamDefaultController, ReadableStreamDefaultReader, TransformStream, TransformStreamDefaultController, WritableStream, WritableStreamDefaultController, WritableStreamDefaultWriter } from "@isolated-vm/runtime/streams";
 import { exposeInterface } from "@isolated-vm/runtime/webidl";
 

@@ -20,6 +20,7 @@ export const NumberIsNaN: typeof Number.isNaN = Number.isNaN;
 export const NumberIsSafeInteger: typeof Number.isSafeInteger = Number.isSafeInteger;
 export const NumberParseFloat: typeof Number.parseFloat = Number.parseFloat;
 export const NumberParseInt: typeof Number.parseInt = Number.parseInt;
+export const NumberToFixed: UnboundOf<number, "toFixed"> = makeFreeFunction(NumberPrototype.toFixed);
 export const NumberToString: UnboundOf<number, "toString"> = makeFreeFunction(NumberPrototype.toString);
 export const NumberValueOf: UnboundOf<number, "valueOf"> = makeFreeFunction(NumberPrototype.valueOf);
 
@@ -30,6 +31,7 @@ export const StringFromCharCode: typeof String.fromCharCode = String.fromCharCod
 
 export const StringCharCodeAt: UnboundOf<string, "charCodeAt"> = makeFreeFunction(StringPrototype.charCodeAt);
 export const StringIncludes: UnboundOf<string, "includes"> = makeFreeFunction(StringPrototype.includes);
+export const StringIndexOf: UnboundOf<string, "indexOf"> = makeFreeFunction(StringPrototype.indexOf);
 export const StringPadEnd: UnboundOf<string, "padEnd"> = makeFreeFunction(StringPrototype.padEnd);
 export const StringPadStart: UnboundOf<string, "padStart"> = makeFreeFunction(StringPrototype.padStart);
 export const StringRepeat: UnboundOf<string, "repeat"> = makeFreeFunction(StringPrototype.repeat);

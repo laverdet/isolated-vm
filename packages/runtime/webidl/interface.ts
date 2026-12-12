@@ -82,3 +82,9 @@ export function defineConstants(constructor: Constructor, constants: Record<stri
 export function exposeInterface(constructor: Constructor): void {
 	ObjectDefineProperty(globalThis, constructor.name, { value: constructor, writable: true, enumerable: false, configurable: true });
 }
+
+/** @internal */
+// https://webidl.spec.whatwg.org/#define-the-global-property-references
+export function exposeNamespace(name: string, namespace: object): void {
+	ObjectDefineProperty(globalThis, name, { value: namespace, writable: true, enumerable: false, configurable: true });
+}

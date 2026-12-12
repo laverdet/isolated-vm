@@ -5,7 +5,6 @@ import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 const options = {
 	packages: import.meta,
 	install: `
-		import "@isolated-vm/intrinsics/install";
 		import "@isolated-vm/runtime/url/install";`,
 };
 

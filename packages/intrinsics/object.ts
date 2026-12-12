@@ -1,5 +1,6 @@
 export const ObjectPrototype: object = Object.prototype;
 
+export const ObjectAssign: typeof Object.assign = Object.assign;
 export const ObjectCreate: typeof Object.create = Object.create;
 export const ObjectDefineProperties: typeof Object.defineProperties = Object.defineProperties;
 export const ObjectDefineProperty: typeof Object.defineProperty = Object.defineProperty;

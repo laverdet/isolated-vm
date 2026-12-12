@@ -11,8 +11,8 @@ export { expect, expectComplete, expectThrow } from "@isolated-vm/experimental/u
 export const isBun: boolean = "isBun" in process;
 
 export interface TestAgentOptions extends Agent.CreateOptions {
-	/** Capability modules, keyed by name. `{ name }` is imported as `"test:name"`. */
-	capabilities?: Record<string, Capability.Interface>;
+	/** Capability modules, keyed by name. `{ name }` is imported as `"test:name"`, unless the name has a scheme already. */
+	capabilities?: Record<string, Capability | Capability.Interface>;
 	/** Module source evaluated once, after `rt` and `assert` are installed */
 	install?: string;
 	/** Compiles `@isolated-vm/*` packages from the file system, resolved as this module would resolve them */
@@ -90,7 +90,10 @@ export class TestAgent implements AsyncDisposable {
 					}),
 				}),
 				...Object.fromEntries(
-					Object.entries(capabilities ?? {}).map(([ name, capability ]) => [ `test:${name}`, new Capability(capability) ]),
+					Object.entries(capabilities ?? {}).map(([ name, capability ]) => [
+						name.includes(":") ? name : `test:${name}`,
+						capability instanceof Capability ? capability : new Capability(capability),
+					]),
 				),
 			},
 		}));

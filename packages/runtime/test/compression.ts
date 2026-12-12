@@ -8,7 +8,6 @@ type ReadableStreamFrom = <Type>(iterable: Iterable<Type>) => ReadableStream<Typ
 const options = {
 	packages: import.meta,
 	install: `
-		import "@isolated-vm/intrinsics/install";
 		import "@isolated-vm/runtime/dom/install/event";
 		import "@isolated-vm/runtime/dom/install/abort";
 		import "@isolated-vm/runtime/streams/install";

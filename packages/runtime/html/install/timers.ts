@@ -1,3 +1,4 @@
+import "@isolated-vm/intrinsics/install";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "@isolated-vm/runtime/html/timers";
 
 // @ts-expect-error
