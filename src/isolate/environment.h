@@ -41,6 +41,7 @@ class IsolateEnvironment : public std::enable_shared_from_this<IsolateEnvironmen
 	friend class ExternalCopyString;
 
 	friend class Executor;
+	friend class ExecutionScope;
 	friend class InspectorAgent;
 	friend class InspectorSession;
 	friend class IsolateHolder;
@@ -91,6 +92,10 @@ class IsolateEnvironment : public std::enable_shared_from_this<IsolateEnvironmen
 		std::shared_ptr<IsolateDisposeWait> dispose_wait{std::make_shared<IsolateDisposeWait>()};
 		std::weak_ptr<IsolateHolder> holder;
 		std::shared_ptr<IsolateTaskRunner> task_runner;
+		std::shared_ptr<class Execution> current_execution;
+		std::vector<std::shared_ptr<class Execution>> background_executions;
+		std::vector<std::weak_ptr<class Execution>> retained_executions;
+		std::atomic<bool> background_keepalive{false};
 		std::unique_ptr<class InspectorAgent> inspector_agent;
 		v8::Persistent<v8::Context> default_context;
 		std::shared_ptr<LimitedAllocator> allocator_ptr;
@@ -218,8 +223,13 @@ class IsolateEnvironment : public std::enable_shared_from_this<IsolateEnvironmen
 			return *scheduler;
 		}
 
-		auto GetTaskRunner() -> const std::shared_ptr<IsolateTaskRunner>& {
-			return task_runner;
+		auto GetTaskRunner() -> std::shared_ptr<IsolateTaskRunner>;
+		void RegisterRetainedExecution(std::weak_ptr<Execution> execution);
+		void SyncBackgroundTasks(const std::shared_ptr<Execution>& execution = {});
+		void ReleaseBackgroundKeepalive();
+
+		auto GetCurrentExecution() const -> const std::shared_ptr<Execution>& {
+			return current_execution;
 		}
 
 		/**

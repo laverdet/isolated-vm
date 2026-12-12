@@ -173,6 +173,28 @@ methods in a row and then `await` on a final async method to observe some side-e
 ignored methods.
 
 
+### Asynchronous execution and timeouts
+
+Async WebAssembly compilation and instantiation started by the script and function entry points
+below resume without another call into the isolate. For `context.eval`, `context.evalClosure`,
+`script.run`, and `reference.apply` (including their synchronous and ignored variants), `timeout` also supplies the original deadline to captured V8
+foreground work and supported asynchronous result deliveries back into the isolate. It is not
+reset for each continuation. A pending result transferred with `promise: true` rejects when that
+deadline expires, including when the returned Promise was created by an earlier call.
+
+Promise values do not permanently inherit the timeout of the call which created them. A later
+independent call uses its own timeout. Work resumed together in one microtask checkpoint shares
+that checkpoint's execution boundary; this is not per-Promise CPU accounting. Timeout does not
+dispose the isolate or cancel host I/O already started. V8 may finish native compilation cleanup
+after the deadline, with JavaScript execution disabled for expired foreground tasks.
+`module.evaluate` retains its separate first-yield timeout contract.
+
+For focused source-checkout regression tests, configure the native build with `ivm_build_tests=1`
+to include `wasm_async_probe.node`, then run
+`node scripts/test-focused.js wasm-async.js wasm-async-timeout.js wasm-async-lifecycle.js`.
+The runner executes one spec at a time with a 30-second timeout; `TEST_TIMEOUT_MS` overrides it.
+`yarn test:focused` invokes the same runner when Yarn dependencies are installed.
+
 ### Class: `Isolate` *[transferable]*
 This is the main reference to an isolate. Every handle to an isolate is transferable, which means
 you can give isolates references to each other. An isolate will remain valid as long as someone

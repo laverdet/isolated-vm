@@ -60,6 +60,9 @@ auto LockedScheduler::GetForegroundTaskRunner() -> std::shared_ptr<v8::TaskRunne
 }
 
 void LockedScheduler::DecrementUvRefForIsolate(const std::shared_ptr<IsolateHolder>& holder) {
+	if (!holder) {
+		return;
+	}
 	auto ref = holder->GetIsolate();
 	if (ref) {
 		ref->scheduler->DecrementUvRef();
@@ -67,6 +70,9 @@ void LockedScheduler::DecrementUvRefForIsolate(const std::shared_ptr<IsolateHold
 }
 
 void LockedScheduler::IncrementUvRefForIsolate(const std::shared_ptr<IsolateHolder>& holder) {
+	if (!holder) {
+		return;
+	}
 	auto ref = holder->GetIsolate();
 	if (ref) {
 		ref->scheduler->IncrementUvRef();

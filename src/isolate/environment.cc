@@ -1,5 +1,6 @@
 #include "environment.h"
 #include "node_wrapper.h"
+#include "execution.h"
 #include "allocator.h"
 #include "inspector.h"
 #include "isolate/cpu_profile_manager.h"
@@ -294,6 +295,51 @@ void IsolateEnvironment::RunTask(Runnable& task) {
 	}
 }
 
+auto IsolateEnvironment::GetTaskRunner() -> std::shared_ptr<IsolateTaskRunner> {
+	if (Executor::GetCurrentEnvironment() == this && current_execution) {
+		current_execution->MarkTaskRunnerRequested();
+		return std::make_shared<IsolateTaskRunner>(shared_from_this(), current_execution);
+	}
+	return task_runner;
+}
+
+void IsolateEnvironment::RegisterRetainedExecution(std::weak_ptr<Execution> execution) {
+	std::erase_if(retained_executions, [](const auto& item) {
+		return item.expired();
+	});
+	retained_executions.push_back(std::move(execution));
+}
+
+void IsolateEnvironment::ReleaseBackgroundKeepalive() {
+	if (background_keepalive.exchange(false)) {
+		scheduler->DecrementUvRef();
+	}
+}
+
+void IsolateEnvironment::SyncBackgroundTasks(const std::shared_ptr<Execution>& execution) {
+	if (nodejs_isolate) {
+		return;
+	}
+	if (terminated || !isolate->HasPendingBackgroundTasks()) {
+		background_executions.clear();
+		ReleaseBackgroundKeepalive();
+		return;
+	}
+	if (!background_keepalive.exchange(true)) {
+		scheduler->IncrementUvRef();
+	}
+	if (execution && execution->WasTaskRunnerRequested()) {
+		if (execution->HasFailed()) {
+			execution->FailTimeout();
+		} else {
+			execution->Retain();
+		}
+		if (std::find(background_executions.begin(), background_executions.end(), execution) == background_executions.end()) {
+			background_executions.push_back(execution);
+		}
+	}
+}
+
 void IsolateEnvironment::AsyncEntry() {
 	Executor::Lock lock(*this);
 	if (!nodejs_isolate) {
@@ -312,6 +358,7 @@ void IsolateEnvironment::AsyncEntry() {
 		std::queue<unique_ptr<Runnable>> tasks;
 		std::queue<unique_ptr<Runnable>> handle_tasks;
 		std::queue<unique_ptr<Runnable>> interrupts;
+		bool done = false;
 		{
 			// Grab current tasks
 			auto lock = scheduler->Lock();
@@ -320,8 +367,12 @@ void IsolateEnvironment::AsyncEntry() {
 			interrupts = ExchangeDefault(lock->interrupts);
 			if (tasks.empty() && handle_tasks.empty() && interrupts.empty()) {
 				lock->DoneRunning();
-				return;
+				done = true;
 			}
+		}
+		if (done) {
+			SyncBackgroundTasks();
+			return;
 		}
 
 		// Execute interrupt tasks
@@ -341,6 +392,7 @@ void IsolateEnvironment::AsyncEntry() {
 			RunTask(*tasks.front());
 			tasks.pop();
 			if (terminated) {
+				SyncBackgroundTasks();
 				return;
 			}
 			CheckMemoryPressure();
@@ -483,6 +535,13 @@ IsolateEnvironment::~IsolateEnvironment() {
 			}
 			assert(weak_persistents.empty());
 			unhandled_promise_rejections.clear();
+			for (const auto& weak_execution : std::exchange(retained_executions, {})) {
+				if (auto execution = weak_execution.lock()) {
+					execution->Release();
+				}
+			}
+			background_executions.clear();
+			ReleaseBackgroundKeepalive();
 			// Destroy outstanding tasks. Do this here while the executor lock is up.
 			auto scheduler_lock = scheduler->Lock();
 			ExchangeDefault(scheduler_lock->interrupts);
@@ -583,6 +642,7 @@ auto IsolateEnvironment::GetWallTime() -> std::chrono::nanoseconds {
 void IsolateEnvironment::Terminate() {
 	assert(!nodejs_isolate);
 	terminated = true;
+	ReleaseBackgroundKeepalive();
 
 	// Destroy inspector session
 	{

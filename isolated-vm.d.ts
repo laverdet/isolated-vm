@@ -698,8 +698,10 @@ declare namespace IsolatedVM {
 
 	export type RunOptions = {
 		/**
-		 * Maximum amount of time in milliseconds this script is allowed to run before execution is
-		 * canceled. Default is no timeout.
+			 * Maximum execution time in milliseconds. Captured V8 foreground work and asynchronous
+			 * result deliveries share the original deadline; continuations do not reset it. Pending
+			 * transferred results reject at the deadline. Promise values do not retain a creation-call
+			 * timeout across independent calls. Default is no timeout.
 		 */
 		timeout?: number;
 	};

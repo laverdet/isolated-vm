@@ -12,7 +12,8 @@
     "prebuild": "node scripts/run-prebuild.js",
     "rebuild": "node-gyp rebuild --release -j max",
     "lint": "find src -name '*.cc' | xargs -n1 clang-tidy",
-    "test": "node test.js"
+    "test": "node test.js",
+    "test:focused": "node scripts/test-focused.js"
   },
   "dependencies": {
     "node-gyp-build": "^4.8.4"

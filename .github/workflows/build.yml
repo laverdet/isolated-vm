@@ -25,6 +25,8 @@ jobs:
         run: |
           npm install --global node-gyp@latest
       - name: Build
+        env:
+          npm_config_ivm_build_tests: 1
         run: |
           npm install --build-from-source
       - name: Test
@@ -52,6 +54,8 @@ jobs:
         run: |
           apk add g++ make python3
       - name: Build
+        env:
+          npm_config_ivm_build_tests: 1
         run: |
           npm install --build-from-source
       - name: Test
