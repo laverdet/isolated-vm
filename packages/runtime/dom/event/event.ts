@@ -1,6 +1,6 @@
 // https://dom.spec.whatwg.org/#interface-event
 /* eslint-disable @typescript-eslint/restrict-template-expressions -- `${value}` is `ToString`, which is the DOMString conversion */
-import type { EventTarget } from "@isolated-vm/runtime/dom/event/target";
+import type { EventTarget } from "./target.js";
 import { BooleanConstructor, DateNow, ObjectDefineProperty, ObjectFreeze, ObjectGetOwnPropertyDescriptor, kEmptyObject } from "@isolated-vm/intrinsics";
 import { assertDictionary, defineConstants, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
 

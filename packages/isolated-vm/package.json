@@ -45,6 +45,9 @@
       "win32-x64"
     ]
   },
+  "dependencies": {
+    "@loaderkit/resolve": "^1.0.6"
+  },
   "devDependencies": {
     "@auto_js/js": "workspace:^",
     "@isolated-vm/experimental": "workspace:^",

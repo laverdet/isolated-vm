@@ -1,9 +1,9 @@
 // https://html.spec.whatwg.org/multipage/webappapis.html#event-handler-attributes
-import type { Event } from "@isolated-vm/runtime/dom/event/event";
-import type { EventTarget } from "@isolated-vm/runtime/dom/event/target";
+import type { Event } from "./event.js";
+import type { EventTarget } from "./target.js";
 import { ReflectApply } from "@isolated-vm/intrinsics";
-import { cancelEvent } from "@isolated-vm/runtime/dom/event/event";
-import { addInternalEventListener, removeInternalEventListener } from "@isolated-vm/runtime/dom/event/target";
+import { cancelEvent } from "./event.js";
+import { addInternalEventListener, removeInternalEventListener } from "./target.js";
 
 /** State of one event handler IDL attribute, such as `onabort`, on one target. */
 export interface EventHandler {

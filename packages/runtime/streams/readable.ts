@@ -1,17 +1,17 @@
 // https://streams.spec.whatwg.org/#rs-model
 /* eslint-disable @typescript-eslint/prefer-for-of -- `for-of` goes through the patchable array iterator */
 /* eslint-disable @typescript-eslint/no-base-to-string, @typescript-eslint/restrict-template-expressions -- `${value}` is `ToString`, which is the DOMString conversion */
+import type { QueuingStrategy, SizeAlgorithm } from "./queuing-strategy.js";
+import type { WritableStream, WritableStreamInternal } from "./writable.js";
 import type { AbortSignal } from "@isolated-vm/runtime/dom/abort";
-import type { QueuingStrategy, SizeAlgorithm } from "@isolated-vm/runtime/streams/queuing-strategy";
-import type { WritableStream, WritableStreamInternal } from "@isolated-vm/runtime/streams/writable";
 import type { Dictionary } from "@isolated-vm/runtime/webidl";
 import { ArrayPush, ArrayShift, AsyncIteratorPrototype, BooleanConstructor, ObjectSetPrototypeOf, PromiseAll, PromiseConstructor, PromiseResolve, PromiseWithResolvers, ReflectApply, ReflectDeleteProperty, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, TypeErrorConstructor, kEmptyObject } from "@isolated-vm/intrinsics";
 import { addAbortAlgorithm, getAbortReason, isAbortSignal, isAborted, removeAbortAlgorithm } from "@isolated-vm/runtime/dom/abort/brand";
-import { QueuingStrategyInternal } from "@isolated-vm/runtime/streams/queuing-strategy";
-import { QueueWithSizes, markAsHandled, promiseTry, rejectedPromiseCapability, resolvedPromiseCapability } from "@isolated-vm/runtime/streams/utility";
-import { getWritableStreamInternal, isWritableStream } from "@isolated-vm/runtime/streams/writable";
 import { InternalParameter, assertCallbackFunction, assertDictionary, assertObject, defineInterface, defineInternal, requireArguments } from "@isolated-vm/runtime/webidl";
 import { enqueueMicrotask } from "isolated-vm:runtime";
+import { QueuingStrategyInternal } from "./queuing-strategy.js";
+import { QueueWithSizes, markAsHandled, promiseTry, rejectedPromiseCapability, resolvedPromiseCapability } from "./utility.js";
+import { getWritableStreamInternal, isWritableStream } from "./writable.js";
 
 type ReadableStreamState = "readable" | "closed" | "errored";
 type StartAlgorithm = () => unknown;

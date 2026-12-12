@@ -1,4 +1,4 @@
-import type { Comparator } from "@isolated-vm/runtime/utility/comparator";
+import type { Comparator } from "./comparator.js";
 
 /**
  * Array lower bound bisect

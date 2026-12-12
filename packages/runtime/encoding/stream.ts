@@ -1,14 +1,14 @@
 // https://encoding.spec.whatwg.org/#interface-mixin-genericTransformStream
-import type { TextDecoderOptions } from "@isolated-vm/runtime/encoding/decoder";
+import type { TextDecoderOptions } from "./decoder.js";
 import type { ReadableStream } from "@isolated-vm/runtime/streams/readable";
 import type { TransformStreamDefaultController } from "@isolated-vm/runtime/streams/transform";
 import type { WritableStream } from "@isolated-vm/runtime/streams/writable";
 import type { AllowSharedBufferSource } from "isolated-vm:runtime";
 import { TypeErrorConstructor } from "@isolated-vm/intrinsics";
-import { TextDecoder } from "@isolated-vm/runtime/encoding/decoder";
 import { createTransformStream } from "@isolated-vm/runtime/streams/transform";
 import { defineInterface } from "@isolated-vm/runtime/webidl";
 import { StringWriter } from "isolated-vm:runtime";
+import { TextDecoder } from "./decoder.js";
 
 // https://encoding.spec.whatwg.org/#textdecoderstream
 export class TextDecoderStream {

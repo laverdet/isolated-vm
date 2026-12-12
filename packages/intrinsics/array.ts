@@ -1,4 +1,4 @@
-import { makeFreeFunction } from "@isolated-vm/intrinsics/utility";
+import { makeFreeFunction } from "./utility.js";
 
 export const ArrayPrototype = Array.prototype;
 

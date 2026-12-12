@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/unbound-method */
-import { ArrayMap } from "@isolated-vm/intrinsics/array";
-import { makeFreeFunction } from "@isolated-vm/intrinsics/utility";
+import { ArrayMap } from "./array.js";
+import { makeFreeFunction } from "./utility.js";
 
 export const PromiseConstructor = Promise;
 export const PromiseReject: <Type = never>(reason: unknown) => Promise<Type> = Promise.reject.bind(Promise);

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/unbound-method */
-import { makeFreeFunction } from "@isolated-vm/intrinsics/utility";
+import { makeFreeFunction } from "./utility.js";
 
 // Boolean
 export const BooleanConstructor = Boolean;

@@ -1,12 +1,12 @@
 // https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#dom-settimeout-dev
 import type { Comparator } from "@isolated-vm/runtime/utility/comparator";
 import { ArrayShift, ArraySplice, FunctionConstructor, MapConstructor, MapDelete, MapGet, MapSet, Number_MAX_SAFE_INTEGER, StringConstructor } from "@isolated-vm/intrinsics";
-import { reportException } from "@isolated-vm/runtime/html/exception";
 import { arrayLowerBound } from "@isolated-vm/runtime/utility/algorithm";
 import { makeMicrotaskDebounce } from "@isolated-vm/runtime/utility/microtask";
 import { coerceLong } from "@isolated-vm/runtime/webidl";
 import { initialize, schedule } from "isolated-vm:capability/timers";
 import { Reference, steadyClockTime } from "isolated-vm:runtime";
+import { reportException } from "./exception.js";
 
 interface Timer {
 	readonly callback: () => void;

@@ -1,14 +1,14 @@
 // https://dom.spec.whatwg.org/#interface-eventtarget
 /* eslint-disable @typescript-eslint/prefer-for-of -- `for-of` goes through the patchable array iterator */
 /* eslint-disable @typescript-eslint/restrict-template-expressions -- `${value}` is `ToString`, which is the DOMString conversion */
+import type { EventInternal } from "./event.js";
 import type { AbortSignal } from "@isolated-vm/runtime/dom/abort";
-import type { EventInternal } from "@isolated-vm/runtime/dom/event/event";
 import type { Dictionary } from "@isolated-vm/runtime/webidl";
 import { ArrayIndexOf, ArrayPush, ArraySlice, ArraySplice, BooleanConstructor, ReflectApply, TypeErrorConstructor, kEmptyObject } from "@isolated-vm/intrinsics";
 import { addAbortAlgorithm, isAbortSignal, isAborted } from "@isolated-vm/runtime/dom/abort/brand";
-import { Event, EventPhases, getEventInternal, isEvent } from "@isolated-vm/runtime/dom/event/event";
 import { DOMException, reportException } from "@isolated-vm/runtime/html/exception";
 import { defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
+import { Event, EventPhases, getEventInternal, isEvent } from "./event.js";
 
 // https://dom.spec.whatwg.org/#callbackdef-eventlistener
 export type EventListener = (event: Event) => unknown;

@@ -3,10 +3,10 @@
 /* eslint-disable @typescript-eslint/prefer-for-of */
 // https://url.spec.whatwg.org/#interface-urlsearchparams
 import { ArrayPush, ArraySort, FunctionCall, ObjectEntries, ReflectDeleteProperty, StringCharCodeAt, StringSlice, StringToWellFormed, SymbolIterator, SymbolToStringTag, TypeErrorConstructor, Uint8ArrayConstructor, WeakRefConstructor, WeakRefDeref } from "@isolated-vm/intrinsics";
-import { inFormUrlencodedPercentEncodeSet, percentEncode } from "@isolated-vm/runtime/url/percent-encode";
 import { mappedComparator, primitiveComparator } from "@isolated-vm/runtime/utility/comparator";
 import { InternalParameter, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
 import { StringReader, StringWriter } from "isolated-vm:runtime";
+import { inFormUrlencodedPercentEncodeSet, percentEncode } from "./percent-encode.js";
 
 const kSpace = 0x20;
 const kPercent = 0x25;

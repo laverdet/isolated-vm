@@ -1,13 +1,13 @@
 // https://streams.spec.whatwg.org/#ts-model
-import type { QueuingStrategy, SizeAlgorithm } from "@isolated-vm/runtime/streams/queuing-strategy";
-import type { ReadableStreamDefaultControllerInternal, ReadableStreamInternal, ReadableWritablePair } from "@isolated-vm/runtime/streams/readable";
-import type { WritableStreamInternal } from "@isolated-vm/runtime/streams/writable";
+import type { QueuingStrategy, SizeAlgorithm } from "./queuing-strategy.js";
+import type { ReadableStreamDefaultControllerInternal, ReadableStreamInternal, ReadableWritablePair } from "./readable.js";
+import type { WritableStreamInternal } from "./writable.js";
 import type { Dictionary } from "@isolated-vm/runtime/webidl";
 import { PromiseWithResolvers, RangeErrorConstructor, ReflectApply, TypeErrorConstructor, kEmptyObject } from "@isolated-vm/intrinsics";
-import { QueuingStrategyInternal } from "@isolated-vm/runtime/streams/queuing-strategy";
-import { ReadableStream, createReadableStream, getReadableStreamInternal } from "@isolated-vm/runtime/streams/readable";
-import { WritableStream, createWritableStream, getWritableStreamInternal } from "@isolated-vm/runtime/streams/writable";
 import { InternalParameter, assertCallbackFunction, assertObject, defineInterface, defineInternal } from "@isolated-vm/runtime/webidl";
+import { QueuingStrategyInternal } from "./queuing-strategy.js";
+import { ReadableStream, createReadableStream, getReadableStreamInternal } from "./readable.js";
+import { WritableStream, createWritableStream, getWritableStreamInternal } from "./writable.js";
 
 type TransformAlgorithm = (chunk: unknown) => Promise<unknown>;
 type FlushAlgorithm = () => Promise<unknown>;

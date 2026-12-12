@@ -1,6 +1,6 @@
 // https://html.spec.whatwg.org/multipage/webappapis.html#atob
 import { GlobalIsNaN, StringCharCodeAt, StringConstructor, StringFromCharCode } from "@isolated-vm/intrinsics";
-import { DOMException } from "@isolated-vm/runtime/html/exception";
+import { DOMException } from "./exception.js";
 
 // https://datatracker.ietf.org/doc/html/rfc4648#section-4
 const alphabet = [

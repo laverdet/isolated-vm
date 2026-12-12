@@ -1,13 +1,13 @@
 // https://dom.spec.whatwg.org/#aborting-ongoing-activities
 /* eslint-disable @typescript-eslint/prefer-for-of -- `for-of` goes through the patchable array iterator */
-import type { EventHandler } from "@isolated-vm/runtime/dom/event/handler";
+import type { EventHandler } from "./event/handler.js";
 import { ArrayIndexOf, ArrayPush, ArraySplice, TypeErrorConstructor, WeakRefConstructor, WeakRefDeref } from "@isolated-vm/intrinsics";
-import { defineAbortSignalBrand } from "@isolated-vm/runtime/dom/abort/brand";
-import { makeEventHandler, setEventHandler } from "@isolated-vm/runtime/dom/event/handler";
-import { EventTarget, fireEvent } from "@isolated-vm/runtime/dom/event/target";
 import { DOMException } from "@isolated-vm/runtime/html/exception";
 import { setTimeout } from "@isolated-vm/runtime/html/timers";
 import { InternalParameter, coerceEnforceRangeUnsignedLongLong, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
+import { defineAbortSignalBrand } from "./abort/brand.js";
+import { makeEventHandler, setEventHandler } from "./event/handler.js";
+import { EventTarget, fireEvent } from "./event/target.js";
 
 /**
  * Internal state of an `AbortSignal`.
