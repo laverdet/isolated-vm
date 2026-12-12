@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-base-to-string, @typescript-eslint/restrict-template-expressions -- `USVString` is `ToString` made well-formed */
 import type { URLSearchParamsInternal } from "./search-params.js";
 import type { URLComponent, URLRecord } from "isolated-vm:runtime";
-import { StringCharCodeAt, StringSlice, StringToWellFormed, TypeErrorConstructor } from "@isolated-vm/intrinsics";
+import { StringCharCodeAt, StringSlice, StringToWellFormed, TypeError } from "@isolated-vm/intrinsics";
 import { InternalParameter, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
 import { parseURL, updateURL } from "isolated-vm:runtime";
 import { inFragmentPercentEncodeSet, inQueryPercentEncodeSet, inSpecialQueryPercentEncodeSet, percentEncode } from "./percent-encode.js";
@@ -96,7 +96,7 @@ export class URL {
 		const input = StringToWellFormed(`${url}`);
 		const record = parseURL(input, base === undefined ? undefined : StringToWellFormed(`${base}`));
 		if (record === undefined) {
-			throw new TypeErrorConstructor("Invalid URL");
+			throw new TypeError("Invalid URL");
 		}
 		this.#href = record.href ?? input;
 		this.#record = record;
@@ -130,7 +130,7 @@ export class URL {
 		const input = StringToWellFormed(`${value}`);
 		const record = parseURL(input);
 		if (record === undefined) {
-			throw new TypeErrorConstructor("Invalid URL");
+			throw new TypeError("Invalid URL");
 		}
 		this.#href = record.href ?? input;
 		this.#record = record;

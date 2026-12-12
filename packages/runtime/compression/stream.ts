@@ -4,7 +4,7 @@ import type { ReadableStream } from "@isolated-vm/runtime/streams/readable";
 import type { TransformStreamDefaultController } from "@isolated-vm/runtime/streams/transform";
 import type { WritableStream } from "@isolated-vm/runtime/streams/writable";
 import type { BufferSource } from "isolated-vm:runtime";
-import { ArrayBufferIsView, Uint8ArrayConstructor } from "@isolated-vm/intrinsics";
+import { ArrayBufferIsView, Uint8Array } from "@isolated-vm/intrinsics";
 import { createTransformStream } from "@isolated-vm/runtime/streams/transform";
 import { defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
 import { Compressor, Decompressor } from "isolated-vm:runtime";
@@ -15,15 +15,15 @@ export type CompressionFormat = "deflate" | "deflate-raw" | "gzip";
 /** Enqueues each buffer of `output` as a `Uint8Array` */
 function enqueue(controller: TransformStreamDefaultController, output: ArrayBuffer[]) {
 	for (let ii = 0; ii < output.length; ++ii) {
-		controller.enqueue(new Uint8ArrayConstructor(output[ii]!));
+		controller.enqueue(new Uint8Array(output[ii]!));
 	}
 }
 
 /** The bytes of `source` from `offset` */
 function remainder(source: BufferSource, offset: number): Uint8Array<ArrayBuffer> {
 	return ArrayBufferIsView(source)
-		? new Uint8ArrayConstructor(source.buffer, source.byteOffset + offset, source.byteLength - offset)
-		: new Uint8ArrayConstructor(source, offset);
+		? new Uint8Array(source.buffer, source.byteOffset + offset, source.byteLength - offset)
+		: new Uint8Array(source, offset);
 }
 
 /** Wraps a `Compressor` or `Decompressor` in a transform stream */

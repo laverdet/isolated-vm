@@ -1,6 +1,6 @@
 // https://streams.spec.whatwg.org/#qs
 import type { CallbackFunction } from "@isolated-vm/runtime/webidl";
-import { NumberConstructor, NumberIsNaN, RangeErrorConstructor, ReflectApply, TypeErrorConstructor, kEmptyObject } from "@isolated-vm/intrinsics";
+import { Number, NumberIsNaN, RangeError, ReflectApply, TypeError, kEmptyObject } from "@isolated-vm/intrinsics";
 import { assertCallbackFunction, assertDictionary, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
 
 // https://streams.spec.whatwg.org/#callbackdef-queuingstrategysize
@@ -30,7 +30,7 @@ export class QueuingStrategyInternal {
 	constructor(value: unknown) {
 		assertDictionary(value);
 		const { highWaterMark, size } = value ?? kEmptyObject;
-		this.#highWaterMark = highWaterMark === undefined ? undefined : NumberConstructor(highWaterMark);
+		this.#highWaterMark = highWaterMark === undefined ? undefined : Number(highWaterMark);
 		assertCallbackFunction(size);
 		this.#size = size;
 	}
@@ -41,7 +41,7 @@ export class QueuingStrategyInternal {
 		if (highWaterMark === undefined) {
 			return defaultHWM;
 		} else if (NumberIsNaN(highWaterMark) || highWaterMark < 0) {
-			throw new RangeErrorConstructor("Invalid highWaterMark");
+			throw new RangeError("Invalid highWaterMark");
 		}
 		return highWaterMark;
 	}
@@ -52,7 +52,7 @@ export class QueuingStrategyInternal {
 		if (size === undefined) {
 			return () => 1;
 		}
-		return chunk => NumberConstructor(ReflectApply(size, undefined, [ chunk ]));
+		return chunk => Number(ReflectApply(size, undefined, [ chunk ]));
 	}
 }
 
@@ -61,9 +61,9 @@ function convertQueuingStrategyInit(value: unknown) {
 	assertDictionary(value);
 	const { highWaterMark } = value ?? kEmptyObject;
 	if (highWaterMark === undefined) {
-		throw new TypeErrorConstructor("Required member 'highWaterMark' is missing");
+		throw new TypeError("Required member 'highWaterMark' is missing");
 	}
-	return NumberConstructor(highWaterMark);
+	return Number(highWaterMark);
 }
 
 // https://streams.spec.whatwg.org/#byte-length-queuing-strategy-size-function

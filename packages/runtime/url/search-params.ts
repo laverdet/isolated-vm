@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/restrict-template-expressions */
 /* eslint-disable @typescript-eslint/prefer-for-of */
 // https://url.spec.whatwg.org/#interface-urlsearchparams
-import { ArrayPush, ArraySort, FunctionCall, ObjectEntries, ReflectDeleteProperty, StringCharCodeAt, StringSlice, StringToWellFormed, SymbolIterator, SymbolToStringTag, TypeErrorConstructor, Uint8ArrayConstructor, WeakRefConstructor, WeakRefDeref } from "@isolated-vm/intrinsics";
+import { ArrayPush, ArraySort, FunctionCall, ObjectEntries, ReflectDeleteProperty, StringCharCodeAt, StringSlice, StringToWellFormed, SymbolIterator, SymbolToStringTag, TypeError, Uint8Array, WeakRef, WeakRefDeref } from "@isolated-vm/intrinsics";
 import { mappedComparator, primitiveComparator } from "@isolated-vm/runtime/utility/comparator";
 import { InternalParameter, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
 import { StringReader, StringWriter } from "isolated-vm:runtime";
@@ -47,7 +47,7 @@ function makeWeakSingleton<Type extends WeakKey>(make: () => Type): () => Type {
 		let value = ref && WeakRefDeref(ref);
 		if (value === undefined) {
 			value = make();
-			ref = new WeakRefConstructor(value);
+			ref = new WeakRef(value);
 		}
 		return value;
 	};
@@ -88,7 +88,7 @@ function decodeFormUrlencoded(input: string): string {
 	}
 	// The UTF-8 encoding of the input is decoded in place, since decoding never grows it
 	const bytes = utf8Writer().write(input, true).destination;
-	const decoded = new Uint8ArrayConstructor(bytes.length);
+	const decoded = new Uint8Array(bytes.length);
 	let length = 0;
 	for (let jj = 0; jj < bytes.length; ++jj) {
 		const byte = bytes[jj]!;
@@ -107,7 +107,7 @@ function decodeFormUrlencoded(input: string): string {
 			decoded[length++] = byte;
 		}
 	}
-	return utf8Reader().read(new Uint8ArrayConstructor(decoded.buffer, 0, length), true) ?? "";
+	return utf8Reader().read(new Uint8Array(decoded.buffer, 0, length), true) ?? "";
 }
 
 // https://url.spec.whatwg.org/#concept-urlencoded-parser
@@ -173,7 +173,7 @@ function parseInit(init: unknown): string[] {
 			// `[ [ 'param', 'value' ], ... }`
 			for (const pair of init as Iterable<unknown>) {
 				if ((typeof pair !== "object" || pair === null) && typeof pair !== "function") {
-					throw new TypeErrorConstructor("Provided value is not of type 'object'");
+					throw new TypeError("Provided value is not of type 'object'");
 				}
 				let count = 0;
 				let name = "";
@@ -187,7 +187,7 @@ function parseInit(init: unknown): string[] {
 					++count;
 				}
 				if (count !== 2) {
-					throw new TypeErrorConstructor("Each query pair must be an iterable [name, value] tuple");
+					throw new TypeError("Each query pair must be an iterable [name, value] tuple");
 				}
 				ArrayPush(list, name, value);
 			}
@@ -365,7 +365,7 @@ export class URLSearchParams {
 		const internal = this.#internal;
 		requireArguments(arguments.length, 1);
 		if (typeof callback !== "function") {
-			throw new TypeErrorConstructor("Provided value is not a function");
+			throw new TypeError("Provided value is not a function");
 		}
 		// The list is read back each step, since the callback may change it
 		for (let ii = 0; ii < internal.list.length; ii += 2) {
@@ -406,7 +406,7 @@ class URLSearchParamsIterator<Type> extends Iterator<Type, undefined> {
 	constructor(internal: unknown = undefined) {
 		const unwrapped = InternalParameter.unwrap<URLSearchParamsIteratorInternal<Type>>(internal);
 		if (unwrapped === undefined) {
-			throw new TypeErrorConstructor("Illegal constructor");
+			throw new TypeError("Illegal constructor");
 		}
 		super();
 		this.#internal = unwrapped;

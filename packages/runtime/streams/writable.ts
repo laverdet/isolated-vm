@@ -3,7 +3,7 @@
 import type { QueuingStrategy, SizeAlgorithm } from "./queuing-strategy.js";
 import type { AbortSignal } from "@isolated-vm/runtime/dom/abort";
 import type { Dictionary } from "@isolated-vm/runtime/webidl";
-import { ArrayPush, ArrayShift, PromiseConstructor, PromiseReject, PromiseResolve, PromiseWithResolvers, RangeErrorConstructor, ReflectApply, TypeErrorConstructor, kEmptyObject } from "@isolated-vm/intrinsics";
+import { ArrayPush, ArrayShift, Promise, PromiseReject, PromiseResolve, PromiseWithResolvers, RangeError, ReflectApply, TypeError, kEmptyObject } from "@isolated-vm/intrinsics";
 import { createAbortSignal, signalAbort } from "@isolated-vm/runtime/dom/abort";
 import { InternalParameter, assertCallbackFunction, assertObject, defineInterface, defineInternal, requireArguments } from "@isolated-vm/runtime/webidl";
 import { getPromiseInternal } from "isolated-vm:runtime";
@@ -80,7 +80,7 @@ export class WritableStreamInternal {
 	// https://streams.spec.whatwg.org/#acquire-writable-stream-default-writer
 	acquireDefaultWriter(): WritableStreamDefaultWriterInternal {
 		if (this.writer !== undefined) {
-			throw new TypeErrorConstructor("WritableStream is locked");
+			throw new TypeError("WritableStream is locked");
 		}
 		return this.writer = new WritableStreamDefaultWriterInternal(this);
 	}
@@ -112,7 +112,7 @@ export class WritableStreamInternal {
 	close(): Promise<void> {
 		const { state } = this;
 		if (state === "closed" || state === "errored") {
-			return PromiseReject(new TypeErrorConstructor("Stream is closed or errored"));
+			return PromiseReject(new TypeError("Stream is closed or errored"));
 		}
 		const promise: PromiseWithResolvers<void> = PromiseWithResolvers();
 		this.closeRequest = promise;
@@ -317,7 +317,7 @@ export class WritableStreamDefaultWriterInternal {
 	// https://streams.spec.whatwg.org/#writable-stream-default-writer-release
 	release(): void {
 		const stream = this.stream!;
-		const releasedError = new TypeErrorConstructor("Writer was released");
+		const releasedError = new TypeError("Writer was released");
 		this.ensureReadyPromiseRejected(releasedError);
 		this.ensureClosedPromiseRejected(releasedError);
 		stream.writer = undefined;
@@ -330,13 +330,13 @@ export class WritableStreamDefaultWriterInternal {
 		const { controller } = stream;
 		const chunkSize = controller.getChunkSize(chunk);
 		if (stream !== this.stream) {
-			return PromiseReject(new TypeErrorConstructor("Writer was released"));
+			return PromiseReject(new TypeError("Writer was released"));
 		}
 		const { state } = stream;
 		if (state === "errored") {
 			return PromiseReject(stream.storedError);
 		} else if (stream.closeQueuedOrInFlight || state === "closed") {
-			return PromiseReject(new TypeErrorConstructor("Stream is closing or closed"));
+			return PromiseReject(new TypeError("Stream is closing or closed"));
 		} else if (state === "erroring") {
 			return PromiseReject(stream.storedError);
 		}
@@ -395,7 +395,7 @@ export class WritableStreamDefaultControllerInternal extends QueueWithSizes<unkn
 		const { stream } = this;
 		stream.updateBackpressure(this.backpressure);
 		const startResult = this.startAlgorithm();
-		const startPromise = new PromiseConstructor(resolve => resolve(startResult));
+		const startPromise = new Promise(resolve => resolve(startResult));
 		void (async () => {
 			try {
 				await startPromise;
@@ -545,7 +545,7 @@ export class WritableStream {
 			assertCallbackFunction(start);
 			assertCallbackFunction(write);
 			if (type !== undefined) {
-				throw new RangeErrorConstructor("Invalid type is specified");
+				throw new RangeError("Invalid type is specified");
 			}
 			const sizeAlgorithm = queuingStrategy.extractSizeAlgorithm();
 			const highWaterMark = queuingStrategy.extractHighWaterMark(1);
@@ -582,7 +582,7 @@ export class WritableStream {
 		return promiseTry(() => {
 			const internal = this.#internal;
 			if (internal.writer !== undefined) {
-				throw new TypeErrorConstructor("WritableStream is locked");
+				throw new TypeError("WritableStream is locked");
 			}
 			return internal.abort(reason);
 		});
@@ -593,9 +593,9 @@ export class WritableStream {
 		return promiseTry(() => {
 			const internal = this.#internal;
 			if (internal.writer !== undefined) {
-				throw new TypeErrorConstructor("WritableStream is locked");
+				throw new TypeError("WritableStream is locked");
 			} else if (internal.closeQueuedOrInFlight) {
-				throw new TypeErrorConstructor("Stream is already closing");
+				throw new TypeError("Stream is already closing");
 			}
 			return internal.close();
 		});
@@ -617,7 +617,7 @@ export class WritableStreamDefaultWriter {
 	constructor(stream: unknown) {
 		requireArguments(arguments.length, 1);
 		if (!isWritableStream(stream)) {
-			throw new TypeErrorConstructor("Provided value is not of type 'WritableStream'");
+			throw new TypeError("Provided value is not of type 'WritableStream'");
 		}
 		this.#internal = getWritableStreamInternal(stream).acquireDefaultWriter();
 	}
@@ -628,7 +628,7 @@ export class WritableStreamDefaultWriter {
 	get desiredSize(): number | null {
 		const internal = this.#internal;
 		if (internal.stream === undefined) {
-			throw new TypeErrorConstructor("Writer has no associated stream");
+			throw new TypeError("Writer has no associated stream");
 		}
 		return internal.desiredSize;
 	}
@@ -638,7 +638,7 @@ export class WritableStreamDefaultWriter {
 		return promiseTry(() => {
 			const { stream } = this.#internal;
 			if (stream === undefined) {
-				throw new TypeErrorConstructor("Writer has no associated stream");
+				throw new TypeError("Writer has no associated stream");
 			}
 			return stream.abort(reason);
 		});
@@ -649,9 +649,9 @@ export class WritableStreamDefaultWriter {
 		return promiseTry(() => {
 			const { stream } = this.#internal;
 			if (stream === undefined) {
-				throw new TypeErrorConstructor("Writer has no associated stream");
+				throw new TypeError("Writer has no associated stream");
 			} else if (stream.closeQueuedOrInFlight) {
-				throw new TypeErrorConstructor("Stream is already closing");
+				throw new TypeError("Stream is already closing");
 			}
 			return stream.close();
 		});
@@ -670,7 +670,7 @@ export class WritableStreamDefaultWriter {
 		return promiseTry(() => {
 			const internal = this.#internal;
 			if (internal.stream === undefined) {
-				throw new TypeErrorConstructor("Writer has no associated stream");
+				throw new TypeError("Writer has no associated stream");
 			}
 			return internal.write(chunk);
 		});
@@ -687,7 +687,7 @@ export class WritableStreamDefaultController {
 	constructor(internal: unknown = undefined) {
 		const unwrapped = InternalParameter.unwrap<WritableStreamDefaultControllerInternal>(internal);
 		if (unwrapped === undefined) {
-			throw new TypeErrorConstructor("Illegal constructor");
+			throw new TypeError("Illegal constructor");
 		}
 		this.#internal = unwrapped;
 	}

@@ -3,7 +3,7 @@ import type { QueuingStrategy, SizeAlgorithm } from "./queuing-strategy.js";
 import type { ReadableStreamDefaultControllerInternal, ReadableStreamInternal, ReadableWritablePair } from "./readable.js";
 import type { WritableStreamInternal } from "./writable.js";
 import type { Dictionary } from "@isolated-vm/runtime/webidl";
-import { PromiseWithResolvers, RangeErrorConstructor, ReflectApply, TypeErrorConstructor, kEmptyObject } from "@isolated-vm/intrinsics";
+import { PromiseWithResolvers, RangeError, ReflectApply, TypeError, kEmptyObject } from "@isolated-vm/intrinsics";
 import { InternalParameter, assertCallbackFunction, assertObject, defineInterface, defineInternal } from "@isolated-vm/runtime/webidl";
 import { QueuingStrategyInternal } from "./queuing-strategy.js";
 import { ReadableStream, createReadableStream, getReadableStreamInternal } from "./readable.js";
@@ -214,7 +214,7 @@ class TransformStreamDefaultControllerInternal {
 		const { stream } = this;
 		const readable = stream.readableController;
 		if (!readable.canCloseOrEnqueue) {
-			throw new TypeErrorConstructor("Readable side is not in a state that permits enqueue");
+			throw new TypeError("Readable side is not in a state that permits enqueue");
 		}
 		try {
 			readable.enqueue(chunk);
@@ -241,7 +241,7 @@ class TransformStreamDefaultControllerInternal {
 	terminate(): void {
 		const { stream } = this;
 		stream.readableController.close();
-		stream.errorWritableAndUnblockWrite(new TypeErrorConstructor("TransformStream terminated"));
+		stream.errorWritableAndUnblockWrite(new TypeError("TransformStream terminated"));
 	}
 }
 
@@ -268,9 +268,9 @@ export class TransformStream {
 		assertCallbackFunction(start);
 		assertCallbackFunction(transform);
 		if (readableType !== undefined) {
-			throw new RangeErrorConstructor("Invalid readableType is specified");
+			throw new RangeError("Invalid readableType is specified");
 		} else if (writableType !== undefined) {
-			throw new RangeErrorConstructor("Invalid writableType is specified");
+			throw new RangeError("Invalid writableType is specified");
 		}
 		const readableHighWaterMark = readableQueuingStrategy.extractHighWaterMark(0);
 		const readableSizeAlgorithm = readableQueuingStrategy.extractSizeAlgorithm();
@@ -319,7 +319,7 @@ export class TransformStreamDefaultController {
 	constructor(internal: unknown = undefined) {
 		const unwrapped = InternalParameter.unwrap<TransformStreamDefaultControllerInternal>(internal);
 		if (unwrapped === undefined) {
-			throw new TypeErrorConstructor("Illegal constructor");
+			throw new TypeError("Illegal constructor");
 		}
 		this.#internal = unwrapped;
 	}

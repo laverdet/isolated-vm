@@ -1,12 +1,12 @@
 import { makeFreeFunction } from "./utility.js";
 
-export const ArrayPrototype = Array.prototype;
+export const ArrayPrototype: any[] = Array.prototype;
 
-export const ArrayIncludes: (thisArg: readonly unknown[], searchElement: unknown, fromIndex?: number) => boolean = makeFreeFunction(Array.prototype.includes);
-export const ArrayIndexOf = makeFreeFunction(Array.prototype.indexOf);
-export const ArrayMap: <Type, Result>(thisArg: readonly Type[], callback: (value: Type, index: number) => Result) => Result[] = makeFreeFunction(Array.prototype.map);
-export const ArrayPush = makeFreeFunction(Array.prototype.push);
-export const ArrayShift: <Type>(thisArg: Type[]) => Type | undefined = makeFreeFunction(Array.prototype.shift);
-export const ArraySlice: <Type>(thisArg: Type[], start?: number, end?: number) => Type[] = makeFreeFunction(Array.prototype.slice);
-export const ArraySort: <Type>(thisArg: Type[], compare: (left: Type, right: Type) => number) => Type[] = makeFreeFunction(Array.prototype.sort);
-export const ArraySplice = makeFreeFunction(Array.prototype.splice);
+export const ArrayIncludes: <Type>(subject: readonly Type[], searchElement: Type, fromIndex?: number) => boolean = makeFreeFunction(ArrayPrototype.includes);
+export const ArrayIndexOf: <Type>(subject: readonly Type[], searchElement: Type, fromIndex?: number) => number = makeFreeFunction(ArrayPrototype.indexOf);
+export const ArrayMap: <Type, Result>(subject: readonly Type[], callback: (value: Type, index: number) => Result) => Result[] = makeFreeFunction(ArrayPrototype.map);
+export const ArrayPush: <Type>(subject: Type[], ...items: Type[]) => number = makeFreeFunction(ArrayPrototype.push);
+export const ArrayShift: <Type>(subject: Type[]) => Type | undefined = makeFreeFunction(ArrayPrototype.shift);
+export const ArraySlice: <Type>(subject: readonly Type[], start?: number, end?: number) => Type[] = makeFreeFunction(ArrayPrototype.slice);
+export const ArraySort: <Type>(subject: Type[], compare?: (left: Type, right: Type) => number) => Type[] = makeFreeFunction(ArrayPrototype.sort);
+export const ArraySplice: <Type>(subject: Type[], start: number, deleteCount: number, ...items: Type[]) => Type[] = makeFreeFunction(ArrayPrototype.splice);

@@ -4,7 +4,7 @@ import type { ReadableStream } from "@isolated-vm/runtime/streams/readable";
 import type { TransformStreamDefaultController } from "@isolated-vm/runtime/streams/transform";
 import type { WritableStream } from "@isolated-vm/runtime/streams/writable";
 import type { AllowSharedBufferSource } from "isolated-vm:runtime";
-import { TypeErrorConstructor } from "@isolated-vm/intrinsics";
+import { TypeError } from "@isolated-vm/intrinsics";
 import { createTransformStream } from "@isolated-vm/runtime/streams/transform";
 import { defineInterface } from "@isolated-vm/runtime/webidl";
 import { StringWriter } from "isolated-vm:runtime";
@@ -27,7 +27,7 @@ export class TextDecoderStream {
 			transform(chunk: unknown, controller: TransformStreamDefaultController) {
 				// `decode` accepts `undefined` as a missing argument, but a chunk must be a buffer source
 				if (chunk === undefined) {
-					throw new TypeErrorConstructor("Provided value is not of type '(ArrayBuffer or ArrayBufferView)'");
+					throw new TypeError("Provided value is not of type '(ArrayBuffer or ArrayBufferView)'");
 				}
 				// The decoder rejects anything but a buffer source
 				const output = decoder.decode(chunk as AllowSharedBufferSource, { stream: true });

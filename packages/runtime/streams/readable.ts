@@ -5,7 +5,7 @@ import type { QueuingStrategy, SizeAlgorithm } from "./queuing-strategy.js";
 import type { WritableStream, WritableStreamInternal } from "./writable.js";
 import type { AbortSignal } from "@isolated-vm/runtime/dom/abort";
 import type { Dictionary } from "@isolated-vm/runtime/webidl";
-import { ArrayPush, ArrayShift, AsyncIteratorPrototype, BooleanConstructor, ObjectSetPrototypeOf, PromiseAll, PromiseConstructor, PromiseResolve, PromiseWithResolvers, ReflectApply, ReflectDeleteProperty, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, TypeErrorConstructor, kEmptyObject } from "@isolated-vm/intrinsics";
+import { ArrayPush, ArrayShift, AsyncIteratorPrototype, Boolean, ObjectSetPrototypeOf, Promise, PromiseAll, PromiseResolve, PromiseWithResolvers, ReflectApply, ReflectDeleteProperty, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, TypeError, kEmptyObject } from "@isolated-vm/intrinsics";
 import { addAbortAlgorithm, getAbortReason, isAbortSignal, isAborted, removeAbortAlgorithm } from "@isolated-vm/runtime/dom/abort/brand";
 import { InternalParameter, assertCallbackFunction, assertDictionary, assertObject, defineInterface, defineInternal, requireArguments } from "@isolated-vm/runtime/webidl";
 import { enqueueMicrotask } from "isolated-vm:runtime";
@@ -122,7 +122,7 @@ export class ReadableStreamInternal {
 	// https://streams.spec.whatwg.org/#acquire-readable-stream-reader
 	acquireDefaultReader(): ReadableStreamDefaultReaderInternal {
 		if (this.reader !== undefined) {
-			throw new TypeErrorConstructor("ReadableStream is locked");
+			throw new TypeError("ReadableStream is locked");
 		}
 		return this.reader = new ReadableStreamDefaultReaderInternal(this);
 	}
@@ -215,7 +215,7 @@ export class ReadableStreamInternal {
 				return true;
 			}
 			await writer.readyPromise.promise;
-			return new PromiseConstructor<boolean>((resolve, reject) => {
+			return new Promise<boolean>((resolve, reject) => {
 				reader.read({
 					chunk: chunk => {
 						// Writing synchronously from within `enqueue()` would re-enter the developer's sink
@@ -283,7 +283,7 @@ export class ReadableStreamInternal {
 		}
 		// Closing must be propagated backward
 		if (dest.closeQueuedOrInFlight || dest.state === "closed") {
-			onDestErrored(new TypeErrorConstructor("Destination closed before piping finished"));
+			onDestErrored(new TypeError("Destination closed before piping finished"));
 		}
 
 		if (shutdownRequest === undefined) {
@@ -449,7 +449,7 @@ class ReadableStreamDefaultReaderInternal {
 	// https://streams.spec.whatwg.org/#abstract-opdef-readablestreamdefaultreaderrelease
 	release(): void {
 		const stream = this.stream!;
-		const error = new TypeErrorConstructor("Reader was released");
+		const error = new TypeError("Reader was released");
 		if (stream.state === "readable") {
 			this.closedPromise.reject(error);
 			markAsHandled(this.closedPromise.promise);
@@ -530,7 +530,7 @@ export class ReadableStreamDefaultControllerInternal extends QueueWithSizes<unkn
 	// https://streams.spec.whatwg.org/#set-up-readable-stream-default-controller
 	start(): void {
 		const startResult = this.startAlgorithm();
-		const startPromise = new PromiseConstructor(resolve => resolve(startResult));
+		const startPromise = new Promise(resolve => resolve(startResult));
 		void (async () => {
 			try {
 				await startPromise;
@@ -713,12 +713,12 @@ function convertPipeOptions(options: unknown): PipeOptions {
 	assertDictionary(options);
 	const { preventAbort, preventCancel, preventClose, signal } = options ?? kEmptyObject;
 	if (signal !== undefined && !isAbortSignal(signal)) {
-		throw new TypeErrorConstructor("Provided value is not of type 'AbortSignal'");
+		throw new TypeError("Provided value is not of type 'AbortSignal'");
 	}
 	return {
-		preventAbort: BooleanConstructor(preventAbort),
-		preventCancel: BooleanConstructor(preventCancel),
-		preventClose: BooleanConstructor(preventClose),
+		preventAbort: Boolean(preventAbort),
+		preventCancel: Boolean(preventCancel),
+		preventClose: Boolean(preventClose),
 		signal,
 	};
 }
@@ -730,7 +730,7 @@ function readableStreamFromIterable(asyncIterable: unknown): ReadableStream {
 	const iterator = function(): AsyncIterator<unknown> {
 		const method = asyncMethod ?? syncMethod;
 		if (typeof method !== "function") {
-			throw new TypeErrorConstructor("Provided value is not iterable");
+			throw new TypeError("Provided value is not iterable");
 		}
 		const result: unknown = ReflectApply(method, asyncIterable, []);
 		assertObject(result);
@@ -798,9 +798,9 @@ export class ReadableStream {
 			assertCallbackFunction(start);
 			if (type !== undefined) {
 				if (`${type}` !== "bytes") {
-					throw new TypeErrorConstructor("Provided value is not a valid enum value of type 'ReadableStreamType'");
+					throw new TypeError("Provided value is not a valid enum value of type 'ReadableStreamType'");
 				}
-				throw new TypeErrorConstructor("Byte streams are not supported");
+				throw new TypeError("Byte streams are not supported");
 			}
 			const sizeAlgorithm = queuingStrategy.extractSizeAlgorithm();
 			const highWaterMark = queuingStrategy.extractHighWaterMark(1);
@@ -840,7 +840,7 @@ export class ReadableStream {
 		return promiseTry(() => {
 			const internal = this.#internal;
 			if (internal.reader !== undefined) {
-				throw new TypeErrorConstructor("ReadableStream is locked");
+				throw new TypeError("ReadableStream is locked");
 			}
 			return internal.cancel(reason);
 		});
@@ -855,9 +855,9 @@ export class ReadableStream {
 		const { mode } = options ?? kEmptyObject;
 		if (mode !== undefined) {
 			if (`${mode}` !== "byob") {
-				throw new TypeErrorConstructor("Provided value is not a valid enum value of type 'ReadableStreamReaderMode'");
+				throw new TypeError("Provided value is not a valid enum value of type 'ReadableStreamReaderMode'");
 			}
-			throw new TypeErrorConstructor("Byte streams are not supported");
+			throw new TypeError("Byte streams are not supported");
 		}
 		return new ReadableStreamDefaultReader(this);
 	}
@@ -871,19 +871,19 @@ export class ReadableStream {
 		const pair = transform ?? kEmptyObject;
 		const { readable } = pair;
 		if (!isReadableStream(readable)) {
-			throw new TypeErrorConstructor("Required member 'readable' is not of type 'ReadableStream'");
+			throw new TypeError("Required member 'readable' is not of type 'ReadableStream'");
 		}
 		const { writable } = pair;
 		if (!isWritableStream(writable)) {
-			throw new TypeErrorConstructor("Required member 'writable' is not of type 'WritableStream'");
+			throw new TypeError("Required member 'writable' is not of type 'WritableStream'");
 		}
 		const pipeOptions = convertPipeOptions(options);
 		if (internal.reader !== undefined) {
-			throw new TypeErrorConstructor("ReadableStream is locked");
+			throw new TypeError("ReadableStream is locked");
 		}
 		const dest = getWritableStreamInternal(writable);
 		if (dest.writer !== undefined) {
-			throw new TypeErrorConstructor("WritableStream is locked");
+			throw new TypeError("WritableStream is locked");
 		}
 		markAsHandled(internal.pipeTo(dest, pipeOptions));
 		return readable;
@@ -896,15 +896,15 @@ export class ReadableStream {
 			const internal = this.#internal;
 			requireArguments(arguments.length, 1);
 			if (!isWritableStream(destination)) {
-				throw new TypeErrorConstructor("Provided value is not of type 'WritableStream'");
+				throw new TypeError("Provided value is not of type 'WritableStream'");
 			}
 			const pipeOptions = convertPipeOptions(options);
 			if (internal.reader !== undefined) {
-				throw new TypeErrorConstructor("ReadableStream is locked");
+				throw new TypeError("ReadableStream is locked");
 			}
 			const dest = getWritableStreamInternal(destination);
 			if (dest.writer !== undefined) {
-				throw new TypeErrorConstructor("WritableStream is locked");
+				throw new TypeError("WritableStream is locked");
 			}
 			return internal.pipeTo(dest, pipeOptions);
 		});
@@ -920,7 +920,7 @@ export class ReadableStream {
 	values(options: unknown = kEmptyObject): AsyncIterator<unknown> {
 		const internal = this.#internal;
 		assertDictionary(options);
-		const preventCancel = BooleanConstructor(options?.preventCancel);
+		const preventCancel = Boolean(options?.preventCancel);
 		const iteratorInternal = new ReadableStreamAsyncIteratorInternal(internal.acquireDefaultReader(), preventCancel);
 		return new ReadableStreamAsyncIterator(new InternalParameter(iteratorInternal));
 	}
@@ -936,7 +936,7 @@ export class ReadableStreamDefaultReader {
 	constructor(stream: unknown) {
 		requireArguments(arguments.length, 1);
 		if (!isReadableStream(stream)) {
-			throw new TypeErrorConstructor("Provided value is not of type 'ReadableStream'");
+			throw new TypeError("Provided value is not of type 'ReadableStream'");
 		}
 		this.#internal = getReadableStreamInternal(stream).acquireDefaultReader();
 	}
@@ -948,7 +948,7 @@ export class ReadableStreamDefaultReader {
 		return promiseTry(() => {
 			const { stream } = this.#internal;
 			if (stream === undefined) {
-				throw new TypeErrorConstructor("Reader has no associated stream");
+				throw new TypeError("Reader has no associated stream");
 			}
 			return stream.cancel(reason);
 		});
@@ -959,7 +959,7 @@ export class ReadableStreamDefaultReader {
 		return promiseTry(() => {
 			const internal = this.#internal;
 			if (internal.stream === undefined) {
-				throw new TypeErrorConstructor("Reader has no associated stream");
+				throw new TypeError("Reader has no associated stream");
 			}
 			const { promise, resolve, reject } = PromiseWithResolvers<ReadableStreamReadResult>();
 			internal.read({
@@ -990,7 +990,7 @@ export class ReadableStreamDefaultController {
 	constructor(internal: unknown = undefined) {
 		const unwrapped = InternalParameter.unwrap<ReadableStreamDefaultControllerInternal>(internal);
 		if (unwrapped === undefined) {
-			throw new TypeErrorConstructor("Illegal constructor");
+			throw new TypeError("Illegal constructor");
 		}
 		this.#internal = unwrapped;
 	}
@@ -1001,7 +1001,7 @@ export class ReadableStreamDefaultController {
 	close(): void {
 		const internal = this.#internal;
 		if (!internal.canCloseOrEnqueue) {
-			throw new TypeErrorConstructor("Stream is not in a state that permits close");
+			throw new TypeError("Stream is not in a state that permits close");
 		}
 		internal.close();
 	}
@@ -1010,7 +1010,7 @@ export class ReadableStreamDefaultController {
 	enqueue(chunk: unknown = undefined): void {
 		const internal = this.#internal;
 		if (!internal.canCloseOrEnqueue) {
-			throw new TypeErrorConstructor("Stream is not in a state that permits enqueue");
+			throw new TypeError("Stream is not in a state that permits enqueue");
 		}
 		internal.enqueue(chunk);
 	}
@@ -1034,7 +1034,7 @@ class ReadableStreamAsyncIterator {
 	constructor(internal: unknown = undefined) {
 		const unwrapped = InternalParameter.unwrap<ReadableStreamAsyncIteratorInternal>(internal);
 		if (unwrapped === undefined) {
-			throw new TypeErrorConstructor("Illegal constructor");
+			throw new TypeError("Illegal constructor");
 		}
 		this.#internal = unwrapped;
 	}

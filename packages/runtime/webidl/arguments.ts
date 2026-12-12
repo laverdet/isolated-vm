@@ -1,5 +1,5 @@
 // https://webidl.spec.whatwg.org/#js-type-mapping
-import { MathTrunc, NumberIsFinite, Number_MAX_SAFE_INTEGER, TypeErrorConstructor } from "@isolated-vm/intrinsics";
+import { MathTrunc, NumberIsFinite, Number_MAX_SAFE_INTEGER, TypeError } from "@isolated-vm/intrinsics";
 
 /** @internal */
 export type Dictionary = Record<string, unknown>;
@@ -11,7 +11,7 @@ export type CallbackFunction = (...args: never[]) => unknown;
 /** @internal */
 export function requireArguments(count: number, required: number): void {
 	if (count < required) {
-		throw new TypeErrorConstructor(`${required} argument(s) required, but only ${count} present`);
+		throw new TypeError(`${required} argument(s) required, but only ${count} present`);
 	}
 }
 
@@ -19,7 +19,7 @@ export function requireArguments(count: number, required: number): void {
 /** @internal */
 export function assertDictionary(value: unknown): asserts value is Dictionary | null | undefined {
 	if (value != null && typeof value !== "object" && typeof value !== "function") {
-		throw new TypeErrorConstructor("Provided value is not of type 'dictionary'");
+		throw new TypeError("Provided value is not of type 'dictionary'");
 	}
 }
 
@@ -27,7 +27,7 @@ export function assertDictionary(value: unknown): asserts value is Dictionary | 
 /** @internal */
 export function assertObject(value: unknown): asserts value is object {
 	if (value == null || (typeof value !== "object" && typeof value !== "function")) {
-		throw new TypeErrorConstructor("Provided value is not of type 'object'");
+		throw new TypeError("Provided value is not of type 'object'");
 	}
 }
 
@@ -36,7 +36,7 @@ export function assertObject(value: unknown): asserts value is object {
 /** @internal */
 export function assertCallbackFunction(value: unknown): asserts value is CallbackFunction | undefined {
 	if (value !== undefined && typeof value !== "function") {
-		throw new TypeErrorConstructor("Provided value is not a function");
+		throw new TypeError("Provided value is not a function");
 	}
 }
 
@@ -55,7 +55,7 @@ export function coerceEnforceRangeUnsignedLongLong(value: unknown): number {
 	// `Math.trunc` applies `ToNumber`, which rejects BigInt and Symbol where `Number()` would not
 	const number = MathTrunc(value as number);
 	if (!NumberIsFinite(number) || number < 0 || number > Number_MAX_SAFE_INTEGER) {
-		throw new TypeErrorConstructor("Provided value is outside the range of 'unsigned long long'");
+		throw new TypeError("Provided value is outside the range of 'unsigned long long'");
 	}
 	return number || 0;
 }

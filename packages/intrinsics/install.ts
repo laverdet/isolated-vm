@@ -1,7 +1,7 @@
 import { ArrayPrototype } from "./array.js";
-import { TypeErrorConstructor } from "./error.js";
+import { TypeError } from "./error.js";
 import { ObjectCreate, ObjectDefineProperties, ObjectDefineProperty, ObjectGetPrototypeOf, ObjectPrototype, ObjectSetPrototypeOf } from "./object.js";
-import { NumberConstructor, NumberIsSafeInteger, StringConstructor, SymbolSpecies } from "./primitive.js";
+import { Number, NumberIsSafeInteger, String, SymbolSpecies } from "./primitive.js";
 import { ReflectDefineProperty, ReflectGetOwnPropertyDescriptor, ReflectOwnKeys, ReflectSetPrototypeOf } from "./reflect.js";
 import { makeFreeFunction } from "./utility.js";
 
@@ -27,17 +27,17 @@ function isArrayPrototypeChain(target: unknown) {
 
 function checkIndexedPropertyKey(key: string | symbol) {
 	if (typeof key !== "symbol") {
-		const index = NumberConstructor(key);
-		if (index >= 0 && NumberIsSafeInteger(index) && StringConstructor(index) === key) {
-			throw new TypeErrorConstructor("Cannot define an indexed property on the array prototype chain");
+		const index = Number(key);
+		if (index >= 0 && NumberIsSafeInteger(index) && String(index) === key) {
+			throw new TypeError("Cannot define an indexed property on the array prototype chain");
 		}
 	}
 	return key;
 }
 
-function checkPrototypeTarget(target: unknown) {
+function checkPrototypeTarget<T>(target: T): T {
 	if (target === ArrayPrototype) {
-		throw new TypeErrorConstructor("Cannot set the prototype of Array.prototype");
+		throw new TypeError("Cannot set the prototype of Array.prototype");
 	}
 	return target;
 }
@@ -79,7 +79,7 @@ set(Object, "setPrototypeOf", (target: object, prototype: object | null) =>
 	ObjectSetPrototypeOf(checkPrototypeTarget(target), prototype));
 
 set(Reflect, "setPrototypeOf", (target: object, prototype: object | null) =>
-	ReflectSetPrototypeOf(checkPrototypeTarget(target) as object, prototype));
+	ReflectSetPrototypeOf(checkPrototypeTarget(target), prototype));
 
 ObjectDefineProperty(Object.prototype, "__proto__", {
 	configurable: true,

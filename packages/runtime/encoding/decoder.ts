@@ -1,6 +1,6 @@
 // https://encoding.spec.whatwg.org/#interface-textdecoder
 import type { AllowSharedBufferSource } from "isolated-vm:runtime";
-import { BooleanConstructor, TypeErrorConstructor, kEmptyObject } from "@isolated-vm/intrinsics";
+import { Boolean, TypeError, kEmptyObject } from "@isolated-vm/intrinsics";
 import { assertDictionary, defineInterface } from "@isolated-vm/runtime/webidl";
 import { StringReader } from "isolated-vm:runtime";
 
@@ -34,8 +34,8 @@ export class TextDecoder {
 		// https://encoding.spec.whatwg.org/#textdecoderoptions
 		assertDictionary(options);
 		const { fatal, ignoreBOM } = options ?? kEmptyObject;
-		this.#fatal = BooleanConstructor(fatal);
-		this.#ignoreBOM = BooleanConstructor(ignoreBOM);
+		this.#fatal = Boolean(fatal);
+		this.#ignoreBOM = Boolean(ignoreBOM);
 		// The runtime resolves the label, and throws a `RangeError` for an unknown one
 		this.#reader = new StringReader(labelString, this.#fatal, this.#ignoreBOM);
 	}
@@ -54,7 +54,7 @@ export class TextDecoder {
 		// The runtime rejects anything but a buffer source, and keeps the stream state
 		const output = reader.read(input as AllowSharedBufferSource, !stream);
 		if (output === undefined) {
-			throw new TypeErrorConstructor(`The encoded data was not valid for encoding ${reader.encoding}`);
+			throw new TypeError(`The encoded data was not valid for encoding ${reader.encoding}`);
 		}
 		return output;
 	}

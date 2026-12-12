@@ -1,1 +1,1 @@
-export const MathTrunc = Math.trunc;
+export const MathTrunc: typeof Math.trunc = Math.trunc;

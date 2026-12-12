@@ -1,2 +1,2 @@
-export const RangeErrorConstructor = RangeError;
-export const TypeErrorConstructor = TypeError;
+export const RangeError: RangeErrorConstructor = globalThis.RangeError;
+export const TypeError: TypeErrorConstructor = globalThis.TypeError;

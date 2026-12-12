@@ -1,6 +1,6 @@
-export const ReflectApply = Reflect.apply;
-export const ReflectDefineProperty = Reflect.defineProperty;
-export const ReflectDeleteProperty = Reflect.deleteProperty;
-export const ReflectGetOwnPropertyDescriptor = Reflect.getOwnPropertyDescriptor;
-export const ReflectOwnKeys = Reflect.ownKeys;
-export const ReflectSetPrototypeOf = Reflect.setPrototypeOf;
+export const ReflectApply: typeof Reflect.apply = Reflect.apply;
+export const ReflectDefineProperty: typeof Reflect.defineProperty = Reflect.defineProperty;
+export const ReflectDeleteProperty: typeof Reflect.deleteProperty = Reflect.deleteProperty;
+export const ReflectGetOwnPropertyDescriptor: typeof Reflect.getOwnPropertyDescriptor = Reflect.getOwnPropertyDescriptor;
+export const ReflectOwnKeys: typeof Reflect.ownKeys = Reflect.ownKeys;
+export const ReflectSetPrototypeOf: typeof Reflect.setPrototypeOf = Reflect.setPrototypeOf;
