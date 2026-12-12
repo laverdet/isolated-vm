@@ -1,14 +1,14 @@
 // https://streams.spec.whatwg.org/#ws-model
 /* eslint-disable @typescript-eslint/prefer-for-of -- `for-of` goes through the patchable array iterator */
+import type { QueuingStrategy, SizeAlgorithm } from "./queuing-strategy.js";
 import type { AbortSignal } from "@isolated-vm/runtime/dom/abort";
-import type { QueuingStrategy, SizeAlgorithm } from "@isolated-vm/runtime/streams/queuing-strategy";
 import type { Dictionary } from "@isolated-vm/runtime/webidl";
 import { ArrayPush, ArrayShift, PromiseConstructor, PromiseReject, PromiseResolve, PromiseWithResolvers, RangeErrorConstructor, ReflectApply, TypeErrorConstructor, kEmptyObject } from "@isolated-vm/intrinsics";
 import { createAbortSignal, signalAbort } from "@isolated-vm/runtime/dom/abort";
-import { QueuingStrategyInternal } from "@isolated-vm/runtime/streams/queuing-strategy";
-import { QueueWithSizes, markAsHandled, promiseTry, rejectedPromiseCapability, resolvedPromiseCapability } from "@isolated-vm/runtime/streams/utility";
 import { InternalParameter, assertCallbackFunction, assertObject, defineInterface, defineInternal, requireArguments } from "@isolated-vm/runtime/webidl";
 import { getPromiseInternal } from "isolated-vm:runtime";
+import { QueuingStrategyInternal } from "./queuing-strategy.js";
+import { QueueWithSizes, markAsHandled, promiseTry, rejectedPromiseCapability, resolvedPromiseCapability } from "./utility.js";
 
 type WritableStreamState = "writable" | "closed" | "erroring" | "errored";
 type StartAlgorithm = () => unknown;

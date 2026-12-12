@@ -1,12 +1,12 @@
 // https://url.spec.whatwg.org/#url-class
 /* eslint-disable @typescript-eslint/no-base-to-string, @typescript-eslint/restrict-template-expressions -- `USVString` is `ToString` made well-formed */
-import type { URLSearchParamsInternal } from "@isolated-vm/runtime/url/search-params";
+import type { URLSearchParamsInternal } from "./search-params.js";
 import type { URLComponent, URLRecord } from "isolated-vm:runtime";
 import { StringCharCodeAt, StringSlice, StringToWellFormed, TypeErrorConstructor } from "@isolated-vm/intrinsics";
-import { inFragmentPercentEncodeSet, inQueryPercentEncodeSet, inSpecialQueryPercentEncodeSet, percentEncode } from "@isolated-vm/runtime/url/percent-encode";
-import { URLSearchParams, parseFormUrlencoded } from "@isolated-vm/runtime/url/search-params";
 import { InternalParameter, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
 import { parseURL, updateURL } from "isolated-vm:runtime";
+import { inFragmentPercentEncodeSet, inQueryPercentEncodeSet, inSpecialQueryPercentEncodeSet, percentEncode } from "./percent-encode.js";
+import { URLSearchParams, parseFormUrlencoded } from "./search-params.js";
 
 const kSpace = 0x20;
 const kNumberSign = 0x23;

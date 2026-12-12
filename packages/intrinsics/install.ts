@@ -1,9 +1,9 @@
-import { ArrayPrototype } from "@isolated-vm/intrinsics/array";
-import { TypeErrorConstructor } from "@isolated-vm/intrinsics/error";
-import { ObjectCreate, ObjectDefineProperties, ObjectDefineProperty, ObjectGetPrototypeOf, ObjectPrototype, ObjectSetPrototypeOf } from "@isolated-vm/intrinsics/object";
-import { NumberConstructor, NumberIsSafeInteger, StringConstructor, SymbolSpecies } from "@isolated-vm/intrinsics/primitive";
-import { ReflectDefineProperty, ReflectGetOwnPropertyDescriptor, ReflectOwnKeys, ReflectSetPrototypeOf } from "@isolated-vm/intrinsics/reflect";
-import { makeFreeFunction } from "@isolated-vm/intrinsics/utility";
+import { ArrayPrototype } from "./array.js";
+import { TypeErrorConstructor } from "./error.js";
+import { ObjectCreate, ObjectDefineProperties, ObjectDefineProperty, ObjectGetPrototypeOf, ObjectPrototype, ObjectSetPrototypeOf } from "./object.js";
+import { NumberConstructor, NumberIsSafeInteger, StringConstructor, SymbolSpecies } from "./primitive.js";
+import { ReflectDefineProperty, ReflectGetOwnPropertyDescriptor, ReflectOwnKeys, ReflectSetPrototypeOf } from "./reflect.js";
+import { makeFreeFunction } from "./utility.js";
 
 type DefineGetter = (this: object, name: PropertyKey, value: unknown) => void;
 type DefineSetter = (this: object, name: PropertyKey, value: unknown) => void;

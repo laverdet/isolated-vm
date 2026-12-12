@@ -1,6 +1,8 @@
 import type { AbstractModule, CompilerAgent, Module, Realm } from "@isolated-vm/experimental";
 import * as fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { resolve } from "@loaderkit/resolve/esm";
+import { defaultAsyncFileSystem } from "@loaderkit/resolve/fs";
 import { mappedComparator, selectKey, stringComparator } from "./comparator.js";
 
 export type Linker = Module.Linker;
@@ -48,9 +50,14 @@ export function makeCompositeLinker(...linkers: Linker[]): Linker {
 }
 
 /** Compiles & links modules from the file system. */
-export function makeLocalFileSystemLinker(meta: ImportMeta): Linker {
+export function makeLocalFileSystemLinker(parentURL: string): Linker {
+	const parent = new URL(parentURL);
 	return {
-		resolver: specifier => meta.resolve(specifier),
+		resolver: async (specifier, referrer) => {
+			const referrerURL = referrer === undefined ? parent : new URL(referrer);
+			const { url } = await resolve(defaultAsyncFileSystem, specifier, referrerURL);
+			return url.href;
+		},
 		loader: makeCachedLoader(fileSystemLoader),
 	};
 }

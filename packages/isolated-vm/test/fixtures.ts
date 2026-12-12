@@ -99,7 +99,7 @@ export class TestAgent implements AsyncDisposable {
 			makeStaticLinker({ "isolated-vm:runtime": expect(await agent.instantiateRuntime()) }),
 		];
 		if (packages) {
-			linkers.push(makeLocalFileSystemLinker(packages));
+			linkers.push(makeLocalFileSystemLinker(packages.url));
 		}
 		const linker = makeCompositeLinker(...linkers);
 		const rt = expectComplete(await agent.compileModule(`

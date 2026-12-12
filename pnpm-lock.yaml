@@ -107,6 +107,10 @@ importers:
         version: 'link:'
 
   packages/isolated-vm:
+    dependencies:
+      '@loaderkit/resolve':
+        specifier: ^1.0.7
+        version: 1.0.7
     devDependencies:
       '@auto_js/js':
         specifier: workspace:^
@@ -271,6 +275,9 @@ packages:
     peerDependenciesMeta:
       '@types/node':
         optional: true
+
+  '@loaderkit/resolve@1.0.7':
+    resolution: {integrity: sha512-+aKYfir2rtx8dJgKEDJvaMKFcLvPhV5Ph0LdRg0GntUvHpa28syhpEKQ4b3ds9JnuuhsiICDnpFfz7uLMrhaiw==}
 
   '@manypkg/find-root@1.1.0':
     resolution: {integrity: sha512-mki5uBvhHzO8kYYix/WRy2WX8S3B5wdVSc9D6KcU5lQNglP2yt58/VfLuAK49glRXChosY8ap2oJ1qgma3GUVA==}
@@ -1764,6 +1771,8 @@ snapshots:
       iconv-lite: 0.7.2
     optionalDependencies:
       '@types/node': 26.0.1
+
+  '@loaderkit/resolve@1.0.7': {}
 
   '@manypkg/find-root@1.1.0':
     dependencies:
