@@ -144,8 +144,24 @@ declare module "isolated-vm:runtime" {
 	/** Fetch settled state and value. */
 	export function getPromiseInternal<Type>(promise: Promise<Type>): [ true, Type ] | [ false, unknown ] | undefined;
 
+	/** Own enumerable string & symbol keys of `object`, except array indices. Traps run for a proxy. */
+	export function getOwnNonIndexProperties(object: object): (string | symbol)[];
+
+	/**
+	 * Target and handler of a proxy, without invoking any traps. Both are `null` for a revoked proxy.
+	 * `undefined` if `value` is not a proxy.
+	 */
+	export function getProxyDetails(value: unknown): [ target: object | null, handler: object | null ] | undefined;
+
 	/** Runs the basic URL parser on `input` against `base`. `undefined` is failure. */
 	export function parseURL(input: string, base?: string): URLRecord | undefined;
+
+	/**
+	 * Entries of a `Map`, `Set`, `WeakMap`, `WeakSet`, or their iterators, without invoking any user
+	 * code. Key-value entries are flattened: `[ key, value, key, value, ... ]`. `undefined` if `value`
+	 * is none of those.
+	 */
+	export function previewEntries(value: unknown): [ entries: unknown[], isKeyValue: boolean ] | undefined;
 
 	/**
 	 * Sets the function which is invoked at the end of the task for each promise created in this realm

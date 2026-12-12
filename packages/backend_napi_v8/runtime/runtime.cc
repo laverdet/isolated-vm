@@ -55,6 +55,40 @@ auto get_promise_internal(js::iv8::context_lock_witness lock, js::forward<v8::Lo
 	std::unreachable();
 }
 
+// `getOwnNonIndexProperties`
+auto get_own_non_index_properties(js::iv8::context_lock_witness lock, js::forward<v8::Local<v8::Object>> object) -> js::forward<v8::Local<v8::Value>> {
+	auto names = js::iv8::unmaybe((*object)->GetPropertyNames(
+		lock.context(),
+		v8::KeyCollectionMode::kOwnOnly,
+		v8::PropertyFilter::ONLY_ENUMERABLE,
+		v8::IndexFilter::kSkipIndices,
+		v8::KeyConversionMode::kConvertToString
+	));
+	return js::forward{names.As<v8::Value>()};
+}
+
+// `getProxyDetails`
+auto get_proxy_details(js::iv8::context_lock_witness lock, js::forward<v8::Local<v8::Value>> value) -> js::forward<v8::Local<v8::Value>> {
+	if ((*value)->IsProxy()) {
+		auto proxy = (*value).As<v8::Proxy>();
+		return js::forward{js::transfer_in<v8::Local<v8::Value>>(std::tuple{js::forward{proxy->GetTarget()}, js::forward{proxy->GetHandler()}}, lock)};
+	} else {
+		return js::forward{js::transfer_in<v8::Local<v8::Value>>(js::undefined{}, lock)};
+	}
+}
+
+// `previewEntries`
+auto preview_entries(js::iv8::context_lock_witness lock, js::forward<v8::Local<v8::Value>> value) -> js::forward<v8::Local<v8::Value>> {
+	if ((*value)->IsObject()) {
+		auto is_key_value = false;
+		auto entries = v8::Local<v8::Array>{};
+		if ((*value).As<v8::Object>()->PreviewEntries(&is_key_value).ToLocal(&entries)) {
+			return js::forward{js::transfer_in<v8::Local<v8::Value>>(std::tuple{js::forward{entries.As<v8::Value>()}, is_key_value}, lock)};
+		}
+	}
+	return js::forward{js::transfer_in<v8::Local<v8::Value>>(js::undefined{}, lock)};
+}
+
 // `transfer`
 auto transfer(
 	const realm_scope& lock,
@@ -124,7 +158,10 @@ constexpr auto runtime_module_interface = js::tagged_tuple{
 	std::pair{util::str<"clockTime">, js::free_function{std::cw<&clock_time>}},
 	std::pair{util::str<"enqueueMicrotask">, js::free_function{std::cw<&enqueue_microtask>}},
 	std::pair{util::str<"getPromiseInternal">, js::free_function{std::cw<&get_promise_internal>}},
+	std::pair{util::str<"getOwnNonIndexProperties">, js::free_function{std::cw<&get_own_non_index_properties>}},
+	std::pair{util::str<"getProxyDetails">, js::free_function{std::cw<&get_proxy_details>}},
 	std::pair{util::str<"parseURL">, js::free_function{std::cw<&parse_url>}},
+	std::pair{util::str<"previewEntries">, js::free_function{std::cw<&preview_entries>}},
 	std::pair{util::str<"setUnhandledPromiseRejectionHandler">, js::free_function{std::cw<&unhandled_rejection_handler::set>}},
 	std::pair{util::str<"steadyClockTime">, js::free_function{std::cw<&steady_clock_time>}},
 	std::pair{util::str<"transfer">, js::free_function{std::cw<&transfer>}},

@@ -213,6 +213,9 @@ using v8::PromiseRejectCallback;
 using v8::PromiseRejectEvent;
 using v8::PromiseRejectMessage;
 
+// v8-proxy.h
+using v8::Proxy;
+
 // v8-sandbox.h
 using v8::CppHeapPointerTag;
 
