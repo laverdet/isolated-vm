@@ -5,6 +5,19 @@ import :isolated.snapshot;
 
 namespace js::iv8::isolated {
 
+// `SharedArrayBuffer` is not available in snapshot realms, I'm assuming because we can't be
+// guaranteed the reviving realm will support SAB. This is workaround which installs SAB in a warmup
+// context only by picking the constructor out from an instance. See also:
+// `InitializeExperimentalGlobal` (in v8).
+auto install_shared_array_buffer(context_lock_witness lock) -> void {
+	auto context = lock.context();
+	auto key = js::transfer_in_strict<v8::Local<v8::String>>(util::str<"SharedArrayBuffer">, lock);
+	auto constructor_key = js::transfer_in_strict<v8::Local<v8::String>>(util::str<"constructor">, lock);
+	auto instance = v8::SharedArrayBuffer::New(lock.isolate(), 0);
+	auto constructor = unmaybe(instance->Get(context, constructor_key));
+	unmaybe(context->Global()->DefineOwnProperty(context, key, constructor, v8::PropertyAttribute::DontEnum));
+}
+
 // `snapshot_blob`
 struct snapshot_blob::preamble {
 		std::uint64_t magic;
@@ -145,7 +158,11 @@ snapshot_agent::snapshot_agent(isolated::external_references references, std::op
 	creator_.emplace(isolate_.get(), params);
 	auto lock = witness();
 	auto handle_scope = v8::HandleScope{lock.isolate()};
-	context_.Reset(lock.isolate(), v8::Context::New(lock.isolate()));
+	auto context = v8::Context::New(lock.isolate());
+	if (cold_) {
+		context_scope_operation(lock, context, install_shared_array_buffer);
+	}
+	context_.Reset(lock.isolate(), context);
 }
 
 snapshot_agent::~snapshot_agent() {

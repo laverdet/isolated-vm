@@ -223,6 +223,32 @@ await test("runtime objects cannot be snapshotted", async () => {
 	await Agent.createSnapshot({ entrypoints: [ "snapshot:runtime" ], linker });
 });
 
+await test("SharedArrayBuffer in a warmup", async () => {
+	const linker = makeLinker({
+		"snapshot:shared": "export const shared = new SharedArrayBuffer(8);",
+		"warmup:shared": `
+			import { fibonacci } from "snapshot:lazy";
+			const shared = new SharedArrayBuffer(16, { maxByteLength: 32 });
+			const view = new Int32Array(shared);
+			Atomics.add(view, 0, fibonacci(10));
+			shared.grow(32);
+			globalThis.shared = shared;`,
+	});
+	// v8 leaves `SharedArrayBuffer` out of a serializer's context, so the entrypoints can't use it
+	await assert.rejects(
+		Agent.createSnapshot({ entrypoints: [ "snapshot:shared" ], linker }),
+		{ message: "SharedArrayBuffer is not defined" });
+	// The warmup context is discarded, so it has it
+	const entrypoints = [ "snapshot:lazy" ];
+	const payload = await Agent.createSnapshot({ entrypoints, linker, warmup: [ "warmup:shared" ] });
+	await using agent = await Agent.create({ snapshot: { payload } });
+	const realm = expect(await agent.createRealm());
+	assert.deepEqual(await evaluateResult(agent, realm, `
+		const view = new Int32Array(new SharedArrayBuffer(4));
+		Atomics.store(view, 0, 1);
+		globalThis.result = { warm: globalThis.shared, value: view[0] };`), { warm: undefined, value: 1 });
+});
+
 await test("warmup keeps compiled functions and discards everything else", async () => {
 	const linker = makeLinker({
 		"warmup:idle": 'import "snapshot:lazy";',

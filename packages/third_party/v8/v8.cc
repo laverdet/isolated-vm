@@ -181,6 +181,7 @@ using v8::IndexFilter;
 using v8::KeyCollectionMode;
 using v8::KeyConversionMode;
 using v8::Object;
+using v8::PropertyAttribute;
 using v8::PropertyFilter;
 
 // v8-persistent-handle.h
