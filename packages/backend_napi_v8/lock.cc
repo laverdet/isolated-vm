@@ -19,4 +19,9 @@ export auto invoke_completion_scope(const auto& lock, const auto& operation) {
 	return result;
 }
 
+export auto perform_microtask_checkpoint(js::iv8::isolate_lock_witness lock) -> void {
+	auto allow_js = v8::Isolate::AllowJavascriptExecutionScope{lock.isolate()};
+	lock.isolate()->PerformMicrotaskCheckpoint();
+}
+
 } // namespace backend_napi_v8

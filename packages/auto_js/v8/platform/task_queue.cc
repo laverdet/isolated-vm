@@ -74,9 +74,6 @@ class delayed_task_queue : public util::mutable_priority_queue<delayed_entry<Tas
 
 		[[nodiscard]] auto timeout() const -> clock_type::time_point;
 		auto flush(auto& receiver, clock_type::time_point timeout) -> clock_type::time_point;
-
-	private:
-		queue_type tasks_;
 };
 
 // ---
@@ -84,16 +81,16 @@ class delayed_task_queue : public util::mutable_priority_queue<delayed_entry<Tas
 // `delayed_task_queue`
 template <class Task>
 auto delayed_task_queue<Task>::timeout() const -> clock_type::time_point {
-	return tasks_.empty() ? steady_clock::time_point::max() : tasks_.top().timeout;
+	return this->empty() ? steady_clock::time_point::max() : this->top().timeout;
 }
 
 template <class Entry>
 auto delayed_task_queue<Entry>::flush(auto& receiver, clock_type::time_point timeout) -> clock_type::time_point {
-	while (!tasks_.empty()) {
-		auto& top = tasks_.top();
+	while (!this->empty()) {
+		auto& top = this->top();
 		if (top <= timeout) {
 			receiver.emplace(std::move(top));
-			tasks_.pop();
+			this->pop();
 		} else {
 			return top.timeout;
 		}

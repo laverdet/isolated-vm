@@ -175,6 +175,7 @@ using v8::ScriptOriginOptions;
 
 // v8-microtask.h
 using v8::MicrotasksCompletedCallbackWithData;
+using v8::MicrotasksPolicy;
 
 // v8-object.h
 using v8::IndexFilter;

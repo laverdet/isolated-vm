@@ -54,26 +54,22 @@ auto module_handle::evaluate(const environment::lock& lock, realm_handle* realm,
 			auto resolver,
 			auto on_evaluated
 		) -> void {
-			// `true` for a synchronous graph, `undefined` for an asynchronous graph, whose outcome
-			// `onEvaluated` reports
-			using result_type = std::expected<std::optional<bool>, js::error_value>;
-			auto result = realm_scope_operation(agent, realm, [ & ](const realm_scope& realm) -> auto {
+			realm_scope_operation(agent, realm, [ & ](const realm_scope& realm) -> void {
 				auto frame = zone_frame{realm, timeout};
-				return invoke_completion_scope(realm, [ & ] -> result_type {
-					return iv8::recovery_frame::invoke([ & ] -> result_type {
-						auto completion = module_record->deref(realm)->evaluate(realm, std::move(on_evaluated));
-						if (completion) {
-							return std::move(*completion).transform([](js::undefined /*nothing*/) -> std::optional<bool> { return true; });
+				iv8::recovery_frame::invoke([ & ] -> void {
+					auto maybe_result = invoke_completion_scope(realm, [ & ] -> std::optional<bool> {
+						if (module_record->deref(realm)->evaluate(realm, std::move(on_evaluated))) {
+							return true;
 						} else {
-							return result_type{std::in_place, std::nullopt};
+							return std::nullopt;
 						}
 					});
+					if (maybe_result) {
+						resolver.resolve(make_completion_record(std::move(*maybe_result)));
+						perform_microtask_checkpoint(realm);
+					}
 				});
 			});
-			if (result) {
-				auto expected = std::move(*result).and_then([](auto result) -> auto { return result; });
-				resolver.resolve(make_completion_record(std::move(expected)));
-			}
 		},
 		std::move(resolver),
 		std::move(on_evaluated)

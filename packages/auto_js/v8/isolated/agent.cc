@@ -109,6 +109,7 @@ agent_host::agent_host(
 	auto& scheduler = storage_->foreground_runner().scheduler();
 	scheduler.initialize(isolate);
 	isolate->SetCaptureStackTraceForUncaughtExceptions(true);
+	isolate->SetMicrotasksPolicy(v8::MicrotasksPolicy::kExplicit);
 	isolate->SetFatalErrorHandler(recovery_frame::fatal_callback);
 	memory_policy_->initialize(executor_);
 }

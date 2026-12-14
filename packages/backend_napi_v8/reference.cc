@@ -244,11 +244,11 @@ auto reference_handle::invoke(const environment::lock& lock, js::forward<js::nap
 				auto resolver,
 				js::values_vector_t params
 			) -> void {
-				auto maybe_result = realm_scope_operation(agent_lock, realm, [ & ](const realm_scope& lock) -> auto {
+				realm_scope_operation(agent_lock, realm, [ & ](const realm_scope& lock) -> void {
 					auto frame = zone_frame{lock, timeout};
-					return invoke_completion_scope(lock, [ & ] -> js::value_t {
-						auto fn = value->deref(lock).As<iv8::Function>();
-						return iv8::recovery_frame::invoke([ & ] -> auto {
+					iv8::recovery_frame::invoke([ & ] -> void {
+						auto maybe_result = invoke_completion_scope(lock, [ & ] -> js::value_t {
+							auto fn = value->deref(lock).As<iv8::Function>();
 							auto argv = js::transfer_in_strict<std::vector<v8::Local<v8::Value>>>(std::move(params), lock, accept_references);
 							auto result = fn->invoke(lock, std::span{argv});
 							if (auto* record = transfer_record::match(result)) {
@@ -257,11 +257,12 @@ auto reference_handle::invoke(const environment::lock& lock, js::forward<js::nap
 								return transfer_from_runtime<js::value_t>(lock, result);
 							}
 						});
+						if (maybe_result) {
+							resolver(make_completion_record(std::move(*maybe_result)));
+							perform_microtask_checkpoint(lock);
+						}
 					});
 				});
-				if (maybe_result) {
-					resolver(make_completion_record(std::move(*maybe_result)));
-				}
 			},
 			std::move(resolver),
 			std::move(params)

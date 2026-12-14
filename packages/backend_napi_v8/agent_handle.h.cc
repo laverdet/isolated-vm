@@ -3,7 +3,6 @@ import :lock;
 import :runtime;
 import :zone;
 import std;
-import util;
 import v8_js;
 using namespace std::string_view_literals;
 
@@ -44,23 +43,14 @@ class agent_environment : public js::iv8::class_template_references<runtime_clas
 // Internal handle which eventually holds a weak reference to the isolate
 using agent_handle = js::iv8::isolated::agent_handle_of<agent_environment>;
 
-// Wrapper for 'context_scope_operation' which also saves the shared context remote
-// TODO: The plain implementation
-constexpr auto shared_realm_remote = [] -> auto& {
-	thread_local const js::iv8::shared_remote<v8::Context>* shared_realm_remote{};
-	return shared_realm_remote;
-};
-
+// `context_scope_operation` for a realm held by remote
 auto realm_scope_operation(const agent_lock& lock, const js::iv8::shared_remote<v8::Context>& realm, auto operation) -> decltype(auto) {
-	auto scope_realm = util::scope_stack{shared_realm_remote(), &realm};
 	return context_scope_operation(lock, realm->deref(lock), std::move(operation));
 }
 
-auto get_context_shared_remote(const realm_scope& /*lock*/) -> const js::iv8::shared_remote<v8::Context>& {
-	if (shared_realm_remote() == nullptr) {
-		throw std::logic_error{"No current realm"};
-	}
-	return *shared_realm_remote();
+// TODO: Creates a ton of shared remotes
+auto get_context_shared_remote(const realm_scope& lock) -> js::iv8::shared_remote<v8::Context> {
+	return js::iv8::make_shared_remote(lock, lock.context());
 }
 
 } // namespace backend_napi_v8

@@ -197,11 +197,8 @@ class capability_function_handle::async_binding::result : util::non_moveable {
 					value_type value
 				) -> void {
 					realm_scope_operation(agent_lock, realm, [ & ](const realm_scope& lock) -> void {
-						// Reactions run in the microtask checkpoint which follows, and report their own errors
-						std::ignore = invoke_completion_scope(lock, [ & ] -> void {
-							js::iv8::recovery_frame::invoke([ & ] -> void {
-								// The checkpoint is skipped unless JS is allowed
-								auto allow_js = v8::Isolate::AllowJavascriptExecutionScope{lock.isolate()};
+						js::iv8::recovery_frame::invoke([ & ] -> void {
+							invoke_completion_scope(lock, [ & ] -> void {
 								auto local = resolver->deref(lock);
 								if (value) {
 									auto result = js::transfer_in_strict<v8::Local<v8::Value>>(*std::move(value), lock, accept_references);
@@ -210,6 +207,7 @@ class capability_function_handle::async_binding::result : util::non_moveable {
 									auto reason = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value).error(), lock);
 									js::iv8::unmaybe(local->Reject(lock.context(), reason));
 								}
+								perform_microtask_checkpoint(lock);
 							});
 						});
 					});

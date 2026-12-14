@@ -88,6 +88,17 @@ await test("onEvaluated with synchronous module", async () => {
 	assert.deepEqual(onEvaluated.mock.calls.map(call => call.arguments), [ [ null ] ]);
 });
 
+await test("onEvaluated with synchronous throw", async () => {
+	await using vm = await TestAgent.create();
+	const module = expectComplete(await vm.agent.compileModule('throw new Error("wow");'));
+	await module.link(vm.realm, vm.linker);
+	const onEvaluated = mock.fn<(error: unknown) => void>();
+	const error = expectThrow(await module.evaluate(vm.realm, { onEvaluated })) as Error;
+	assert.equal(error.message, "wow");
+	assert.equal(onEvaluated.mock.callCount(), 1);
+	assert.equal((onEvaluated.mock.calls[0]?.arguments[0] as Error).message, "wow");
+});
+
 await test("onEvaluated with top-level await", async () => {
 	await using vm = await TestAgent.create();
 	const module = expectComplete(await vm.agent.compileModule(`

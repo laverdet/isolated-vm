@@ -245,16 +245,13 @@ auto snapshot_agent::finish(snapshot_agent::finish_params params) -> std::expect
 				.payload = std::move(params.payload),
 			};
 			auto roots = std::vector{std::from_range, params.entrypoints | std::views::values | std::views::transform(deref)};
-			auto result = invoke_externalized_error_scope(lock, [ & ] -> expected_type {
+			auto result = invoke_externalized_error_scope(lock, [ & ] -> void {
 				for (auto module : roots) {
 					module->link(lock, link_record);
 				}
 				for (auto module : roots) {
-					auto completion = module->evaluate(lock);
-					if (!completion) {
+					if (!module->evaluate(lock)) {
 						throw js::type_error{u"Snapshot module is async"};
-					} else if (!*completion) {
-						return expected_type{std::unexpect, std::move(*completion).error()};
 					}
 				}
 				if (!cold_) {
@@ -286,9 +283,8 @@ auto snapshot_agent::finish(snapshot_agent::finish_params params) -> std::expect
 					};
 					snapshot_blob::add_modules(lock, *creator_, modules);
 				}
-				return {};
 			});
-			return std::move(result).value().and_then([](expected_type result) -> expected_type { return result; });
+			return std::move(result).value();
 		});
 		// Clear globals before snapshotting
 		remote_handle_list_.clear(lock);

@@ -23,6 +23,7 @@ export class fatal_error : public std::exception {
 };
 
 // v8 fatal handler
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
 export class recovery_frame : util::non_moveable {
 	public:
 		static auto fatal_callback(const char* location, const char* message) -> void;
@@ -33,6 +34,7 @@ export class recovery_frame : util::non_moveable {
 		static auto stop(std::invocable auto operation) -> decltype(auto);
 
 	private:
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
 		recovery_frame() = default;
 
 		[[noreturn]] static auto throw_jump() -> void;
@@ -40,7 +42,7 @@ export class recovery_frame : util::non_moveable {
 		[[noreturn]] auto throw_rethrow() -> void;
 
 		inline static thread_local recovery_frame* current_ = nullptr;
-		std::jmp_buf buffer_{};
+		std::jmp_buf buffer_;
 		std::optional<fatal_error> error_;
 		util::scope_stack<recovery_frame*> scope_{current_, this};
 };

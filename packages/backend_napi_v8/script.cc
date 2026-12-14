@@ -60,18 +60,19 @@ auto script_handle::run(const environment::lock& lock, realm_handle* realm, run_
 			const agent_handle::lock& lock,
 			auto resolver
 		) -> void {
-			auto result = realm_scope_operation(lock, realm, [ & ](const realm_scope& realm) -> auto {
+			realm_scope_operation(lock, realm, [ & ](const realm_scope& realm) -> void {
 				auto frame = zone_frame{realm, options.timeout};
-				return invoke_completion_scope(realm, [ & ] -> auto {
-					return iv8::recovery_frame::invoke([ & ] -> auto {
-						auto value = script_remote->deref(lock)->run(realm);
-						return transfer_from_runtime<js::value_t>(realm, value);
+				iv8::recovery_frame::invoke([ & ] -> void {
+					auto maybe_result = invoke_completion_scope(realm, [ & ] -> auto {
+						auto result = script_remote->deref(lock)->run(realm);
+						return transfer_from_runtime<js::value_t>(realm, result);
 					});
+					if (maybe_result) {
+						resolver(make_completion_record(std::move(*maybe_result)));
+						perform_microtask_checkpoint(realm);
+					}
 				});
 			});
-			if (result) {
-				resolver(make_completion_record(std::move(*result)));
-			}
 		},
 		std::move(resolver)
 	);

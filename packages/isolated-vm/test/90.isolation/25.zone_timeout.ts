@@ -69,9 +69,12 @@ await test("budget can be replaced or adjusted while live", async () => {
 await test("timeout paused during sync capability inside a reaction", async () => {
 	const wait = () => new Promise<void>(resolve => { setTimeout(resolve, 100); });
 	await using vm = await TestAgent.create({ capabilities: { wait: { default: Capability.sync(wait) } } });
-	await vm.unsafeModule({ prelude: 'import wait from "test:wait";', timeout: 50 }, () => {
-		void promiseFor("resume").then(() => { void wait(); Object.assign(globalThis, { done: true }); });
+	// The continuation after `await` is a reaction under the module's budget
+	const evaluated = vm.unsafeModule({ prelude: 'import wait from "test:wait";', timeout: 50 }, async () => {
+		await promiseFor("resume");
+		void wait();
+		return true;
 	});
 	await vm.withResolvers("resume").resolve();
-	assert.strictEqual(await vm.copy("done"), true);
+	assert.strictEqual(await evaluated, true);
 });
