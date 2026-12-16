@@ -11,14 +11,14 @@ namespace js::iv8::platform {
 using priority_numeric_type = std::underlying_type_t<v8::TaskPriority>;
 
 constexpr auto priority_numeric_from(v8::TaskPriority priority) -> priority_numeric_type {
-	return static_cast<priority_numeric_type>(v8::TaskPriority::kMaxPriority) - static_cast<priority_numeric_type>(priority);
+	return std::to_underlying(v8::TaskPriority::kMaxPriority) - std::to_underlying(priority);
 }
 
 constexpr auto priority_enum_from(priority_numeric_type priority) -> v8::TaskPriority {
-	return static_cast<v8::TaskPriority>(static_cast<priority_numeric_type>(v8::TaskPriority::kMaxPriority) - priority);
+	return static_cast<v8::TaskPriority>(std::to_underlying(v8::TaskPriority::kMaxPriority) - priority);
 }
 
-constexpr auto priority_count = static_cast<priority_numeric_type>(v8::TaskPriority::kMaxPriority) + 1;
+constexpr auto priority_count = std::to_underlying(v8::TaskPriority::kMaxPriority) + 1;
 
 // Boolean nestability enum sugar
 enum class nestability : bool {
