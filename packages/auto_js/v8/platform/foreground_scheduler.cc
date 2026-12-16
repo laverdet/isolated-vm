@@ -130,7 +130,6 @@ auto foreground_scheduler<Queue>::run(auto& lock, runner_thread& thread, util::i
 					isolate->SetStackLimit(util::thread_stack_bounds::get().low + reserved_native_stack_size);
 					task(token);
 					if (!token.stop_requested()) {
-						auto allow_js = v8::Isolate::AllowJavascriptExecutionScope{isolate};
 						isolate->PerformMicrotaskCheckpoint();
 					}
 				});

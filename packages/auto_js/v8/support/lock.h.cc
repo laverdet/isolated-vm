@@ -108,8 +108,7 @@ export class isolate_destructor_lock : public isolate_lock_witness {
 		v8::Isolate::Scope isolate_scope_;
 };
 
-// Performs a full isolate lock which may allocate handles. JavaScript execution is disallowed by
-// default and must be explicitly allowed by the operation which runs it.
+// Performs a full isolate lock which may allocate handles
 export class isolate_execution_lock : public isolate_destructor_lock {
 	public:
 		explicit isolate_execution_lock(v8::Isolate* isolate);
@@ -120,7 +119,16 @@ export class isolate_execution_lock : public isolate_destructor_lock {
 
 	private:
 		v8::HandleScope handle_scope_;
-		v8::Isolate::DisallowJavascriptExecutionScope disallow_js_;
+};
+
+// Disallow JavaScript execution within the isolate
+export class isolate_throw_js_scope {
+	public:
+		explicit isolate_throw_js_scope(isolate_lock_witness lock) :
+				scope_{lock.isolate(), v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE} {}
+
+	private:
+		v8::Isolate::DisallowJavascriptExecutionScope scope_;
 };
 
 // Exit isolate, re-enter on destruction

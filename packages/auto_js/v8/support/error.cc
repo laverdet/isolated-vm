@@ -30,7 +30,7 @@ auto externalize_caught_error(context_lock_witness lock, const v8::TryCatch& try
 // not allowed to run, and anything which fails is left empty.
 auto externalize_caught_error(context_lock_witness lock, v8::Local<v8::Value> value) -> js::error_value {
 	auto* isolate = lock.isolate();
-	const auto disallow_js = v8::Isolate::DisallowJavascriptExecutionScope{isolate, v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE};
+	auto disallow_js = isolate_throw_js_scope{lock};
 	const auto try_catch = v8::TryCatch{isolate};
 	if (value->IsObject()) {
 		auto object = value.As<v8::Object>();

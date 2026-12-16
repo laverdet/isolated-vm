@@ -2,6 +2,7 @@ export module v8_js:callback;
 export import :callback_storage;
 import :callback_info;
 import :error;
+import :lock;
 import :object;
 import :wrappable;
 import auto_js;
@@ -32,8 +33,7 @@ constexpr auto make_free_function_with_try_catch =
 	using callback_type = decltype(callback);
 	auto bound_function = util::bind{
 		[](callback_type& callback, Lock lock, const v8::FunctionCallbackInfo<v8::Value>& info) noexcept(Nx) -> void {
-			auto disallow_js =
-				v8::Isolate::DisallowJavascriptExecutionScope{lock.isolate(), v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE};
+			auto disallow_js = isolate_throw_js_scope{lock};
 			invoke_internal_error_scope(lock, [ & ] -> void {
 				auto run = [ & ] -> decltype(auto) {
 					return std::apply(
@@ -68,8 +68,7 @@ constexpr auto make_free_function_noexcept =
 	using callback_type = decltype(callback);
 	auto bound_function = util::bind{
 		[](callback_type& callback, Lock lock, const v8::FunctionCallbackInfo<v8::Value>& /*info*/) noexcept -> void {
-			auto disallow_js =
-				v8::Isolate::DisallowJavascriptExecutionScope{lock.isolate(), v8::Isolate::DisallowJavascriptExecutionScope::CRASH_ON_FAILURE};
+			auto disallow_js = isolate_throw_js_scope{lock};
 			return js::transfer_in_strict<v8::Local<v8::Value>>(util::invoke_regular(callback, lock).value_or(undefined{}), lock);
 		},
 		std::move(callback),
@@ -98,8 +97,7 @@ constexpr auto make_constructor_function_with_try_catch =
 	using callback_type = decltype(callback);
 	auto bound_function = util::bind{
 		[](callback_type& callback, Lock lock, const v8::FunctionCallbackInfo<v8::Value>& info) noexcept(Nx) -> void {
-			auto disallow_js =
-				v8::Isolate::DisallowJavascriptExecutionScope{lock.isolate(), v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE};
+			auto disallow_js = isolate_throw_js_scope{lock};
 			invoke_internal_error_scope(lock, [ & ] -> void {
 				if (!info.IsConstructCall()) {
 					throw js::type_error{u"Class constructor cannot be invoked without 'new'"};
@@ -180,8 +178,7 @@ constexpr auto make_member_function_with_try_catch =
 	using callback_type = decltype(callback);
 	auto bound_function = util::bind{
 		[](callback_type& callback, Lock lock, const v8::FunctionCallbackInfo<v8::Value>& info) noexcept(Nx) -> void {
-			auto disallow_js =
-				v8::Isolate::DisallowJavascriptExecutionScope{lock.isolate(), v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE};
+			auto disallow_js = isolate_throw_js_scope{lock};
 			invoke_internal_error_scope(lock, [ & ] -> void {
 				auto* that = wrappable_of<Type>::unwrap(lock, info.This());
 				if (that == nullptr) {

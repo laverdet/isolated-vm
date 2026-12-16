@@ -211,6 +211,7 @@ auto agent_handle_of<Type>::schedule(Task task, Args... args) const -> void {
 		scheduler.schedule_client_task(
 			[](util::inplace_stop_token /*stop_token*/, const auto& host, const auto& task, auto&&... args) -> void {
 				auto isolate_lock = isolate_lock_witness::make_witness(host->executor().isolate());
+				auto disallow_js = iv8::isolate_throw_js_scope{isolate_lock};
 				auto allocator_scope = iv8::transfer_allocator::scope{host->transfer_allocator()};
 				try {
 					task(lock{isolate_lock, static_cast<agent_host_of<Type>&>(*host)}, std::forward<decltype(args)>(args)...);
@@ -230,6 +231,7 @@ auto agent_handle_of<Type>::try_lock(const std::invocable<lock> auto& task) cons
 	using value_type = std::expected<std::invoke_result_t<decltype(task), lock>, bool>;
 	if (auto host = lock_host()) {
 		if (auto isolate_lock = isolate_execution_lock::try_lock(host->executor().isolate())) {
+			auto disallow_js = iv8::isolate_throw_js_scope{*isolate_lock};
 			auto allocator_scope = iv8::transfer_allocator::scope{host->transfer_allocator()};
 			auto agent_lock = lock{*isolate_lock, static_cast<agent_host_of<Type>&>(*host)};
 			auto [... result ] = util::invoke_elide_pack(task, std::cref(agent_lock));
