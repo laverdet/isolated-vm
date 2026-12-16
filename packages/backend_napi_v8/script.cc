@@ -31,11 +31,10 @@ auto script_handle::compile_script(const environment::lock& lock, agent_handle& 
 			compile_script_options options
 		) -> void {
 			auto origin = std::move(options).origin.value_or(js::iv8::source_origin{});
-			auto maybe_script = context_scope_operation(agent, agent->scratch_context(), [ & ](const realm_scope& lock) -> auto {
-				return invoke_completion_scope(lock, [ & ] -> script_handle {
-					auto script = iv8::unmaybe(js::iv8::script::compile(util::slice(lock), std::move(code_string), std::move(origin)));
-					return script_handle{make_shared_remote(lock, script)};
-				});
+			auto realm_lock = js::iv8::context_managed_lock{agent, agent->scratch_context()};
+			auto maybe_script = invoke_completion_scope(realm_lock, [ & ] -> script_handle {
+				auto script = iv8::unmaybe(js::iv8::script::compile(util::slice(realm_lock), std::move(code_string), std::move(origin)));
+				return script_handle{make_shared_remote(realm_lock, script)};
 			});
 			if (maybe_script) {
 				resolver(std::move(*maybe_script));
@@ -60,18 +59,17 @@ auto script_handle::run(const environment::lock& lock, realm_handle* realm, run_
 			const agent_handle::lock& lock,
 			auto resolver
 		) -> void {
-			realm_scope_operation(lock, realm, [ & ](const realm_scope& realm) -> void {
-				auto frame = zone_frame{realm, options.timeout};
-				iv8::recovery_frame::invoke([ & ] -> void {
-					auto maybe_result = invoke_completion_scope(realm, [ & ] -> auto {
-						auto result = script_remote->deref(lock)->run(realm);
-						return transfer_from_runtime<js::value_t>(realm, result);
-					});
-					if (maybe_result) {
-						resolver(make_completion_record(std::move(*maybe_result)));
-						perform_microtask_checkpoint(realm);
-					}
+			auto realm_lock = js::iv8::context_managed_lock{lock, realm->deref(lock)};
+			auto zone = zone_frame{realm_lock, options.timeout};
+			iv8::recovery_frame::invoke([ & ] -> void {
+				auto maybe_result = invoke_completion_scope(realm_lock, [ & ] -> auto {
+					auto result = script_remote->deref(lock)->run(realm_lock);
+					return transfer_from_runtime<js::value_t>(realm_lock, result);
 				});
+				if (maybe_result) {
+					resolver(make_completion_record(std::move(*maybe_result)));
+					perform_microtask_checkpoint(realm_lock);
+				}
 			});
 		},
 		std::move(resolver)

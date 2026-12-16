@@ -43,11 +43,6 @@ class agent_environment : public js::iv8::class_template_references<runtime_clas
 // Internal handle which eventually holds a weak reference to the isolate
 using agent_handle = js::iv8::isolated::agent_handle_of<agent_environment>;
 
-// `context_scope_operation` for a realm held by remote
-auto realm_scope_operation(const agent_lock& lock, const js::iv8::shared_remote<v8::Context>& realm, auto operation) -> decltype(auto) {
-	return context_scope_operation(lock, realm->deref(lock), std::move(operation));
-}
-
 // TODO: Creates a ton of shared remotes
 auto get_context_shared_remote(const realm_scope& lock) -> js::iv8::shared_remote<v8::Context> {
 	return js::iv8::make_shared_remote(lock, lock.context());

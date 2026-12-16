@@ -60,10 +60,9 @@ auto reference_handle::copy(const environment::lock& lock) -> forward_promise_ty
 	// Fast path: try to immediately lock the runtime isolate and transfer directly on the nodejs
 	// thread
 	auto maybe_transferred = agent_.try_lock([ & ](const agent_handle::lock& agent_lock) -> auto {
-		return context_scope_operation(agent_lock, realm_->deref(util::slice(agent_lock)), [ & ](const realm_scope& realm_lock) -> auto {
-			return invoke_completion_scope(realm_lock, [ & ] -> js::forward<napi_value> {
-				return js::forward{transfer_runtime_to_host(lock, realm_lock, value_->deref(realm_lock))};
-			});
+		auto realm_lock = js::iv8::context_managed_lock{agent_lock, realm_->deref(agent_lock)};
+		return invoke_completion_scope(realm_lock, [ & ] -> js::forward<napi_value> {
+			return js::forward{transfer_runtime_to_host(lock, realm_lock, value_->deref(realm_lock))};
 		});
 	});
 	if (maybe_transferred) {
@@ -86,10 +85,9 @@ auto reference_handle::copy(const environment::lock& lock) -> forward_promise_ty
 			const agent_handle::lock& lock,
 			auto resolver
 		) -> void {
-			auto maybe_transferred = context_scope_operation(lock, realm->deref(lock), [ & ](const realm_scope& lock) -> auto {
-				return invoke_completion_scope(lock, [ & ] -> js::value_t {
-					return transfer_from_runtime<js::value_t>(lock, value->deref(lock));
-				});
+			auto realm_lock = js::iv8::context_managed_lock{lock, realm->deref(lock)};
+			auto maybe_transferred = invoke_completion_scope(realm_lock, [ & ] -> js::value_t {
+				return transfer_from_runtime<js::value_t>(realm_lock, value->deref(realm_lock));
 			});
 			if (maybe_transferred) {
 				auto& transferred = *maybe_transferred;
@@ -139,16 +137,15 @@ auto reference_handle::get(const environment::lock& lock, js::string_t name) -> 
 					js::iv8::shared_remote<v8::Context> realm
 				) -> void {
 					auto name_local = js::transfer_in_strict<v8::Local<v8::String>>(std::move(name), agent_lock);
-					auto maybe_reference = context_scope_operation(agent_lock, realm->deref(agent_lock), [ & ](const realm_scope& lock) -> auto {
-						auto local = value->deref(lock).As<v8::Object>();
-						return invoke_completion_scope(lock, [ & ] -> reference_handle {
-							if (js::iv8::unmaybe(local->HasRealNamedProperty(lock.context(), name_local))) {
-								auto property = js::iv8::unmaybe(local->GetRealNamedProperty(lock.context(), name_local));
-								return reference_handle{agent_lock, std::move(agent), std::move(realm), property};
-							} else {
-								return reference_handle{js::undefined_tag{}};
-							}
-						});
+					auto realm_lock = js::iv8::context_managed_lock{agent_lock, realm->deref(agent_lock)};
+					auto local = value->deref(realm_lock).As<v8::Object>();
+					auto maybe_reference = invoke_completion_scope(realm_lock, [ & ] -> reference_handle {
+						if (js::iv8::unmaybe(local->HasRealNamedProperty(realm_lock.context(), name_local))) {
+							auto property = js::iv8::unmaybe(local->GetRealNamedProperty(realm_lock.context(), name_local));
+							return reference_handle{agent_lock, std::move(agent), std::move(realm), property};
+						} else {
+							return reference_handle{js::undefined_tag{}};
+						}
 					});
 					if (maybe_reference) {
 						auto& reference = *maybe_reference;
@@ -202,15 +199,14 @@ auto reference_handle::set(const environment::lock& lock, js::string_t name, js:
 					js::value_t value
 				) -> void {
 					auto name_local = js::transfer_in_strict<v8::Local<v8::String>>(std::move(name), agent_lock);
-					auto maybe_result = context_scope_operation(agent_lock, realm->deref(agent_lock), [ & ](const realm_scope& lock) -> auto {
-						return invoke_completion_scope(lock, [ & ] -> bool {
-							auto local = receiver->deref(lock).As<v8::Object>();
-							return iv8::recovery_frame::invoke([ & ] -> auto {
-								// Delete key before transferring in, potentially freeing up some v8 heap
-								js::iv8::unmaybe(local->Delete(lock.context(), name_local));
-								auto transferred = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value), lock, accept_references);
-								return js::iv8::unmaybe(local->CreateDataProperty(lock.context(), name_local, transferred));
-							});
+					auto realm_lock = js::iv8::context_managed_lock{agent_lock, realm->deref(agent_lock)};
+					auto maybe_result = invoke_completion_scope(realm_lock, [ & ] -> bool {
+						auto local = receiver->deref(realm_lock).As<v8::Object>();
+						return iv8::recovery_frame::invoke([ & ] -> auto {
+							// Delete key before transferring in, potentially freeing up some v8 heap
+							js::iv8::unmaybe(local->Delete(realm_lock.context(), name_local));
+							auto transferred = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value), realm_lock, accept_references);
+							return js::iv8::unmaybe(local->CreateDataProperty(realm_lock.context(), name_local, transferred));
 						});
 					});
 					if (maybe_result) {
@@ -244,24 +240,23 @@ auto reference_handle::invoke(const environment::lock& lock, js::forward<js::nap
 				auto resolver,
 				js::values_vector_t params
 			) -> void {
-				realm_scope_operation(agent_lock, realm, [ & ](const realm_scope& lock) -> void {
-					auto frame = zone_frame{lock, timeout};
-					iv8::recovery_frame::invoke([ & ] -> void {
-						auto maybe_result = invoke_completion_scope(lock, [ & ] -> js::value_t {
-							auto fn = value->deref(lock).As<iv8::Function>();
-							auto argv = js::transfer_in_strict<std::vector<v8::Local<v8::Value>>>(std::move(params), lock, accept_references);
-							auto result = fn->invoke(lock, std::span{argv});
-							if (auto* record = transfer_record::match(result)) {
-								return transfer_from_runtime<js::value_t>(lock, record->subject(lock), record->transfer(lock));
-							} else {
-								return transfer_from_runtime<js::value_t>(lock, result);
-							}
-						});
-						if (maybe_result) {
-							resolver(make_completion_record(std::move(*maybe_result)));
-							perform_microtask_checkpoint(lock);
+				auto realm_lock = js::iv8::context_managed_lock{agent_lock, realm->deref(agent_lock)};
+				auto zone = zone_frame{realm_lock, timeout};
+				iv8::recovery_frame::invoke([ & ] -> void {
+					auto maybe_result = invoke_completion_scope(realm_lock, [ & ] -> js::value_t {
+						auto fn = value->deref(realm_lock).As<iv8::Function>();
+						auto argv = js::transfer_in_strict<std::vector<v8::Local<v8::Value>>>(std::move(params), realm_lock, accept_references);
+						auto result = fn->invoke(realm_lock, std::span{argv});
+						if (auto* record = transfer_record::match(result)) {
+							return transfer_from_runtime<js::value_t>(realm_lock, record->subject(realm_lock), record->transfer(realm_lock));
+						} else {
+							return transfer_from_runtime<js::value_t>(realm_lock, result);
 						}
 					});
+					if (maybe_result) {
+						resolver(make_completion_record(std::move(*maybe_result)));
+						perform_microtask_checkpoint(realm_lock);
+					}
 				});
 			},
 			std::move(resolver),
@@ -282,7 +277,7 @@ auto reference_handle::class_template(const agent_lock& lock) -> v8::Local<js::i
 }
 
 auto reference_handle::class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>> {
-	return js::iv8::isolated::snapshot_agent::revive(util::slice(lock)).class_template(lock, class_definition());
+	return js::iv8::isolated::snapshot_agent::revive(lock).class_template(lock, class_definition());
 }
 
 auto reference_handle::class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>> {

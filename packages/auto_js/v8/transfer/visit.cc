@@ -3,6 +3,7 @@ import :array_buffer;
 import :callback_info;
 import :handle.value;
 import :hash;
+import :transfer_allocator;
 import :unmaybe;
 import :value;
 import auto_js;
@@ -114,9 +115,7 @@ using visit_uncached_flat_value_with = visit_uncached_immediate<visit_flat_value
 template <class Reference>
 struct visit_flat_value : reference_map_t<Reference, visit_reference_map_type> {
 	public:
-		explicit visit_flat_value(auto* /*transfer*/, isolate_lock_witness lock) : isolate_lock_{lock} {}
-		explicit visit_flat_value(auto* transfer, const auto& lock) :
-				visit_flat_value{transfer, isolate_lock_witness{util::slice(lock)}} {}
+		explicit visit_flat_value(auto* /*transfer*/, const isolate_lock_witness& lock) : isolate_lock_{lock} {}
 
 		// numbers
 		template <class Accept>
@@ -263,11 +262,9 @@ struct visit_value : visit_flat_value<Target> {
 		using visit_type::witness;
 		using visit_type::operator();
 
-		explicit visit_value(auto* transfer, context_lock_witness lock) :
+		explicit visit_value(auto* transfer, const context_lock_witness& lock) :
 				visit_type{transfer, lock},
 				context_{lock.context()} {}
-		explicit visit_value(auto* transfer, const auto& lock) :
-				visit_value{transfer, context_lock_witness{util::slice(lock)}} {}
 
 		template <class Accept>
 		auto operator()(this auto& self, v8::Local<v8::Value> subject, const Accept& accept) -> accept_target_t<Accept> {
@@ -437,11 +434,9 @@ struct visit_value_delegate : visit_value<Target> {
 		using visit_type = visit_value<Target>;
 
 	public:
-		visit_value_delegate(auto* transfer, context_lock_witness lock, Delegate& delegate) :
+		visit_value_delegate(auto* transfer, const context_lock_witness& lock, Delegate& delegate) :
 				visit_type{transfer, lock},
 				delegate_{delegate} {}
-		visit_value_delegate(auto* transfer, const auto& lock, Delegate& delegate) :
-				visit_value_delegate{transfer, context_lock_witness{util::slice(lock)}, delegate} {}
 
 		template <class Type, class Accept>
 		auto immediate(this auto& self, v8::Local<Type> subject, const Accept& accept) -> accept_target_t<Accept>

@@ -160,7 +160,8 @@ snapshot_agent::snapshot_agent(isolated::external_references references, std::op
 	auto handle_scope = v8::HandleScope{lock.isolate()};
 	auto context = v8::Context::New(lock.isolate());
 	if (cold_) {
-		context_scope_operation(lock, context, install_shared_array_buffer);
+		auto realm_lock = context_managed_lock{lock, context};
+		install_shared_array_buffer(realm_lock);
 	}
 	context_.Reset(lock.isolate(), context);
 }
@@ -238,25 +239,26 @@ auto snapshot_agent::finish(snapshot_agent::finish_params params) -> std::expect
 		auto agent_lock = snapshot_isolate_lock{lock, *this};
 		auto handle_scope = v8::HandleScope{lock.isolate()};
 		auto context = scratch_context();
-		auto result = context_scope_operation(agent_lock, context, [ & ](const snapshot_context_lock& lock) -> expected_type {
+		auto result = [ & ] -> auto {
+			auto realm_lock = context_managed_lock{lock, context};
 			auto deref = [ & ](const shared_remote<module_record>& module) -> v8::Local<module_record> { return module->deref(lock); };
 			auto link_record = module_link_record{
 				.modules = std::vector<v8::Local<v8::Module>>{std::from_range, params.modules | std::views::transform(deref)},
 				.payload = std::move(params.payload),
 			};
 			auto roots = std::vector{std::from_range, params.entrypoints | std::views::values | std::views::transform(deref)};
-			auto result = invoke_externalized_error_scope(lock, [ & ] -> void {
+			auto result = invoke_externalized_error_scope(realm_lock, [ & ] -> void {
 				for (auto module : roots) {
-					module->link(lock, link_record);
+					module->link(realm_lock, link_record);
 				}
 				for (auto module : roots) {
-					if (!module->evaluate(lock)) {
+					if (!module->evaluate(realm_lock)) {
 						throw js::type_error{u"Snapshot module is async"};
 					}
 				}
 				if (!cold_) {
 					auto transfer_name = [ & ](const std::u16string& name) -> v8::Local<v8::String> {
-						return js::transfer_in_strict<v8::Local<v8::String>>(name, lock);
+						return js::transfer_in_strict<v8::Local<v8::String>>(name, realm_lock);
 					};
 					auto modules = snapshot_blob::recorded_modules{
 						.entrypoints = std::vector{
@@ -276,16 +278,16 @@ auto snapshot_agent::finish(snapshot_agent::finish_params params) -> std::expect
 								return {
 									.name = transfer_name(capability.name),
 									.module = deref(capability.module),
-									.shape = capability.shape->deref(lock),
+									.shape = capability.shape->deref(realm_lock),
 								};
 							}),
 						},
 					};
-					snapshot_blob::add_modules(lock, *creator_, modules);
+					snapshot_blob::add_modules(realm_lock, *creator_, modules);
 				}
 			});
 			return std::move(result).value();
-		});
+		}();
 		// Clear globals before snapshotting
 		remote_handle_list_.clear(lock);
 		reset_class_templates();

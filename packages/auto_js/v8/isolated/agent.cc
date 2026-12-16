@@ -137,9 +137,9 @@ auto agent_host::destroy_handles(std::function_ref<auto(isolate_lock_witness) no
 	// Destroy handles
 	auto lock = isolate_destructor_lock{executor_.isolate()};
 	scratch_context_.Reset();
-	remote_handle_list_.clear(util::slice(lock));
+	remote_handle_list_.clear(lock);
 	autorelease_pool_.clear();
-	destroy(util::slice(lock));
+	destroy(lock);
 }
 
 auto agent_host::make_context() -> v8::Local<v8::Context> {

@@ -46,9 +46,10 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 		) -> void {
 			using expected_modules = std::expected<std::vector<named_module_type>, js::error_value>;
 			auto context = lock->make_context();
-			auto modules = context_scope_operation(lock, context, [ & ](const realm_scope& realm) -> expected_modules {
+			auto modules = [ & ] -> expected_modules {
+				auto realm_lock = js::iv8::context_managed_lock{lock, context};
 				// Acquire snapshot modules
-				auto snapshot = acquire_snapshot_modules(realm).value_or(snapshot_modules_type{});
+				auto snapshot = acquire_snapshot_modules(realm_lock).value_or(snapshot_modules_type{});
 				auto modules = std::move(snapshot.modules);
 				// Place capability binding slots
 				auto bindings = capability_bindings{};
@@ -85,17 +86,17 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 				// Add the extra capability modules
 				modules.reserve(modules.size() + non_snapshot_capabilities.size());
 				auto bind = [ & ](capability_function_handle::binding_type function) -> v8::Local<v8::FunctionTemplate> {
-					return bindings.push_make_binding(realm, std::move(function));
+					return bindings.push_make_binding(realm_lock, std::move(function));
 				};
 				for (auto& [ name, exports ] : non_snapshot_capabilities) {
-					auto module_record = make_capability_module(realm, name, std::move(exports), bind);
+					auto module_record = make_capability_module(realm_lock, name, std::move(exports), bind);
 					modules.emplace_back(std::move(name), make_shared_remote(lock, module_record));
 				}
 				if (!bindings.empty()) {
 					capability_bindings::install(lock, context, std::move(bindings));
 				}
 				return modules;
-			});
+			}();
 			if (modules) {
 				resolver(std::move(agent), make_shared_remote(lock, context), *std::move(modules));
 			} else {

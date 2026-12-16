@@ -111,7 +111,7 @@ constexpr auto make_constructor_function_with_try_catch =
 						js::transfer_out<std::tuple<js::functional::parameter_transfer_as_t<Args>...>>(callback_info{info}, lock)
 					)
 				);
-				wrappable_of<Type>::wrap(util::slice(lock), info.This(), std::move(instance));
+				wrappable_of<Type>::wrap(lock, info.This(), std::move(instance));
 			});
 		},
 		std::move(callback),
@@ -183,7 +183,7 @@ constexpr auto make_member_function_with_try_catch =
 			auto disallow_js =
 				v8::Isolate::DisallowJavascriptExecutionScope{lock.isolate(), v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE};
 			invoke_internal_error_scope(lock, [ & ] -> void {
-				auto* that = wrappable_of<Type>::unwrap(util::slice(lock), info.This());
+				auto* that = wrappable_of<Type>::unwrap(lock, info.This());
 				if (that == nullptr) {
 					throw js::type_error{u"Invalid object type"};
 				}

@@ -120,23 +120,22 @@ auto snapshot_handle_value::create(const environment::lock& lock, create_snapsho
 						}),
 					};
 					// Declare the capability modules, slotted in order, and record their shapes
-					auto platform_lock = js::iv8::isolated::platform_isolate_lock{util::slice(lock), *lock};
 					auto next_slot = std::size_t{};
-					auto capabilities = context_scope_operation(lock, lock->scratch_context(), [ & ](const auto& context_lock) -> auto {
-						return std::vector{
-							std::from_range,
-							shapes | std::views::as_rvalue | std::views::transform([ & ](named_shape_type entry) -> capability_type {
-								auto [ name, shape ] = std::move(entry);
-								auto [ module, recorded ] = declare_capability(platform_lock, next_slot, name, std::move(shape));
-								auto shape_value = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(recorded), context_lock);
-								return {
-									.name = std::move(name),
-									.module = make_shared_remote(lock, module),
-									.shape = make_unique_remote(lock, shape_value),
-								};
-							}),
-						};
-					});
+					auto platform_lock = js::iv8::isolated::platform_isolate_lock{lock, *lock};
+					auto context_lock = js::iv8::context_managed_lock{lock, lock->scratch_context()};
+					auto capabilities = std::vector{
+						std::from_range,
+						shapes | std::views::as_rvalue | std::views::transform([ & ](named_shape_type entry) -> capability_type {
+							auto [ name, shape ] = std::move(entry);
+							auto [ module, recorded ] = declare_capability(platform_lock, next_slot, name, std::move(shape));
+							auto shape_value = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(recorded), context_lock);
+							return {
+								.name = std::move(name),
+								.module = make_shared_remote(lock, module),
+								.shape = make_unique_remote(lock, shape_value),
+							};
+						}),
+					};
 					resolver(std::move(snapshot), std::move(capabilities), std::move(native_modules));
 				},
 				std::move(resolver),
@@ -209,7 +208,7 @@ auto snapshot_handle_value::instantiate_runtime(const environment::lock& lock) -
 	);
 	storage.schedule(
 		[](const snapshot_agent_storage::lock& lock, auto resolver) -> void {
-			auto platform_lock = js::iv8::isolated::platform_isolate_lock{util::slice(lock), *lock};
+			auto platform_lock = js::iv8::isolated::platform_isolate_lock{lock, *lock};
 			resolver(make_shared_remote(lock, runtime_interface::instantiate_for_snapshot(platform_lock)));
 		},
 		std::move(resolver)
@@ -231,9 +230,8 @@ auto snapshot_handle_value::snapshot_modules(const environment::lock& lock) -> f
 	storage.schedule(
 		[](const snapshot_agent_storage::lock& lock, auto resolver, auto declared) -> void {
 			// Collect entrypoint & snapshot modules
-			auto snapshot = context_scope_operation(lock, lock->scratch_context(), [](const auto& lock) -> auto {
-				return acquire_snapshot_modules(lock);
-			});
+			auto context_lock = js::iv8::context_managed_lock{lock, lock->scratch_context()};
+			auto snapshot = acquire_snapshot_modules(context_lock);
 			auto modules = std::move(snapshot ? *snapshot : snapshot.emplace()).modules;
 			// Append declared modules
 			modules.append_range(std::views::as_rvalue(declared));

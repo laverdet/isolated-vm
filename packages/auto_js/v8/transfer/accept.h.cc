@@ -48,10 +48,8 @@ struct reaccept_v8_value {
 struct accept_v8_primitive {
 	public:
 		accept_v8_primitive() = delete;
-		explicit accept_v8_primitive(auto* /*transfer*/, isolate_lock_witness lock) :
+		explicit accept_v8_primitive(auto* /*transfer*/, const isolate_lock_witness& lock) :
 				isolate_{lock.isolate()} {}
-		explicit accept_v8_primitive(auto* transfer, const std::convertible_to<isolate_lock_witness> auto& lock) :
-				accept_v8_primitive{transfer, isolate_lock_witness{util::slice(lock)}} {}
 
 		[[nodiscard]] auto isolate() const -> v8::Isolate* { return isolate_; }
 
@@ -139,11 +137,9 @@ struct accept_v8_value : accept_v8_primitive {
 	public:
 		using accept_type = accept_v8_primitive;
 		using accept_target_type = v8::Local<v8::Value>;
-		explicit accept_v8_value(auto* transfer, context_lock_witness lock) :
+		explicit accept_v8_value(auto* transfer, const context_lock_witness& lock) :
 				accept_type{transfer, lock},
 				context_{lock.context()} {}
-		explicit accept_v8_value(auto* transfer, const std::convertible_to<context_lock_witness> auto& lock) :
-				accept_v8_value{transfer, context_lock_witness{util::slice(lock)}} {}
 
 		// accept all primitives
 		using accept_type::operator();

@@ -15,7 +15,7 @@ template <class... Args>
 auto class_template_of<Type>::construct(const auto& lock, Args&&... args) -> v8::Local<v8::Object>
 	requires std::constructible_from<Type, Args...> {
 	auto instance = unmaybe(this->InstanceTemplate()->NewInstance(lock.context()));
-	wrappable_of<Type>::wrap(util::slice(lock), instance, std::forward<Args>(args)...);
+	wrappable_of<Type>::wrap(lock, instance, std::forward<Args>(args)...);
 	return instance;
 }
 

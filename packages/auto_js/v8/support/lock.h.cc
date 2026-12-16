@@ -6,12 +6,6 @@ import v8;
 
 namespace js::iv8 {
 
-// There's no great place to put this constant..
-// Throw from entry visitor if less than 64kb of stack space remains
-// Also, this won't provide protection for nodejs addons compiling in v8 mode, but that's not used
-// directly in this project
-constexpr auto transfer_stack_floor = std::cw<64UL << 10>;
-
 // Forward declaration
 export template <class Agent, auto Revive, class... Implements>
 class context_lock_witness_of;
@@ -25,6 +19,12 @@ export class isolate_lock_witness : public null_lock_witness {
 		explicit isolate_lock_witness(v8::Isolate* isolate) : isolate_{isolate} {}
 
 	public:
+		// Slice from existing lock
+		template <std::derived_from<isolate_lock_witness> From>
+		// NOLINTNEXTLINE(google-explicit-constructor)
+		isolate_lock_witness(const From& from) :
+				isolate_lock_witness{static_cast<const isolate_lock_witness&>(from)} {}
+
 		[[nodiscard]] auto isolate() const -> v8::Isolate* { return isolate_; }
 		[[nodiscard]] static auto make_witness(v8::Isolate* isolate) -> isolate_lock_witness;
 
@@ -151,6 +151,13 @@ export class context_lock_witness : public isolate_lock_witness {
 				context_{context} {}
 
 	public:
+		// Slice from existing lock
+		template <std::derived_from<context_lock_witness> From>
+		// NOLINTNEXTLINE(google-explicit-constructor)
+		context_lock_witness(const From& from) :
+				context_lock_witness{static_cast<const context_lock_witness&>(from)} {}
+
+		// Implied lock from function callback
 		explicit context_lock_witness(const v8::FunctionCallbackInfo<v8::Value>& info) :
 				isolate_lock_witness{isolate_lock_witness::make_witness(info.GetIsolate())},
 				context_{isolate()->GetCurrentContext()} {}
@@ -173,7 +180,7 @@ class context_lock_witness_of
 
 		context_lock_witness_of(context_lock_witness witness, Agent& agent) :
 				context_lock_witness{witness},
-				Implements{util::slice(witness), agent}...,
+				Implements{witness, agent}...,
 				agent_{agent} {}
 
 		context_lock_witness_of(context_lock_witness witness, const isolate_lock_witness_of<Agent, Revive, Implements...>& lock) :
@@ -181,7 +188,7 @@ class context_lock_witness_of
 
 		// Revive the agent from a bare witness
 		explicit context_lock_witness_of(context_lock_witness witness) :
-				context_lock_witness_of{witness, static_cast<Agent&>(Revive(util::slice(witness)))} {}
+				context_lock_witness_of{witness, static_cast<Agent&>(Revive(witness))} {}
 
 		context_lock_witness_of(const context_lock_witness_of&) = delete;
 		context_lock_witness_of(context_lock_witness_of&&) = delete;
@@ -214,25 +221,27 @@ template <class Agent, auto Revive, class... Implements>
 context_lock_witness_of(context_lock_witness, const isolate_lock_witness_of<Agent, Revive, Implements...>&) -> context_lock_witness_of<Agent, Revive, Implements...>;
 
 // Enters the context.
-export class context_managed_lock : public context_lock_witness {
+export template <class Lock>
+class context_managed_lock : public Lock {
 	public:
-		explicit context_managed_lock(isolate_lock_witness lock, v8::Local<v8::Context> context);
+		context_managed_lock(isolate_lock_witness isolate_lock, v8::Local<v8::Context> context) :
+				Lock{context_lock_witness::make_witness(isolate_lock, context)},
+				context_scope_{context} {}
+
+		template <class Agent, auto Revive, class... Implements>
+		context_managed_lock(const isolate_lock_witness_of<Agent, Revive, Implements...>& isolate_lock, v8::Local<v8::Context> context) :
+				Lock{context_lock_witness::make_witness(isolate_lock, context), isolate_lock},
+				context_scope_{context} {}
 
 	private:
 		v8::Context::Scope context_scope_;
 };
 
-// Invoke an operation within a context
-export auto context_scope_operation(isolate_lock_witness lock, v8::Local<v8::Context> context, auto operation) -> decltype(auto) {
-	auto context_lock = context_managed_lock{lock, context};
-	return operation(context_lock);
-}
+export context_managed_lock(isolate_lock_witness, auto)
+	-> context_managed_lock<context_lock_witness>;
 
 export template <class Agent, auto Revive, class... Implements>
-auto context_scope_operation(const isolate_lock_witness_of<Agent, Revive, Implements...>& lock, v8::Local<v8::Context> context, auto operation) -> decltype(auto) {
-	auto context_lock = context_managed_lock{util::slice(lock), context};
-	auto witness = context_lock_witness_of{context_lock, lock};
-	return operation(witness);
-}
+context_managed_lock(isolate_lock_witness_of<Agent, Revive, Implements...>, auto)
+	-> context_managed_lock<context_lock_witness_of<Agent, Revive, Implements...>>;
 
 } // namespace js::iv8

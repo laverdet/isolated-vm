@@ -51,7 +51,7 @@ auto zone_handle::clone(const realm_scope& lock) -> js::forward<v8::Local<v8::Ob
 	for (auto [ key, value ] : util::into_range(js::iv8::value_for_map{lock, data_.Get(isolate)})) {
 		js::iv8::unmaybe(snapshot->Set(lock.context(), key, value));
 	}
-	return js::forward{class_template(lock)->construct(lock, util::slice(lock), timeout_, snapshot)};
+	return js::forward{class_template(lock)->construct(lock, lock, timeout_, snapshot)};
 }
 
 auto zone_handle::data(const realm_scope& lock) -> js::forward<v8::Local<v8::Object>> {
@@ -59,7 +59,7 @@ auto zone_handle::data(const realm_scope& lock) -> js::forward<v8::Local<v8::Obj
 }
 
 auto zone_handle::run(const realm_scope& lock, js::iv8::this_object self, js::forward<v8::Local<js::iv8::Function>> callback) -> js::forward<v8::Local<v8::Value>> {
-	auto continuation = js::iv8::continuation_scope{util::slice(lock), *self};
+	auto continuation = js::iv8::continuation_scope{lock, *self};
 	auto timeout_scope = timeout_type::scope{lock->executor(), timeout_.get()};
 	return js::forward{(*callback)->invoke(lock, std::span<v8::Local<v8::Value>>{})};
 }
@@ -78,7 +78,7 @@ auto zone_handle::apply_timeout(double timeout) -> bool {
 
 auto zone_handle::current(const realm_scope& lock) -> js::forward<v8::Local<v8::Value>> {
 	auto data = lock.isolate()->GetContinuationPreservedEmbedderData();
-	if (try_cast(util::slice(lock), data) != nullptr) {
+	if (try_cast(lock, data) != nullptr) {
 		return js::forward{data.As<v8::Value>()};
 	}
 	return js::forward{v8::Undefined(lock.isolate())};
@@ -91,12 +91,11 @@ auto zone_handle::detach(const realm_scope& lock, js::forward<v8::Local<js::iv8:
 			callback = js::iv8::make_shared_remote(lock, *callback),
 			timeout = options.timeout ](const agent_handle::lock& agent) -> void {
 			// TODO: Errors thrown by a detached task have nowhere to go, and are dropped
-			std::ignore = realm_scope_operation(agent, realm, [ & ](const realm_scope& lock) -> auto {
-				auto frame = zone_frame{lock, timeout};
-				return invoke_completion_scope(lock, [ & ] -> std::monostate {
-					std::ignore = callback->deref(lock)->invoke(lock, std::span<v8::Local<v8::Value>>{});
-					return {};
-				});
+			auto realm_lock = js::iv8::context_managed_lock{agent, realm->deref(agent)};
+			auto zone = zone_frame{realm_lock, timeout};
+			invoke_completion_scope(realm_lock, [ & ] -> std::monostate {
+				callback->deref(realm_lock)->invoke(realm_lock, std::span<v8::Local<v8::Value>>{});
+				return {};
 			});
 		}
 	);
@@ -118,7 +117,7 @@ auto zone_handle::class_template(const agent_lock& lock) -> v8::Local<js::iv8::c
 }
 
 auto zone_handle::class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<zone_handle>> {
-	return js::iv8::isolated::snapshot_agent::revive(util::slice(lock)).class_template(lock, class_definition());
+	return js::iv8::isolated::snapshot_agent::revive(lock).class_template(lock, class_definition());
 }
 
 auto zone_handle::class_template(const realm_scope& lock) -> v8::Local<js::iv8::class_template_of<zone_handle>> {
@@ -130,7 +129,7 @@ zone_frame::zone_frame(const realm_scope& lock, std::optional<double> timeout) :
 		zone_frame{lock, make_timeout(lock, timeout)} {}
 
 zone_frame::zone_frame(const realm_scope& lock, const std::shared_ptr<zone_handle::timeout_type>& budget) :
-		continuation_{util::slice(lock), zone_handle::class_template(lock)->construct(lock, util::slice(lock), budget, v8::Map::New(lock.isolate()))},
+		continuation_{lock, zone_handle::class_template(lock)->construct(lock, lock, budget, v8::Map::New(lock.isolate()))},
 		timeout_{lock->executor(), budget.get()} {
 	lock->begin_tick();
 }

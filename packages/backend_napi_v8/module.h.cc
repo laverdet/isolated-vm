@@ -113,10 +113,9 @@ auto module_handle::compile(
 			js::string_t source_text,
 			compile_module_options options
 		) -> void {
-			auto result = context_scope_operation(lock, lock->scratch_context(), [ & ](const remote_scope& lock) -> auto {
-				return js::iv8::invoke_externalized_error_scope(lock, [ & ] -> module_handle {
-					return compile_source(lock, std::move(source_text), std::move(options));
-				});
+			auto realm_lock = js::iv8::context_managed_lock{lock, lock->scratch_context()};
+			auto result = js::iv8::invoke_externalized_error_scope(realm_lock, [ & ] -> module_handle {
+				return compile_source(realm_lock, std::move(source_text), std::move(options));
 			});
 			// The snapshot agent can't be terminated
 			if constexpr (requires { lock->executor(); }) {

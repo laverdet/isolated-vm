@@ -54,21 +54,20 @@ auto module_handle::evaluate(const environment::lock& lock, realm_handle* realm,
 			auto resolver,
 			auto on_evaluated
 		) -> void {
-			realm_scope_operation(agent, realm, [ & ](const realm_scope& realm) -> void {
-				auto frame = zone_frame{realm, timeout};
-				iv8::recovery_frame::invoke([ & ] -> void {
-					auto maybe_result = invoke_completion_scope(realm, [ & ] -> std::optional<bool> {
-						if (module_record->deref(realm)->evaluate(realm, std::move(on_evaluated))) {
-							return true;
-						} else {
-							return std::nullopt;
-						}
-					});
-					if (maybe_result) {
-						resolver.resolve(make_completion_record(std::move(*maybe_result)));
-						perform_microtask_checkpoint(realm);
+			auto realm_lock = js::iv8::context_managed_lock{agent, realm->deref(agent)};
+			auto zone = zone_frame{realm_lock, timeout};
+			iv8::recovery_frame::invoke([ & ] -> void {
+				auto maybe_result = invoke_completion_scope(realm_lock, [ & ] -> std::optional<bool> {
+					if (module_record->deref(realm_lock)->evaluate(realm_lock, std::move(on_evaluated))) {
+						return true;
+					} else {
+						return std::nullopt;
 					}
 				});
+				if (maybe_result) {
+					resolver.resolve(make_completion_record(std::move(*maybe_result)));
+					perform_microtask_checkpoint(realm_lock);
+				}
 			});
 		},
 		std::move(resolver),
@@ -119,12 +118,11 @@ auto module_handle::link(const environment::lock& lock, realm_handle* realm, mod
 			const js::iv8::shared_remote<js::iv8::module_record>& module,
 			remote_module_link_record link_record
 		) -> void {
-			auto result = context_scope_operation(agent, realm->deref(agent), [ & ](const realm_scope& lock) -> auto {
-				return invoke_completion_scope(lock, [ & ] -> auto {
-					auto module_local = module->deref(lock);
-					auto local_link_record = deref_remote_link_record(lock, std::move(link_record));
-					module_local->link(lock, std::move(local_link_record));
-				});
+			auto lock = js::iv8::context_managed_lock{agent, realm->deref(agent)};
+			auto result = invoke_completion_scope(lock, [ & ] -> void {
+				auto module_local = module->deref(lock);
+				auto local_link_record = deref_remote_link_record(lock, std::move(link_record));
+				module_local->link(lock, std::move(local_link_record));
 			});
 			// TODO: resolver should accept a `std::expected<T, E>`?
 			if (result) {

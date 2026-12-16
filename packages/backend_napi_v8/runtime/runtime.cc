@@ -101,7 +101,7 @@ auto transfer(
 // `triggerFatalForTesting`
 auto trigger_fatal_for_testing(const realm_scope& /*lock*/) -> void {
 	js::iv8::recovery_frame::invoke([] -> void {
-		std::ignore = v8::MaybeLocal<v8::Value>{}.ToLocalChecked();
+		v8::MaybeLocal<v8::Value>{}.ToLocalChecked();
 	});
 }
 
@@ -180,13 +180,13 @@ runtime_interface::runtime_interface(std::monostate /*nothing*/, const agent_loc
 
 auto runtime_interface::instantiate(const agent_lock& lock) -> v8::Local<js::iv8::module_record> {
 	auto origin = util::str<"isolated-vm:runtime">;
-	return js::iv8::module_record::create_synthetic(lock, origin, runtime_module_interface, exports_->deref(util::slice(lock)));
+	return js::iv8::module_record::create_synthetic(lock, origin, runtime_module_interface, exports_->deref(lock));
 }
 
 auto runtime_interface::instantiate_for_snapshot(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::module_record> {
 	auto origin = util::str<"isolated-vm:runtime">;
 	auto exports = js::transfer_in<v8::Local<v8::ObjectTemplate>>(runtime_module_interface, lock);
-	return js::iv8::module_record::create_synthetic(util::slice(lock), origin, runtime_module_interface, exports);
+	return js::iv8::module_record::create_synthetic(lock, origin, runtime_module_interface, exports);
 }
 
 auto runtime_interface::snapshot_external_references() -> const js::iv8::isolated::external_references& {

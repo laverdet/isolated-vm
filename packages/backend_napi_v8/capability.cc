@@ -130,7 +130,7 @@ auto capability_function_handle::sync_binding::invoke(const realm_scope& lock, c
 	auto& scheduler = lock->storage()->foreground_runner().scheduler();
 	auto value = scheduler.suspend([ & ] -> auto {
 		auto suspension = js::iv8::isolated::executor::timeout::suspension{lock->executor()};
-		auto unlock = js::iv8::isolated::executor::unlock{util::slice(lock), lock->executor()};
+		auto unlock = js::iv8::isolated::executor::unlock{lock, lock->executor()};
 		return future.get(lock->executor().stop_token());
 	});
 	if (value) {
@@ -196,19 +196,18 @@ class capability_function_handle::async_binding::result : util::non_moveable {
 					js::iv8::shared_remote<v8::Promise::Resolver> resolver,
 					value_type value
 				) -> void {
-					realm_scope_operation(agent_lock, realm, [ & ](const realm_scope& lock) -> void {
-						js::iv8::recovery_frame::invoke([ & ] -> void {
-							invoke_completion_scope(lock, [ & ] -> void {
-								auto local = resolver->deref(lock);
-								if (value) {
-									auto result = js::transfer_in_strict<v8::Local<v8::Value>>(*std::move(value), lock, accept_references);
-									js::iv8::unmaybe(local->Resolve(lock.context(), result));
-								} else {
-									auto reason = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value).error(), lock);
-									js::iv8::unmaybe(local->Reject(lock.context(), reason));
-								}
-								perform_microtask_checkpoint(lock);
-							});
+					auto realm_lock = js::iv8::context_managed_lock{agent_lock, realm->deref(agent_lock)};
+					js::iv8::recovery_frame::invoke([ & ] -> void {
+						invoke_completion_scope(realm_lock, [ & ] -> void {
+							auto local = resolver->deref(realm_lock);
+							if (value) {
+								auto result = js::transfer_in_strict<v8::Local<v8::Value>>(*std::move(value), realm_lock, accept_references);
+								js::iv8::unmaybe(local->Resolve(realm_lock.context(), result));
+							} else {
+								auto reason = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value).error(), realm_lock);
+								js::iv8::unmaybe(local->Reject(realm_lock.context(), reason));
+							}
+							perform_microtask_checkpoint(realm_lock);
 						});
 					});
 				},

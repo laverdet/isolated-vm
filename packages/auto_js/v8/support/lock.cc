@@ -64,9 +64,4 @@ auto context_lock_witness::make_witness(isolate_lock_witness lock, v8::Local<v8:
 	return context_lock_witness{lock, context};
 }
 
-// `context_managed_lock`
-context_managed_lock::context_managed_lock(isolate_lock_witness lock, v8::Local<v8::Context> context) :
-		context_lock_witness{context_lock_witness::make_witness(lock, context)},
-		context_scope_{context} {}
-
 } // namespace js::iv8
