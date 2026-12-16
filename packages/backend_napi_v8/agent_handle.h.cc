@@ -26,6 +26,7 @@ class agent_environment : public js::iv8::class_template_references<runtime_clas
 
 		auto initialize(const agent_lock& lock) -> void {
 			runtime_interface_.emplace(std::monostate{}, lock);
+			lock.isolate()->AddMessageListenerWithErrorLevel(&uncaught_exception_handler::report, v8::Isolate::kMessageError);
 			lock.isolate()->SetPromiseHook(&zone_handle::promise_hook);
 		}
 

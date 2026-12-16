@@ -40,6 +40,13 @@ class unhandled_rejection_handler {
 		static auto report(js::iv8::isolate_lock_witness lock, v8::Local<v8::Context> context, v8::Local<v8::Promise> promise) noexcept -> void;
 };
 
+// Per-realm handler for unhandled exceptions
+class uncaught_exception_handler {
+	public:
+		static auto set(js::iv8::context_lock_witness lock, js::forward<v8::Local<js::iv8::Function>> handler) -> void;
+		static auto report(v8::Local<v8::Message> message, v8::Local<v8::Value> error) -> void;
+};
+
 // `isolated-vm:runtime` module, by convention. See: `agent.instantiateRuntime()`
 class runtime_interface {
 	public:

@@ -12,9 +12,11 @@ using remote_scope = js::iv8::isolated::platform_realm_scope;
 
 // Embedder data slots
 constexpr auto capability_bindings_context_slot = js::iv8::context_embedder_data_slot<v8::External>{1};
-constexpr auto unhandled_rejection_handler_context_slot = js::iv8::context_embedder_data_slot<v8::Function>{2};
+constexpr auto uncaught_exception_handler_context_slot = js::iv8::context_embedder_data_slot<v8::Function>{2};
+constexpr auto unhandled_rejection_handler_context_slot = js::iv8::context_embedder_data_slot<v8::Function>{3};
 constexpr auto context_embedder_data_slots = std::tuple{
 	capability_bindings_context_slot,
+	uncaught_exception_handler_context_slot,
 	unhandled_rejection_handler_context_slot,
 };
 

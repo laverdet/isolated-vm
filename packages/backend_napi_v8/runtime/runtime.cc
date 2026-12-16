@@ -36,8 +36,12 @@ auto enqueue_microtask(const realm_scope& lock, js::forward<v8::Local<js::iv8::F
 		auto& executor = js::iv8::isolated::agent_host::get_current(isolate).executor();
 		auto* zone = zone_handle::try_cast(isolate_lock, isolate->GetContinuationPreservedEmbedderData());
 		auto timeout_scope = zone_handle::timeout_type::scope{executor, zone == nullptr ? nullptr : zone->timeout_timer()};
-		// nb: Plain `Call` since v8 is the consumer of any throws
+		auto try_catch = v8::TryCatch{isolate};
+		try_catch.SetVerbose(true);
 		std::ignore = function->Call(lock.context(), v8::Undefined(isolate), 0, nullptr);
+		if (try_catch.HasTerminated()) {
+			try_catch.ReThrow();
+		}
 	};
 	lock.context()->GetMicrotaskQueue()->EnqueueMicrotask(lock.isolate(), run, *callback);
 }
@@ -151,6 +155,24 @@ auto unhandled_rejection_handler::report(js::iv8::isolate_lock_witness lock, v8:
 	}
 }
 
+// uncaught_exception_handler
+auto uncaught_exception_handler::set(js::iv8::context_lock_witness lock, js::forward<v8::Local<js::iv8::Function>> handler) -> void {
+	uncaught_exception_handler_context_slot.set(lock.context(), *handler);
+}
+
+auto uncaught_exception_handler::report(v8::Local<v8::Message> /*message*/, v8::Local<v8::Value> error) -> void {
+	auto* isolate = v8::Isolate::GetCurrent();
+	auto context = isolate->GetCurrentContext();
+	if (context.IsEmpty()) {
+		return;
+	}
+	auto handler = uncaught_exception_handler_context_slot.get(context);
+	if (handler->IsFunction()) {
+		auto argv = std::array{error};
+		std::ignore = handler.As<v8::Function>()->Call(context, v8::Undefined(isolate), argv.size(), argv.data());
+	}
+}
+
 // runtime_interface
 constexpr auto runtime_module_interface = js::tagged_tuple{
 	js::dictionary_tag{},
@@ -161,6 +183,7 @@ constexpr auto runtime_module_interface = js::tagged_tuple{
 	std::pair{util::str<"getProxyDetails">, js::free_function{std::cw<&get_proxy_details>}},
 	std::pair{util::str<"parseURL">, js::free_function{std::cw<&parse_url>}},
 	std::pair{util::str<"previewEntries">, js::free_function{std::cw<&preview_entries>}},
+	std::pair{util::str<"setUncaughtExceptionHandler">, js::free_function{std::cw<&uncaught_exception_handler::set>}},
 	std::pair{util::str<"setUnhandledPromiseRejectionHandler">, js::free_function{std::cw<&unhandled_rejection_handler::set>}},
 	std::pair{util::str<"steadyClockTime">, js::free_function{std::cw<&steady_clock_time>}},
 	std::pair{util::str<"transfer">, js::free_function{std::cw<&transfer>}},

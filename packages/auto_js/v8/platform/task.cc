@@ -42,7 +42,7 @@ class task_of final : public v8::Task {
 
 template <class... Args>
 auto make_task_of(std::invocable<util::inplace_stop_token, Args...> auto callback, Args&&... args) -> std::unique_ptr<v8::Task> {
-	auto task = [ & ] -> auto {
+	auto make = [ & ] -> auto {
 		if constexpr (sizeof...(Args) == 0) {
 			return std::move(callback);
 		} else {
@@ -55,8 +55,8 @@ auto make_task_of(std::invocable<util::inplace_stop_token, Args...> auto callbac
 				std::forward<Args>(args)...
 			};
 		}
-	}();
-	return std::make_unique<task_of<decltype(task)>>(std::move(task));
+	};
+	return std::make_unique<task_of<decltype(make())>>(make());
 }
 
 } // namespace js::iv8::platform

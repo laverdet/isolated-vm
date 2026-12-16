@@ -164,6 +164,13 @@ declare module "isolated-vm:runtime" {
 	export function previewEntries(value: unknown): [ entries: unknown[], isKeyValue: boolean ] | undefined;
 
 	/**
+	 * Sets the function which is invoked with an exception which escaped an entry into this realm
+	 * that no host caller observes, such as a throw from an `enqueueMicrotask` callback. Throws from
+	 * the handler itself are dropped.
+	 */
+	export function setUncaughtExceptionHandler(handler: (error: unknown) => void): void;
+
+	/**
 	 * Sets the function which is invoked at the end of the task for each promise created in this realm
 	 * which was rejected and still has no handler.
 	 */
