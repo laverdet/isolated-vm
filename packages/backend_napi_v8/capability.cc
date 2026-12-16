@@ -405,7 +405,7 @@ auto capability_bindings::push_make_binding(
 }
 
 auto capability_bindings::install(const agent_lock& lock, v8::Local<v8::Context> context, capability_bindings bindings) -> void {
-	context->SetEmbedderDataV2(embedder_data_index, capability_bindings_external::make_collected(lock, std::move(bindings)));
+	capability_bindings_context_slot.set(context, capability_bindings_external::make_collected(lock, std::move(bindings)));
 }
 
 auto capability_bindings::make_trampoline(const js::iv8::isolated::platform_isolate_lock& lock, capability_kind kind, std::size_t slot) -> v8::Local<v8::FunctionTemplate> {
@@ -423,12 +423,8 @@ auto capability_bindings::make_trampoline(const js::iv8::isolated::platform_isol
 }
 
 auto capability_bindings::binding(const realm_scope& lock, const js::iv8::callback_info& arguments) -> const capability_function_handle::binding_type& {
-	// Nothing is bound in a context without the embedder data slot
 	auto context = lock.context();
-	if (context->GetNumberOfEmbedderDataFields() <= embedder_data_index) {
-		throw js::runtime_error{u"Capability is not bound"};
-	}
-	auto external = context->GetEmbedderDataV2(embedder_data_index).As<v8::Value>();
+	auto external = capability_bindings_context_slot.get(context);
 	if (!external->IsExternal()) {
 		throw js::runtime_error{u"Capability is not bound"};
 	}

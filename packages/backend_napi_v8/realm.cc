@@ -46,6 +46,7 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 		) -> void {
 			using expected_modules = std::expected<std::vector<named_module_type>, js::error_value>;
 			auto context = lock->make_context();
+			js::iv8::context_embedder_data_slot<>::allocate(lock, context_embedder_data_slots, context);
 			auto modules = [ & ] -> expected_modules {
 				auto realm_lock = js::iv8::context_managed_lock{lock, context};
 				// Acquire snapshot modules

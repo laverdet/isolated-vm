@@ -189,9 +189,6 @@ class capability_bindings {
 		static auto binding(const realm_scope& lock, const js::iv8::callback_info& arguments) -> const capability_function_handle::binding_type&;
 
 	private:
-		// `kDebugIdIndex` is 0
-		constexpr static auto embedder_data_index = 1;
-
 		std::vector<capability_function_handle::binding_type> bindings_;
 };
 

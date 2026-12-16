@@ -41,10 +41,11 @@ target_sources(${v8_js}
 		support/callback.cc
 		support/class_template_storage.cc
 		support/continuation.cc
+		support/embedder_data_slot.h.cc
 		support/error.h.cc
 		support/lock.h.cc
-		support/recovery.h.cc
 		support/promise_rejection_tracker.h.cc
+		support/recovery.h.cc
 		support/unmaybe.cc
 		transfer/accept.h.cc
 		transfer/transfer_allocator.h.cc

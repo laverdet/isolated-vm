@@ -1,4 +1,5 @@
 export module v8_js:isolated.platform;
+import :embedder_data_slot;
 import :lock;
 import :platform.delegate;
 import :platform.thread_cache;
@@ -66,6 +67,7 @@ export class isolated_platform_agent {
 		explicit isolated_platform_agent(util::type_tag type) : type_{type} {}
 
 	private:
+		constexpr static auto agent_data_slot = isolate_embedder_data_slot<isolated_platform_agent>{0};
 		util::type_tag type_;
 		std::optional<double> random_seed_;
 };

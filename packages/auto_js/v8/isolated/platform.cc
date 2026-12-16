@@ -42,7 +42,7 @@ auto isolated_platform::fill_random_bytes_for_isolate(v8::Isolate* isolate, unsi
 
 // isolated_platform_agent
 auto isolated_platform_agent::set_platform_isolate(v8::Isolate* isolate) -> void {
-	isolate->SetData(0, this);
+	agent_data_slot.set(isolate, this);
 }
 
 auto isolated_platform_agent::get_platform_isolate(v8::Isolate* isolate) -> isolated_platform_agent& {
@@ -52,7 +52,7 @@ auto isolated_platform_agent::get_platform_isolate(v8::Isolate* isolate) -> isol
 }
 
 auto isolated_platform_agent::try_platform_isolate(v8::Isolate* isolate) -> isolated_platform_agent* {
-	return static_cast<isolated_platform_agent*>(isolate->GetData(0));
+	return static_cast<isolated_platform_agent*>(agent_data_slot.get(isolate));
 }
 
 auto isolated_platform_agent::revive(isolate_lock_witness lock) -> isolated_platform_agent& {

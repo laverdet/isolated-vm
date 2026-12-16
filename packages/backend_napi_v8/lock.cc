@@ -1,4 +1,5 @@
 export module backend_napi_v8:lock;
+import std;
 import v8_js;
 
 namespace backend_napi_v8 {
@@ -8,6 +9,14 @@ using agent_lock = js::iv8::isolated::agent_lock_of<agent_environment>;
 using realm_scope = js::iv8::isolated::realm_scope_of<agent_environment>;
 
 using remote_scope = js::iv8::isolated::platform_realm_scope;
+
+// Embedder data slots
+constexpr auto capability_bindings_context_slot = js::iv8::context_embedder_data_slot<v8::External>{1};
+constexpr auto unhandled_rejection_handler_context_slot = js::iv8::context_embedder_data_slot<v8::Function>{2};
+constexpr auto context_embedder_data_slots = std::tuple{
+	capability_bindings_context_slot,
+	unhandled_rejection_handler_context_slot,
+};
 
 // Like `js::iv8::invoke_externalized_error_scope`, but an operation which terminated the agent is
 // reported as terminated even if another externalize error bubbles out.

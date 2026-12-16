@@ -140,12 +140,11 @@ auto transfer_record::transfer(js::iv8::context_lock_witness lock) const -> js::
 
 // unhandled_rejection_handler
 auto unhandled_rejection_handler::set(js::iv8::context_lock_witness lock, js::forward<v8::Local<js::iv8::Function>> handler) -> void {
-	lock.context()->SetEmbedderDataV2(embedder_data_index, *handler);
+	unhandled_rejection_handler_context_slot.set(lock.context(), *handler);
 }
 
 auto unhandled_rejection_handler::report(js::iv8::isolate_lock_witness lock, v8::Local<v8::Context> context, v8::Local<v8::Promise> promise) noexcept -> void {
-	assert(context->GetNumberOfEmbedderDataFields() <= embedder_data_index);
-	auto handler = context->GetEmbedderDataV2(embedder_data_index).As<v8::Value>();
+	auto handler = unhandled_rejection_handler_context_slot.get(context);
 	if (handler->IsFunction()) {
 		auto argv = std::array{promise->Result(), promise.As<v8::Value>()};
 		std::ignore = handler.As<v8::Function>()->Call(context, v8::Undefined(lock.isolate()), argv.size(), argv.data());

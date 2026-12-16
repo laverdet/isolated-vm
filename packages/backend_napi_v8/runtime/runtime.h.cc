@@ -38,9 +38,6 @@ class unhandled_rejection_handler {
 	public:
 		static auto set(js::iv8::context_lock_witness lock, js::forward<v8::Local<js::iv8::Function>> handler) -> void;
 		static auto report(js::iv8::isolate_lock_witness lock, v8::Local<v8::Context> context, v8::Local<v8::Promise> promise) noexcept -> void;
-
-	private:
-		constexpr static auto embedder_data_index = 2;
 };
 
 // `isolated-vm:runtime` module, by convention. See: `agent.instantiateRuntime()`

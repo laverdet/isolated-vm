@@ -112,6 +112,7 @@ auto snapshot_handle_value::create(const environment::lock& lock, create_snapsho
 					std::vector<named_shape_type> shapes,
 					std::vector<native_module_interface> native_interfaces
 				) -> void {
+					js::iv8::context_embedder_data_slot<>::allocate(lock, context_embedder_data_slots, lock->scratch_context());
 					// Instantiate native modules in the context
 					auto native_modules = std::vector{
 						std::from_range,
