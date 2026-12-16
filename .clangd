@@ -1,3 +1,7 @@
 # Use c++26 even for files not in `compile_commands.json`
 CompileFlags:
   Add: -std=c++2c
+  # Prevent clangd from using ninja's BMIs, which conflicts with clangd's `std` that it will insist on using
+  Remove: [ -fmodule-output*, -fmodule-file* ]
+Completion:
+  HeaderInsertion: Never
