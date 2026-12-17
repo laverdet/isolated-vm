@@ -15,6 +15,31 @@ struct overloaded : Visitors... {
 		using Visitors::operator()...;
 };
 
+// Projection which casts the underlying member to a given type
+// Consider casting transfer operations over this one where possible. This follows the semantics of
+// `static_cast`, silently truncating values.
+export template <class Type, class Subject, class Member>
+class cast_projection_t {
+	private:
+		using member_type = Member Subject::*;
+		using subject_type = std::conditional_t<std::invocable<member_type, const Subject&>, const Subject&, Subject&&>;
+
+	public:
+		explicit constexpr cast_projection_t(member_type member) : member_{member} {}
+
+		constexpr auto operator()(subject_type subject) const -> Type {
+			return static_cast<Type>(std::invoke(member_, std::forward<subject_type>(subject)));
+		}
+
+	private:
+		member_type member_;
+};
+
+export template <class Type, class Subject, class Member>
+constexpr auto cast_projection(Member Subject::* member) -> cast_projection_t<Type, Subject, Member> {
+	return cast_projection_t<Type, Subject, Member>{member};
+}
+
 // Hide `-Wunused-value` warnings
 export constexpr auto unused = [](auto&& /*nothing*/) -> void {};
 

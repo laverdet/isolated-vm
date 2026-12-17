@@ -120,6 +120,39 @@ export namespace Agent {
 		capabilities?: Record<string, Capability> | undefined;
 	}
 
+	/**
+	 * Result of `agent.getHeapStatistics()`, in bytes unless noted. These are the fields of
+	 * `v8::HeapStatistics`, the same as node's `v8.getHeapStatistics()` in camel case.
+	 */
+	export interface HeapStatistics extends backend.Agent.HeapStatistics {
+		/** Memory outside the v8 heap which v8 knows about, such as `ArrayBuffer` backing stores */
+		externalMemory: number;
+		/** Size the heap may grow to before v8 considers it out of memory */
+		heapSizeLimit: number;
+		/** Memory allocated by v8 through `malloc`, outside the heap */
+		mallocedMemory: number;
+		/** Count of contexts which were released but not yet collected */
+		numberOfDetachedContexts: number;
+		/** Count of live contexts, which includes realms and v8's own scratch contexts */
+		numberOfNativeContexts: number;
+		/** High water mark of `mallocedMemory` */
+		peakMallocedMemory: number;
+		/** Space remaining before `heapSizeLimit` */
+		totalAvailableSize: number;
+		/** Memory reserved for global handles */
+		totalGlobalHandlesSize: number;
+		/** Memory reserved for the heap */
+		totalHeapSize: number;
+		/** Memory reserved for the heap's executable pages */
+		totalHeapSizeExecutable: number;
+		/** Committed memory of the heap */
+		totalPhysicalSize: number;
+		/** Memory used by global handles */
+		usedGlobalHandlesSize: number;
+		/** Memory used by objects on the heap, including garbage not yet collected */
+		usedHeapSize: number;
+	}
+
 	export interface SnapshotOptions extends backend.Agent.SnapshotOptions {
 		/**
 		 * Heap created by `Agent.createSnapshot`. The buffer must not be modified afterwards, and it
@@ -191,6 +224,12 @@ export interface Agent extends backend.Agent, CompilerAgent, AsyncDisposable {
 	 * Terminates running code and releases the isolate. Outstanding operations settle with `null`.
 	 */
 	disposeAsync: () => Promise<void>;
+
+	/**
+	 * Heap statistics from v8, captured in a task on the agent's thread. `null` if the agent is
+	 * disposed.
+	 */
+	getHeapStatistics: () => Promise<Agent.HeapStatistics | null>;
 
 	// TODO(docs): The runtime module is an article of its own. `backend/runtime.d.ts` has the types.
 	/** Creates the `isolated-vm:runtime` module. See: `runtime.d.ts` */

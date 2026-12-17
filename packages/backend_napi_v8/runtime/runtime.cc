@@ -46,6 +46,13 @@ auto enqueue_microtask(const realm_scope& lock, js::forward<v8::Local<js::iv8::F
 	lock.context()->GetMicrotaskQueue()->EnqueueMicrotask(lock.isolate(), run, *callback);
 }
 
+// `getHeapStatistics`
+auto get_heap_statistics(js::iv8::context_lock_witness lock) -> v8::HeapStatistics {
+	auto heap = v8::HeapStatistics{};
+	lock.isolate()->GetHeapStatistics(&heap);
+	return heap;
+}
+
 // `getPromiseInternal`
 auto get_promise_internal(js::iv8::context_lock_witness lock, js::forward<v8::Local<v8::Promise>> promise) -> js::forward<v8::Local<v8::Value>> {
 	auto settled = [ & ](bool fulfilled) -> auto {
@@ -178,6 +185,7 @@ constexpr auto runtime_module_interface = js::tagged_tuple{
 	js::dictionary_tag{},
 	std::pair{util::str<"clockTime">, js::free_function{std::cw<&clock_time>}},
 	std::pair{util::str<"enqueueMicrotask">, js::free_function{std::cw<&enqueue_microtask>}},
+	std::pair{util::str<"getHeapStatistics">, js::free_function{std::cw<&get_heap_statistics>}},
 	std::pair{util::str<"getPromiseInternal">, js::free_function{std::cw<&get_promise_internal>}},
 	std::pair{util::str<"getOwnNonIndexProperties">, js::free_function{std::cw<&get_own_non_index_properties>}},
 	std::pair{util::str<"getProxyDetails">, js::free_function{std::cw<&get_proxy_details>}},

@@ -121,6 +121,19 @@ auto agent_handle_value::compile_script(const environment::lock& lock, js::strin
 	return script_handle::compile_script(lock, agent_, std::move(source_text), std::move(options));
 }
 
+auto agent_handle_value::get_heap_statistics(const environment::lock& lock) -> forward_promise_type {
+	auto [ promise, resolver ] = make_promise(lock);
+	agent_.schedule(
+		[](const agent_handle::lock& lock, auto resolver) -> void {
+			auto heap = v8::HeapStatistics{};
+			lock.isolate()->GetHeapStatistics(&heap);
+			resolver.resolve(heap);
+		},
+		std::move(resolver)
+	);
+	return js::forward{promise};
+}
+
 auto agent_handle_value::instantiate_runtime(const environment::lock& lock) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(
 		lock,
@@ -163,6 +176,7 @@ auto agent_handle_value::class_template(const environment::lock& lock) -> js::na
 			js::class_method{util::str<"compileScript">, std::cw<&agent_handle_value::compile_script>},
 			js::class_method{util::str<"createRealm">, std::cw<&agent_handle_value::create_realm>},
 			js::class_method{util::str<"disposeAsync">, std::cw<&agent_handle_value::dispose_async>},
+			js::class_method{util::str<"getHeapStatistics">, std::cw<&agent_handle_value::get_heap_statistics>},
 			js::class_method{util::str<"instantiateRuntime">, std::cw<&agent_handle_value::instantiate_runtime>},
 			js::class_static{util::str<"create">, &create},
 			js::class_static{util::str<"steadyClockTime">, &steady_clock_time},

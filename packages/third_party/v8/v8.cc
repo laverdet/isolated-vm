@@ -325,3 +325,6 @@ using cppgc::Visitor;
 
 } // namespace cppgc
 // NOLINTEND(misc-unused-using-decls)
+
+// https://github.com/llvm/llvm-project/issues/167638
+static_assert(sizeof(std::size_t (v8::HeapStatistics::*)()) != 0);

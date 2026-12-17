@@ -141,6 +141,26 @@ declare module "isolated-vm:runtime" {
 	/** Enqueues `callback` as a zone-respecting microtask. */
 	export function enqueueMicrotask(callback: () => void): void;
 
+	/** Result of `getHeapStatistics`. The same as the host's `Agent.HeapStatistics`. */
+	export interface HeapStatistics {
+		externalMemory: number;
+		heapSizeLimit: number;
+		mallocedMemory: number;
+		numberOfDetachedContexts: number;
+		numberOfNativeContexts: number;
+		peakMallocedMemory: number;
+		totalAvailableSize: number;
+		totalGlobalHandlesSize: number;
+		totalHeapSize: number;
+		totalHeapSizeExecutable: number;
+		totalPhysicalSize: number;
+		usedGlobalHandlesSize: number;
+		usedHeapSize: number;
+	}
+
+	/** Heap statistics of this agent, from v8. */
+	export function getHeapStatistics(): HeapStatistics;
+
 	/** Fetch settled state and value. */
 	export function getPromiseInternal<Type>(promise: Promise<Type>): [ true, Type ] | [ false, unknown ] | undefined;
 

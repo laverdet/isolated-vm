@@ -66,6 +66,22 @@ export namespace Agent {
 		capabilities?: Record<string, Capability> | undefined;
 	}
 
+	export interface HeapStatistics {
+		externalMemory: number;
+		heapSizeLimit: number;
+		mallocedMemory: number;
+		numberOfDetachedContexts: number;
+		numberOfNativeContexts: number;
+		peakMallocedMemory: number;
+		totalAvailableSize: number;
+		totalGlobalHandlesSize: number;
+		totalHeapSize: number;
+		totalHeapSizeExecutable: number;
+		totalPhysicalSize: number;
+		usedGlobalHandlesSize: number;
+		usedHeapSize: number;
+	}
+
 	export interface SnapshotOptions {
 		payload: Uint8Array;
 		nativeModules?: readonly NativeModule[] | undefined;
@@ -79,6 +95,7 @@ export class Agent {
 	compileModule(code: string, options?: Compiler.CompileModuleOptions): Promise<MaybeCompletionOf<Module>>;
 	compileScript(code: string, options?: Compiler.CompileScriptOptions): Promise<MaybeCompletionOf<Script>>;
 	createRealm(options?: Agent.CreateRealmOptions): Promise<Realm | null>;
+	getHeapStatistics(): Promise<Agent.HeapStatistics | null>;
 	instantiateRuntime(): Promise<Module | null>;
 	static create(options?: Agent.CreateOptions): Promise<Agent>;
 	static steadyClockTime(): number;
