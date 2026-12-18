@@ -6,6 +6,9 @@
   "description": "JavaScript sandbox",
   "homepage": "https://github.com/laverdet/isolated-vm#readme",
   "license": "ISC",
+  "engines": {
+    "node": ">=24.16.0 <25 || >=26.1.0"
+  },
   "exports": {
     "./CMakeLists.txt": "./addon/CMakeLists.txt",
     ".": "./dist/isolated-vm.js",

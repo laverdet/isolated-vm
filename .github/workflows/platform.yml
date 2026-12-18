@@ -272,6 +272,12 @@ jobs:
           key: downloads/${{ runner.os == 'Windows' && 'windows' || 'unix' }}/${{ env.NODE_HEADERS }}
           path: deps/downloads
 
+      # Update nodejs
+      - if: runner.os != 'Linux'
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
       # Build isolated-vm
       - uses: ./.github/actions/repo-install
       - name: Configure
@@ -314,10 +320,6 @@ jobs:
           node -e "require('@isolated-vm/experimental')"
 
       # Addon test
-      - if: runner.os == 'Windows'
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24
       - name: Addon test [napi, NativeModule]
         run: |
           set -ux

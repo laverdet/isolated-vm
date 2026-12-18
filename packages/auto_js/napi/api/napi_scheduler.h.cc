@@ -6,33 +6,45 @@ import util;
 
 namespace js::napi {
 
-// Shareable napi scheduler via napi_threadsafe_function
+// Shareable napi scheduler via napi_threadsafe_function. This is a view of `napi_scheduler::storage`.
 export class napi_scheduler {
 	private:
-		struct storage;
+		struct context;
 		using task_type = std::move_only_function<auto(napi_env, napi_value) noexcept -> void>;
-		using threadsafe_function_type = threadsafe_function_of<storage, task_type>;
+		using threadsafe_function_type = threadsafe_function_of<context, task_type>;
 
 	public:
 		class ref;
+		class storage;
 
 		napi_scheduler() = default;
-		explicit napi_scheduler(napi_env env);
 		auto operator()(auto task, auto&&... args) const noexcept -> bool;
 		explicit operator bool() const noexcept;
-		auto close(threadsafe_function_type::close_callback close) noexcept -> void;
 		auto decrement_ref(node_api_basic_env env) const -> void;
 		auto increment_ref(node_api_basic_env env) const -> void;
 		auto make_ref(node_api_basic_env env) const -> ref;
 
 	private:
-		struct storage {
-				storage() = default;
+		explicit napi_scheduler(threadsafe_function_type fn) noexcept : fn_{std::move(fn)} {}
+
+		struct context {
 				auto operator()(napi_env env, napi_value value, task_type& task) noexcept -> void;
 				int refs{};
 		};
 
-		threadsafe_function_of<storage, task_type> fn_;
+		threadsafe_function_type fn_;
+};
+
+// Owns the threadsafe function, and hands out `napi_scheduler` views of it
+class napi_scheduler::storage : util::non_moveable {
+	public:
+		explicit storage(napi_env env);
+		auto close(threadsafe_function_type::close_callback close) noexcept -> void;
+		[[nodiscard]] auto scheduler() const noexcept -> auto& { return scheduler_; }
+
+	private:
+		threadsafe_function_type::storage storage_;
+		napi_scheduler scheduler_;
 };
 
 // Reference to a scheduler which keeps the napi event loop alive. Can be passed between threads,
@@ -49,13 +61,14 @@ class napi_scheduler::ref {
 };
 
 // An environment with an uv loop and scheduler
-export class napi_schedulable {
+export class napi_schedulable : util::non_copyable {
 	public:
 		explicit napi_schedulable(napi_env env) : scheduler_{env} {}
-		[[nodiscard]] auto scheduler(this auto& self) -> auto& { return self.scheduler_; }
+		[[nodiscard]] auto scheduler() const noexcept -> auto& { return scheduler_.scheduler(); }
+		[[nodiscard]] auto scheduler_storage() noexcept -> auto& { return scheduler_; }
 
 	private:
-		napi_scheduler scheduler_;
+		napi_scheduler::storage scheduler_;
 };
 
 // ---
