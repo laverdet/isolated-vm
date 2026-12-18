@@ -129,11 +129,9 @@ agent_host::~agent_host() {
 auto agent_host::destroy_handles(std::function_ref<auto(isolate_lock_witness) noexcept -> void> destroy) -> void {
 	// Terminate foreground runner
 	auto& scheduler = storage_->foreground_runner().scheduler();
-	scheduler.reset();
 	scheduler.terminate();
-	if (!scheduler.is_this_thread()) {
-		scheduler.join();
-	}
+	scheduler.join();
+	scheduler.reset();
 	// Destroy handles
 	auto lock = isolate_destructor_lock{executor_.isolate()};
 	scratch_context_.Reset();

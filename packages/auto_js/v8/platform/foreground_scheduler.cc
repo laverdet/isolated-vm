@@ -54,6 +54,7 @@ class foreground_scheduler : public scheduler_of<Queue, foreground_storage<Queue
 
 template <class Queue>
 foreground_scheduler<Queue>::~foreground_scheduler() {
+	assert(!is_this_thread());
 	this->terminate();
 	join();
 }
@@ -65,8 +66,12 @@ auto foreground_scheduler<Queue>::initialize(v8::Isolate* isolate) -> void {
 
 template <class Queue>
 auto foreground_scheduler<Queue>::join() -> void {
-	assert(!is_this_thread());
-	scheduler_type::join();
+	// Wait for sibling threads, but not this one
+	const auto remaining = is_this_thread() ? 1U : 0U;
+	auto lock = this->storage().read_waitable([ = ](const storage_type& storage) -> bool {
+		return storage.threads <= remaining;
+	});
+	lock.wait();
 }
 
 template <class Queue>
@@ -121,11 +126,10 @@ auto foreground_scheduler<Queue>::run(auto& lock, runner_thread& thread, util::i
 	const auto scope_current_scheduler = util::scope_stack{current_foreground_scheduler, static_cast<const void*>(this)};
 	while (!stop_token.stop_requested() && activate(*lock)) {
 		if (auto task = this->wait_for_task(lock, thread)) {
-			if (lock->isolate == nullptr) {
+			if (auto* isolate = lock->isolate; isolate == nullptr) {
 				this->run_task(lock, *std::move(task));
 			} else {
 				this->run_task(lock, *std::move(task), [ & ](util::inplace_stop_token token, task_entry_type& task) {
-					auto* isolate = lock->isolate;
 					auto isolate_lock = isolate_execution_lock(isolate);
 					isolate->SetStackLimit(util::thread_stack_bounds::get().low + reserved_native_stack_size);
 					task(token);
