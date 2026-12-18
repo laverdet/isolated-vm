@@ -148,22 +148,23 @@ jobs:
         name: Toolchain [Debian]
         run: ln -s "$(which "$LLD")" /usr/bin/ld.lld
 
-      - name: Toolchain [macOS]
-        if: runner.os == 'macOS'
+      - if: runner.os == 'macOS'
+        name: Toolchain [macOS]
+        uses: ./.github/actions/macports
+        with:
+          packages: |
+            boost191
+            clang-23
+      - if: runner.os == 'macOS'
+        name: Toolchain [macOS]
         run: |
           set -ux
-          # https://github.com/orgs/Homebrew/discussions/7079
-          brew install openssl@3
-          brew link --overwrite openssl@3
-          # https://github.com/orgs/Homebrew/discussions/5602
-          brew install --quiet cmake ninja
-          brew install boost lld llvm node
-          # https://github.com/Homebrew/homebrew-core/issues/221782#issuecomment-3245658786
-          ln -s $(brew --prefix)/etc/clang ~/.config/clang
-          LLVM=$(brew --prefix llvm)
+          LLVM=/opt/local/libexec/llvm-23
+          ECO_STD=$LLVM/lib/libc++/libc++.modules.json
           echo "CC=$LLVM/bin/clang" >> "$GITHUB_ENV"
           echo "CXX=$LLVM/bin/clang++" >> "$GITHUB_ENV"
-          echo "ECO_STD=$LLVM/lib/c++/libc++.modules.json" >> "$GITHUB_ENV"
+          echo "ECO_STD=$ECO_STD" >> "$GITHUB_ENV"
+          echo "Boost_ROOT=/opt/local/libexec/boost/1.91" >> "$GITHUB_ENV"
 
       # On Windows, the POSIX shell in GitHub actions is Git Bash. This runs in an isolated MSYS2
       # installation under `C:/Program Files/Git`. The runner comes with another MSYS2 installation

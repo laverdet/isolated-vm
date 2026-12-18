@@ -10,8 +10,15 @@ jobs:
     uses: ./.github/workflows/platform.yml
     with:
       platform: darwin-arm64
-      runs-on: macos-15
-      test-runs-on: macos-15
+      runs-on: macos-26
+      test-runs-on: macos-26
+
+  darwin-x64:
+    uses: ./.github/workflows/platform.yml
+    with:
+      platform: darwin-x64
+      runs-on: macos-26-intel
+      test-runs-on: macos-26-intel
 
   linux-arm64-gnu:
     uses: ./.github/workflows/platform.yml
@@ -70,6 +77,7 @@ jobs:
     name: Release
     needs:
       - darwin-arm64
+      - darwin-x64
       - linux-arm64-gnu
       - linux-arm64-musl
       - linux-x64-gnu

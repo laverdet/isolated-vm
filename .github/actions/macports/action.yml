@@ -1,0 +1,41 @@
+inputs:
+  packages:
+    description: Ports to install. Newline separated.
+    required: true
+  version:
+    description: MacPorts release
+    default: 2.12.7
+
+runs:
+  using: composite
+  steps:
+    - shell: sh
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -ux
+        echo ::group::Install MacPorts
+        # The installer package is named after the macOS release, e.g. `MacPorts-2.12.7-26-Tahoe.pkg`
+        # https://github.com/macports/macports-base/releases
+        case $(sw_vers -productVersion | cut -d. -f1) in
+          15) RELEASE=15-Sequoia ;;
+          26) RELEASE=26-Tahoe ;;
+          27) RELEASE=27-GoldenGate ;;
+          *)
+            echo "Unsupported macOS version: $(sw_vers -productVersion)" 1>&2
+            exit 1
+            ;;
+        esac
+        PKG=$RUNNER_TEMP/MacPorts-$VERSION-$RELEASE.pkg
+        curl -fsSL -o "$PKG" "https://github.com/macports/macports-base/releases/download/v$VERSION/MacPorts-$VERSION-$RELEASE.pkg"
+        # The package's postflight runs `port selfupdate`, which syncs the ports tree
+        sudo installer -pkg "$PKG" -target /
+        rm "$PKG"
+        echo /opt/local/bin >> "$GITHUB_PATH"
+        echo /opt/local/sbin >> "$GITHUB_PATH"
+        echo ::endgroup::
+
+        echo ::group::Install ports
+        sudo /opt/local/bin/port -N install $PACKAGES
+        echo ::endgroup::

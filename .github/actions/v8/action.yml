@@ -50,11 +50,6 @@ runs:
           ssh
           xz-utils
 
-    - if: runner.os == 'macOS'
-      name: Toolchain [macOS]
-      shell: sh
-      run: brew install llvm
-
     # Install `gn`
     - uses: ./.github/actions/v8/gn
       with:
