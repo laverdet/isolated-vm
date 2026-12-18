@@ -25,6 +25,16 @@ struct visit<void, free_function<Function>> {
 		consteval static auto types(auto /*recursive*/) { return util::type_pack{}; }
 };
 
+template <class Get, class Set>
+struct visit<void, static_accessor<Get, Set>> {
+		template <class Accept, class Template>
+		constexpr auto operator()(Template&& accessor, const Accept& accept) const -> accept_target_t<Accept> {
+			return accept(accessor_prototype_tag{}, *this, std::forward<Template>(accessor));
+		}
+
+		consteval static auto types(auto /*recursive*/) { return util::type_pack{}; }
+};
+
 // Class templates
 template <class Type, class Constructor, class... Properties>
 struct visit<void, class_template<Type, Constructor, Properties...>> {

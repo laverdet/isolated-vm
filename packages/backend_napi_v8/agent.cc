@@ -179,7 +179,6 @@ auto agent_handle_value::class_template(const environment::lock& lock) -> js::na
 			js::class_method{util::str<"getHeapStatistics">, std::cw<&agent_handle_value::get_heap_statistics>},
 			js::class_method{util::str<"instantiateRuntime">, std::cw<&agent_handle_value::instantiate_runtime>},
 			js::class_static{util::str<"create">, &create},
-			js::class_static{util::str<"steadyClockTime">, &steady_clock_time},
 		}
 	);
 }

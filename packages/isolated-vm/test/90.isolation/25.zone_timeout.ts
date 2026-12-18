@@ -39,7 +39,7 @@ await test("enqueued microtask spends the budget of the zone which enqueued it",
 	await using vm = await TestAgent.create();
 	const start = performance.now();
 	await vm.unsafeScript(() => {
-		new rt.Zone({ timeout: 20 }).run(() => { rt.enqueueMicrotask(() => { for (;;); }); });
+		new rt.Zone({ timeout: 20 }).run(() => { rt.agent.enqueueMicrotask(() => { for (;;); }); });
 	});
 	assert.ok(performance.now() - start < 1000);
 });

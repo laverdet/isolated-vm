@@ -3,7 +3,7 @@ import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 const install = `
 	globalThis.rejections = [];
-	rt.setUnhandledPromiseRejectionHandler((reason, promise) => { rejections.push([ reason, promise ]); });`;
+	rt.realm.unhandledPromiseRejectionHandler = (reason, promise) => { rejections.push([ reason, promise ]); };`;
 
 declare const rejections: [ unknown, Promise<unknown> ][];
 declare let unhandled: Promise<unknown>;
@@ -37,10 +37,10 @@ await test("rejection handler throws are ignored", async () => {
 	await using vm = await TestAgent.create();
 	await vm.unsafeScript(() => {
 		count = 0;
-		rt.setUnhandledPromiseRejectionHandler(() => {
+		rt.realm.unhandledPromiseRejectionHandler = () => {
 			++count;
 			throw new Error("handler");
-		});
+		};
 		void Promise.reject(new Error("first"));
 		void Promise.reject(new Error("second"));
 	});

@@ -149,9 +149,22 @@ auto transfer_record::transfer(js::iv8::context_lock_witness lock) const -> js::
 	return js::iv8::value_of{lock, transfer_.Get(lock.isolate())};
 }
 
+// Handler slot value: the function, or `undefined` when unset
+auto handler_value(js::iv8::context_lock_witness lock, std::optional<js::forward<v8::Local<js::iv8::Function>>> handler) -> v8::Local<v8::Value> {
+	if (handler) {
+		return **handler;
+	} else {
+		return v8::Undefined(lock.isolate());
+	}
+}
+
 // unhandled_rejection_handler
-auto unhandled_rejection_handler::set(js::iv8::context_lock_witness lock, js::forward<v8::Local<js::iv8::Function>> handler) -> void {
-	unhandled_rejection_handler_context_slot.set(lock.context(), *handler);
+auto unhandled_rejection_handler::get(js::iv8::context_lock_witness lock) -> js::forward<v8::Local<v8::Value>> {
+	return js::forward{unhandled_rejection_handler_context_slot.get(lock.context())};
+}
+
+auto unhandled_rejection_handler::set(js::iv8::context_lock_witness lock, std::optional<js::forward<v8::Local<js::iv8::Function>>> handler) -> void {
+	unhandled_rejection_handler_context_slot.set(lock.context(), handler_value(lock, handler));
 }
 
 auto unhandled_rejection_handler::report(js::iv8::isolate_lock_witness lock, v8::Local<v8::Context> context, v8::Local<v8::Promise> promise) noexcept -> void {
@@ -163,8 +176,12 @@ auto unhandled_rejection_handler::report(js::iv8::isolate_lock_witness lock, v8:
 }
 
 // uncaught_exception_handler
-auto uncaught_exception_handler::set(js::iv8::context_lock_witness lock, js::forward<v8::Local<js::iv8::Function>> handler) -> void {
-	uncaught_exception_handler_context_slot.set(lock.context(), *handler);
+auto uncaught_exception_handler::get(js::iv8::context_lock_witness lock) -> js::forward<v8::Local<v8::Value>> {
+	return js::forward{uncaught_exception_handler_context_slot.get(lock.context())};
+}
+
+auto uncaught_exception_handler::set(js::iv8::context_lock_witness lock, std::optional<js::forward<v8::Local<js::iv8::Function>>> handler) -> void {
+	uncaught_exception_handler_context_slot.set(lock.context(), handler_value(lock, handler));
 }
 
 auto uncaught_exception_handler::report(v8::Local<v8::Message> /*message*/, v8::Local<v8::Value> error) -> void {
@@ -181,22 +198,48 @@ auto uncaught_exception_handler::report(v8::Local<v8::Message> /*message*/, v8::
 }
 
 // runtime_interface
-constexpr auto runtime_module_interface = js::tagged_tuple{
+constexpr auto agent_interface = js::tagged_tuple{
 	js::dictionary_tag{},
-	std::pair{util::str<"clockTime">, js::free_function{std::cw<&clock_time>}},
 	std::pair{util::str<"enqueueMicrotask">, js::free_function{std::cw<&enqueue_microtask>}},
 	std::pair{util::str<"getHeapStatistics">, js::free_function{std::cw<&get_heap_statistics>}},
-	std::pair{util::str<"getPromiseInternal">, js::free_function{std::cw<&get_promise_internal>}},
+	std::pair{util::str<"triggerFatalForTesting">, js::free_function{std::cw<&trigger_fatal_for_testing>}},
+};
+
+constexpr auto realm_interface = js::tagged_tuple{
+	js::dictionary_tag{},
+	std::pair{
+		util::str<"uncaughtExceptionHandler">,
+		js::static_accessor{std::cw<&uncaught_exception_handler::get>, std::cw<&uncaught_exception_handler::set>},
+	},
+	std::pair{
+		util::str<"unhandledPromiseRejectionHandler">,
+		js::static_accessor{std::cw<&unhandled_rejection_handler::get>, std::cw<&unhandled_rejection_handler::set>},
+	},
+};
+
+constexpr auto types_interface = js::tagged_tuple{
+	js::dictionary_tag{},
 	std::pair{util::str<"getOwnNonIndexProperties">, js::free_function{std::cw<&get_own_non_index_properties>}},
+	std::pair{util::str<"getPromiseInternal">, js::free_function{std::cw<&get_promise_internal>}},
 	std::pair{util::str<"getProxyDetails">, js::free_function{std::cw<&get_proxy_details>}},
-	std::pair{util::str<"parseURL">, js::free_function{std::cw<&parse_url>}},
 	std::pair{util::str<"previewEntries">, js::free_function{std::cw<&preview_entries>}},
-	std::pair{util::str<"setUncaughtExceptionHandler">, js::free_function{std::cw<&uncaught_exception_handler::set>}},
-	std::pair{util::str<"setUnhandledPromiseRejectionHandler">, js::free_function{std::cw<&unhandled_rejection_handler::set>}},
+};
+
+constexpr auto url_interface = js::tagged_tuple{
+	js::dictionary_tag{},
+	std::pair{util::str<"parse">, js::free_function{std::cw<&parse_url>}},
+	std::pair{util::str<"update">, js::free_function{std::cw<&update_url>}},
+};
+
+constexpr auto runtime_module_interface = js::tagged_tuple{
+	js::dictionary_tag{},
+	std::pair{util::str<"agent">, agent_interface},
+	std::pair{util::str<"realm">, realm_interface},
+	std::pair{util::str<"types">, types_interface},
+	std::pair{util::str<"url">, url_interface},
+	std::pair{util::str<"clockTime">, js::free_function{std::cw<&clock_time>}},
 	std::pair{util::str<"steadyClockTime">, js::free_function{std::cw<&steady_clock_time>}},
 	std::pair{util::str<"transfer">, js::free_function{std::cw<&transfer>}},
-	std::pair{util::str<"triggerFatalForTesting">, js::free_function{std::cw<&trigger_fatal_for_testing>}},
-	std::pair{util::str<"updateURL">, js::free_function{std::cw<&update_url>}},
 	std::pair{util::str<"Compressor">, compressor_handle::class_definition()},
 	std::pair{util::str<"Decompressor">, decompressor_handle::class_definition()},
 	std::pair{util::str<"Reference">, reference_handle::class_definition()},

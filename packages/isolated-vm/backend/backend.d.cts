@@ -98,8 +98,9 @@ export class Agent {
 	getHeapStatistics(): Promise<Agent.HeapStatistics | null>;
 	instantiateRuntime(): Promise<Module | null>;
 	static create(options?: Agent.CreateOptions): Promise<Agent>;
-	static steadyClockTime(): number;
 }
+
+export function steadyClockTime(): number;
 
 export namespace Capability {
 	export type Interface = Record<string, CapabilityFunction>;

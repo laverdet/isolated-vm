@@ -66,6 +66,7 @@ struct class_tag_of : tag_of<class_tag> {};
 struct prototype_tag : tag_of<datum_tag> {};
 struct object_prototype_tag : tag_of<prototype_tag> {};
 struct function_prototype_tag : tag_of<prototype_tag> {};
+struct accessor_prototype_tag : tag_of<prototype_tag> {};
 
 // `{}` & `[]`
 struct record_tag : tag_of<object_tag> {};

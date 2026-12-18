@@ -37,6 +37,14 @@ constexpr auto stateless_callbacks_of = util::overloaded{
 		auto [ callback, length ] = make_free_function<platform_isolate_lock>(function.callback);
 		return std::array{stateless_callback_of(std::move(callback))};
 	},
+	[]<class Get, class Set>(const js::static_accessor<Get, Set>& accessor) constexpr {
+		auto [ get, get_length ] = make_free_function<platform_isolate_lock>(accessor.get);
+		auto [ set, set_length ] = make_free_function<platform_isolate_lock>(accessor.set);
+		return std::array{
+			stateless_callback_of(std::move(get)),
+			stateless_callback_of(std::move(set)),
+		};
+	},
 	[]<class Type, class... Rest>(const js::class_template<Type, Rest...>& class_template) constexpr -> auto {
 		constexpr auto member_callback = []<class Property>(const Property& property) constexpr -> v8::FunctionCallback
 			requires(Property::scope == js::class_property_scope::prototype) {
@@ -55,6 +63,16 @@ constexpr auto stateless_callbacks_of = util::overloaded{
 	},
 };
 
+// Count of callbacks `stateless_callbacks_of` yields, recursing into dictionaries
+constexpr auto stateless_callback_count = util::overloaded{
+	[]<class... Types>(this const auto& self, std::type_identity<js::tagged_tuple<js::dictionary_tag, Types...>> /*interface*/) consteval -> std::size_t {
+		return (std::size_t{0} + ... + self(std::type_identity<typename Types::second_type>{}));
+	},
+	[]<class Property>(this const auto& /*self*/, std::type_identity<Property> /*property*/) consteval -> std::size_t {
+		return std::tuple_size_v<decltype(stateless_callbacks_of(std::declval<const Property&>()))>;
+	},
+};
+
 template <class Function>
 auto make_stateless_function_template(
 	const platform_isolate_lock& lock,
@@ -70,16 +88,23 @@ external_references::external_references(std::in_place_t /*in_place*/, const Int
 		external_references{
 			util::type_hash64<std::tuple<Interfaces...>>,
 			[ & ] -> std::vector<std::intptr_t> {
-				constexpr auto address_of = [](v8::FunctionCallback callback) -> std::intptr_t {
-					return reinterpret_cast<std::intptr_t>(callback);
-				};
-				constexpr auto [... ii ] = util::sequence<sizeof...(Interfaces)>;
 				auto addresses = std::vector<std::intptr_t>{};
-				addresses.reserve((0 + ... + std::tuple_size_v<Interfaces...[ ii ]>));
-				(..., [ & ] -> void {
-					const auto& [... entries ] = interfaces...[ ii ];
-					(..., addresses.append_range(stateless_callbacks_of(entries.second) | std::views::transform(address_of)));
-				}());
+				addresses.reserve((std::size_t{0} + ... + stateless_callback_count(std::type_identity<Interfaces>{})));
+				const auto append = util::overloaded{
+					// Dictionary entries, recursively
+					[]<class... Types>(this const auto& self, const js::tagged_tuple<js::dictionary_tag, Types...>& interface) -> void {
+						const auto& [... entries ] = interface;
+						(..., self(entries.second));
+					},
+					// Function, accessor, or class template
+					[ & ](this const auto& /*self*/, const auto& property) -> void {
+						constexpr auto address_of = [](v8::FunctionCallback callback) -> std::intptr_t {
+							return reinterpret_cast<std::intptr_t>(callback);
+						};
+						addresses.append_range(stateless_callbacks_of(property) | std::views::transform(address_of));
+					},
+				};
+				(..., append(interfaces));
 				return addresses;
 			}()
 		} {}

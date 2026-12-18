@@ -7,9 +7,9 @@ await test("heap statistics", async () => {
 	const statistics = expect(await vm.agent.getHeapStatistics());
 	assert.ok(statistics.usedHeapSize > 0);
 	const external = await vm.unsafeScript(() => {
-		const before = rt.getHeapStatistics().externalMemory;
+		const before = rt.agent.getHeapStatistics().externalMemory;
 		const buffer = new ArrayBuffer(1 << 20);
-		return rt.getHeapStatistics().externalMemory - before >= buffer.byteLength;
+		return rt.agent.getHeapStatistics().externalMemory - before >= buffer.byteLength;
 	});
 	assert.ok(external);
 });

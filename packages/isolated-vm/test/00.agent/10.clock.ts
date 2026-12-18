@@ -1,7 +1,7 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { Agent } from "@isolated-vm/experimental";
+import { steadyClockTime } from "@isolated-vm/experimental";
 import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
 
 const y2k = new Date("2000-01-01T00:00:00Z");
@@ -76,10 +76,10 @@ await test("steady clock is shared with the runtime and ignores the agent clock"
 		clock: { type: "deterministic", epoch: y2k, interval: 1 },
 	});
 	for (let ii = 0; ii < 5; ++ii) {
-		const before = Agent.steadyClockTime();
+		const before = steadyClockTime();
 		const result = await vm.unsafeScript(() => rt.steadyClockTime());
 		assert.ok(result >= before);
-		assert.ok(result <= Agent.steadyClockTime());
+		assert.ok(result <= steadyClockTime());
 		await setTimeout(1);
 	}
 });

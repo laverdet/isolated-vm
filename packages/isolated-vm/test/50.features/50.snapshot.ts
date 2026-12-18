@@ -185,9 +185,9 @@ await test("runtime module in a snapshot", async () => {
 await test("unhandled rejection handler in a snapshot", async () => {
 	const linker = makeRuntimeLinker({
 		"snapshot:rejections": `
-			import { setUnhandledPromiseRejectionHandler } from "isolated-vm:runtime";
+			import { realm } from "isolated-vm:runtime";
 			globalThis.rejections = [];
-			setUnhandledPromiseRejectionHandler(reason => rejections.push(reason));`,
+			realm.unhandledPromiseRejectionHandler = reason => rejections.push(reason);`,
 	});
 	const payload = await Agent.createSnapshot({ entrypoints: [ "snapshot:rejections" ], linker });
 	await using agent = await Agent.create({ snapshot: { payload } });
@@ -202,8 +202,8 @@ await test("unhandled rejection handler in a snapshot", async () => {
 await test("runtime functions which need an agent are unavailable in a snapshot", async () => {
 	const linker = makeRuntimeLinker({
 		"snapshot:runtime-agent": `
-			import { enqueueMicrotask } from "isolated-vm:runtime";
-			enqueueMicrotask(() => {});`,
+			import { agent } from "isolated-vm:runtime";
+			agent.enqueueMicrotask(() => {});`,
 	});
 	await assert.rejects(
 		Agent.createSnapshot({ entrypoints: [ "snapshot:runtime-agent" ], linker }),

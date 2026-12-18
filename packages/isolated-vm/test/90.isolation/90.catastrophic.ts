@@ -11,6 +11,6 @@ await test("catastrophic error", async () => {
 		capabilities: { capability: { default: Capability.void(() => {}) } },
 		install: 'import "test:capability";',
 	});
-	assert.strictEqual(await vm.unsafeScript(() => rt.triggerFatalForTesting()), null);
+	assert.strictEqual(await vm.unsafeScript(() => rt.agent.triggerFatalForTesting()), null);
 	assert.match(await catastrophe.promise, /Empty MaybeLocal/);
 });

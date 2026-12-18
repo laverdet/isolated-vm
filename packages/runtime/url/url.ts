@@ -4,9 +4,11 @@ import type { URLSearchParamsInternal } from "./search-params.js";
 import type { URLComponent, URLRecord } from "isolated-vm:runtime";
 import { StringCharCodeAt, StringSlice, StringToWellFormed, TypeError } from "@isolated-vm/intrinsics";
 import { InternalParameter, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
-import { parseURL, updateURL } from "isolated-vm:runtime";
+import { url } from "isolated-vm:runtime";
 import { inFragmentPercentEncodeSet, inQueryPercentEncodeSet, inSpecialQueryPercentEncodeSet, percentEncode } from "./percent-encode.js";
 import { URLSearchParams, parseFormUrlencoded } from "./search-params.js";
+
+const { parse, update } = url;
 
 const kSpace = 0x20;
 const kNumberSign = 0x23;
@@ -94,7 +96,7 @@ export class URL {
 		}
 		requireArguments(arguments.length, 1);
 		const input = StringToWellFormed(`${url}`);
-		const record = parseURL(input, base === undefined ? undefined : StringToWellFormed(`${base}`));
+		const record = parse(input, base === undefined ? undefined : StringToWellFormed(`${base}`));
 		if (record === undefined) {
 			throw new TypeError("Invalid URL");
 		}
@@ -106,7 +108,7 @@ export class URL {
 	static canParse(url: string | URL, base?: string | URL): boolean;
 	static canParse(url: unknown, base: unknown = undefined): boolean {
 		requireArguments(arguments.length, 1);
-		return parseURL(StringToWellFormed(`${url}`), base === undefined ? undefined : StringToWellFormed(`${base}`)) !== undefined;
+		return parse(StringToWellFormed(`${url}`), base === undefined ? undefined : StringToWellFormed(`${base}`)) !== undefined;
 	}
 
 	// https://url.spec.whatwg.org/#dom-url-parse
@@ -114,7 +116,7 @@ export class URL {
 	static parse(url: unknown, base: unknown = undefined): URL | null {
 		requireArguments(arguments.length, 1);
 		const input = StringToWellFormed(`${url}`);
-		const record = parseURL(input, base === undefined ? undefined : StringToWellFormed(`${base}`));
+		const record = parse(input, base === undefined ? undefined : StringToWellFormed(`${base}`));
 		if (record === undefined) {
 			return null;
 		}
@@ -128,7 +130,7 @@ export class URL {
 
 	set href(value: unknown) {
 		const input = StringToWellFormed(`${value}`);
-		const record = parseURL(input);
+		const record = parse(input);
 		if (record === undefined) {
 			throw new TypeError("Invalid URL");
 		}
@@ -239,7 +241,7 @@ export class URL {
 		// are. A leading slash stays with the prefix, so that a host-less URL doesn't come back with an
 		// opaque path.
 		const prefix = StringSlice(href, 0, StringCharCodeAt(href, pathnameStart) === kSlash ? pathnameStart + 1 : pathnameStart);
-		const record = updateURL(prefix, kPathname, input);
+		const record = update(prefix, kPathname, input);
 		if (record === undefined) {
 			return;
 		}
@@ -359,7 +361,7 @@ export class URL {
 
 	/** Runs a setter in the runtime, which leaves the URL alone when it rejects the value */
 	#update(component: URLComponent, value: unknown): void {
-		const record = updateURL(this.#href, component, StringToWellFormed(`${value}`));
+		const record = update(this.#href, component, StringToWellFormed(`${value}`));
 		if (record !== undefined) {
 			this.#href = record.href ?? this.#href;
 			this.#record = record;

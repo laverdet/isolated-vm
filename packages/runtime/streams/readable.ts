@@ -8,10 +8,12 @@ import type { Dictionary } from "@isolated-vm/runtime/webidl";
 import { ArrayPush, ArrayShift, AsyncIteratorPrototype, Boolean, ObjectSetPrototypeOf, Promise, PromiseAll, PromiseResolve, PromiseWithResolvers, ReflectApply, ReflectDeleteProperty, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, TypeError, kEmptyObject } from "@isolated-vm/intrinsics";
 import { addAbortAlgorithm, getAbortReason, isAbortSignal, isAborted, removeAbortAlgorithm } from "@isolated-vm/runtime/dom/abort/brand";
 import { InternalParameter, assertCallbackFunction, assertDictionary, assertObject, defineInterface, defineInternal, requireArguments } from "@isolated-vm/runtime/webidl";
-import { enqueueMicrotask } from "isolated-vm:runtime";
+import { agent } from "isolated-vm:runtime";
 import { QueuingStrategyInternal } from "./queuing-strategy.js";
 import { QueueWithSizes, markAsHandled, promiseTry, rejectedPromiseCapability, resolvedPromiseCapability } from "./utility.js";
 import { getWritableStreamInternal, isWritableStream } from "./writable.js";
+
+const { enqueueMicrotask } = agent;
 
 type ReadableStreamState = "readable" | "closed" | "errored";
 type StartAlgorithm = () => unknown;

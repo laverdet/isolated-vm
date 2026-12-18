@@ -249,14 +249,14 @@ export interface AgentConstructor extends AbstractConstructor<Agent> {
 	 * evaluation error.
 	 */
 	createSnapshot: (this: void, options: Agent.CreateSnapshotOptions) => Promise<Uint8Array<ArrayBuffer>>;
-
-	/**
-	 * Monotonic time in milliseconds, which agrees with `steadyClockTime()` in the runtime.
-	 */
-	steadyClockTime: (this: void) => number;
 }
 
 export const Agent: AgentConstructor = backend.Agent as never;
+
+/**
+ * Monotonic time in milliseconds, which agrees with `steadyClockTime()` in the runtime.
+ */
+export const steadyClockTime: (this: void) => number = backend.steadyClockTime;
 
 export namespace Capability {
 	export type Interface = Record<string, CapabilityFunction>;

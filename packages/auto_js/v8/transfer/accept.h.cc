@@ -421,21 +421,29 @@ struct accept_v8_template_with : accept_value_with<Meta, accept_as<v8::Local<v8:
 		auto operator()(this const auto& self, tuple_tag<Size, dictionary_tag> /*tag*/, auto& visit, auto&& subject) -> v8::Local<v8::ObjectTemplate> {
 			auto object = v8::ObjectTemplate::New(self.isolate());
 			const entry_accept_type& accept_entry = self;
-			auto accept_entries = js::accept_entry_pair<const entry_accept_type&, const entry_accept_type&>{accept_entry};
+			const auto define = util::overloaded{
+				// An accessor is a pair of function templates, which a single `accept` has no way to express
+				[ & ]<class Get, class Set>(auto index, const js::static_accessor<Get, Set>& /*accessor*/) -> void {
+					auto accept_entries = js::accept_entry_pair<const entry_accept_type&, accept_accessor>{accept_entry};
+					auto [ name, accessor ] = visit(index, std::forward<decltype(subject)>(subject), accept_entries);
+					auto [ get, set ] = accessor;
+					object->SetAccessorProperty(name.template As<v8::Name>(), get, set);
+				},
+				[ & ](auto index, const auto& /*value*/) -> void {
+					auto accept_entries = js::accept_entry_pair<const entry_accept_type&, const entry_accept_type&>{accept_entry};
+					auto [ name, item ] = visit(index, std::forward<decltype(subject)>(subject), accept_entries);
+					object->Set(name.template As<v8::Name>(), item);
+				},
+			};
 			constexpr auto [... indices ] = util::sequence<Size>;
-			(..., [ & ] -> void {
-				auto entry = visit(std::integral_constant<std::size_t, indices>{}, std::forward<decltype(subject)>(subject), accept_entries);
-				object->Set(entry.first.template As<v8::Name>(), entry.second);
-			}());
+			(..., define(std::integral_constant<std::size_t, indices>{}, std::get<indices>(subject).second));
 			return object;
 		}
 
 		// function template
 		template <class Function>
 		auto operator()(function_prototype_tag /*tag*/, visit_holder /*visit*/, js::free_function<Function> subject) const -> v8::Local<v8::FunctionTemplate> {
-			auto [ function, length ] = make_free_function<Lock>(std::move(subject).callback);
-			auto [ callback, data ] = make_callback_storage(lock_.get(), std::move(function));
-			return v8::FunctionTemplate::New(lock_.get().isolate(), callback, data, v8::Local<v8::Signature>{}, length, v8::ConstructorBehavior::kThrow);
+			return make_function_template(std::move(subject).callback);
 		}
 
 		// class template, cached by the host
@@ -463,6 +471,30 @@ struct accept_v8_template_with : accept_value_with<Meta, accept_as<v8::Local<v8:
 		}
 
 	private:
+		// Entry acceptor for `static_accessor`
+		struct accept_accessor {
+				using accept_target_type = std::array<v8::Local<v8::FunctionTemplate>, 2>;
+				explicit accept_accessor(const accept_v8_template_with& accept) : accept_{accept} {}
+
+				template <class Get, class Set>
+				auto operator()(accessor_prototype_tag /*tag*/, visit_holder /*visit*/, const js::static_accessor<Get, Set>& accessor) const -> accept_target_type {
+					return std::array{
+						accept_.get().make_function_template(accessor.get),
+						accept_.get().make_function_template(accessor.set),
+					};
+				}
+
+			private:
+				std::reference_wrapper<const accept_v8_template_with> accept_;
+		};
+
+		// Non-constructor function template of a free function callback
+		auto make_function_template(auto callback) const -> v8::Local<v8::FunctionTemplate> {
+			auto [ function, length ] = make_free_function<Lock>(std::move(callback));
+			auto [ function_callback, data ] = make_callback_storage(lock_.get(), std::move(function));
+			return v8::FunctionTemplate::New(lock_.get().isolate(), function_callback, data, v8::Local<v8::Signature>{}, length, v8::ConstructorBehavior::kThrow);
+		}
+
 		std::reference_wrapper<const Lock> lock_;
 };
 

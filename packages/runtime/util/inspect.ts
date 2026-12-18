@@ -33,7 +33,9 @@ import {
 	StringPadStart, StringRepeat, StringSlice, StringValueOf, SymbolFor, SymbolToString, SymbolToStringTag,
 	SymbolValueOf, TypedArrayLength, TypedArrayToStringTag, Uint8Array, WeakMapHas, WeakSetHas,
 } from "@isolated-vm/intrinsics";
-import { getOwnNonIndexProperties, getPromiseInternal, getProxyDetails, previewEntries } from "isolated-vm:runtime";
+import { types } from "isolated-vm:runtime";
+
+const { getOwnNonIndexProperties, getPromiseInternal, getProxyDetails, previewEntries } = types;
 
 export interface InspectOptions {
 	/** Line length at which entries are split onto separate lines. Default: 80 */
@@ -70,7 +72,7 @@ export const inspectCustom: unique symbol = SymbolFor("nodejs.util.inspect.custo
 type Style = "bigint" | "boolean" | "date" | "name" | "null" | "number" | "regexp" | "special" | "string" | "symbol" | "undefined";
 type Key = string | symbol;
 type Formatter = (ctx: Context, recurseTimes: number) => string[];
-type PromiseState = ReturnType<typeof getPromiseInternal>;
+type PromiseState = ReturnType<typeof types.getPromiseInternal>;
 
 interface Context {
 	readonly breakLength: number;

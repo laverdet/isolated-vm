@@ -254,6 +254,15 @@ struct class_static_getter : property_function_template<Name, Function> {
 template <class Name, class Function>
 class_static_getter(Name, Function) -> class_static_getter<Name, Function>;
 
+// Non-member getter & setter pair
+export template <class Get, class Set>
+struct static_accessor : property_accessor_template<Get, Set> {
+		using property_accessor_template<Get, Set>::property_accessor_template;
+};
+
+template <class Get, class Set>
+static_accessor(Get, Set) -> static_accessor<Get, Set>;
+
 // Class template for runtime host values
 export template <class Type, class Constructor, class... Properties>
 struct class_template {

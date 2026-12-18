@@ -6,9 +6,11 @@ import type { Dictionary } from "@isolated-vm/runtime/webidl";
 import { ArrayPush, ArrayShift, Promise, PromiseReject, PromiseResolve, PromiseWithResolvers, RangeError, ReflectApply, TypeError, kEmptyObject } from "@isolated-vm/intrinsics";
 import { createAbortSignal, signalAbort } from "@isolated-vm/runtime/dom/abort";
 import { InternalParameter, assertCallbackFunction, assertObject, defineInterface, defineInternal, requireArguments } from "@isolated-vm/runtime/webidl";
-import { getPromiseInternal } from "isolated-vm:runtime";
+import { types } from "isolated-vm:runtime";
 import { QueuingStrategyInternal } from "./queuing-strategy.js";
 import { QueueWithSizes, markAsHandled, promiseTry, rejectedPromiseCapability, resolvedPromiseCapability } from "./utility.js";
+
+const { getPromiseInternal } = types;
 
 type WritableStreamState = "writable" | "closed" | "erroring" | "errored";
 type StartAlgorithm = () => unknown;

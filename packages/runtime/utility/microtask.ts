@@ -1,4 +1,6 @@
-import { enqueueMicrotask } from "isolated-vm:runtime";
+import { agent } from "isolated-vm:runtime";
+
+const { enqueueMicrotask } = agent;
 
 /**
  * Returns a function which enqueues `callback` as a microtask, unless it's already enqueued. Any

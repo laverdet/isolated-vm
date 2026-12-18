@@ -2,7 +2,7 @@
 /// <reference path="./rt.d.ts" preserve="true" />
 import type { Compiler, Module, Realm, Reference, Script } from "@isolated-vm/experimental";
 import { afterEach } from "node:test";
-import { Agent, Capability, expect, expectComplete } from "@isolated-vm/experimental";
+import { Agent, Capability, expect, expectComplete, steadyClockTime } from "@isolated-vm/experimental";
 import { bindLinker, makeCompositeLinker, makeLocalFileSystemLinker, makeRealmLinker, makeStaticLinker } from "@isolated-vm/experimental/utility/linker";
 
 export { expect, expectComplete, expectThrow } from "@isolated-vm/experimental/utility/completion";
@@ -241,7 +241,7 @@ function makeTimerCapability(stack: AsyncDisposableStack): Capability {
 					handles.delete(handle);
 					void wake?.invoke([]);
 				},
-				Math.max(0, Number(timeout) - Agent.steadyClockTime()));
+				Math.max(0, Number(timeout) - steadyClockTime()));
 			handles.add(handle);
 		}),
 	});

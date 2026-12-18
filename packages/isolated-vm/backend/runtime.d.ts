@@ -113,7 +113,7 @@ declare module "isolated-vm:runtime" {
 		run<Result>(callback: () => Result): Result;
 	}
 
-	/** Result of `parseURL`. Contains offsets into `href` of the relevant parts. */
+	/** Result of `url.parse`. Contains offsets into `href` of the relevant parts. */
 	export interface URLRecord {
 		/** Serialized URL, or `undefined` when it is identical to the parsed input */
 		href: string | undefined;
@@ -131,17 +131,11 @@ declare module "isolated-vm:runtime" {
 	}
 
 	/**
-	 * Parameter to `updateURL`: `protocol`, `username`, `password`, `host`, `hostname`, `port`, `pathname`
+	 * Parameter to `url.update`: `protocol`, `username`, `password`, `host`, `hostname`, `port`, `pathname`
 	 */
 	export type URLComponent = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-	/** System clock time in milliseconds. */
-	export function clockTime(): number;
-
-	/** Enqueues `callback` as a zone-respecting microtask. */
-	export function enqueueMicrotask(callback: () => void): void;
-
-	/** Result of `getHeapStatistics`. The same as the host's `Agent.HeapStatistics`. */
+	/** Result of `agent.getHeapStatistics`. The same as the host's `Agent.HeapStatistics`. */
 	export interface HeapStatistics {
 		externalMemory: number;
 		heapSizeLimit: number;
@@ -158,47 +152,72 @@ declare module "isolated-vm:runtime" {
 		usedHeapSize: number;
 	}
 
-	/** Heap statistics of this agent, from v8. */
-	export function getHeapStatistics(): HeapStatistics;
+	/** Functions which concern the agent as a whole. */
+	export namespace agent {
+		/** Enqueues `callback` as a zone-respecting microtask. */
+		function enqueueMicrotask(callback: () => void): void;
 
-	/** Fetch settled state and value. */
-	export function getPromiseInternal<Type>(promise: Promise<Type>): [ true, Type ] | [ false, unknown ] | undefined;
+		/** Heap statistics of this agent, from v8. */
+		function getHeapStatistics(): HeapStatistics;
 
-	/** Own enumerable string & symbol keys of `object`, except array indices. Traps run for a proxy. */
-	export function getOwnNonIndexProperties(object: object): (string | symbol)[];
+		/** Raises a fatal v8 error. */
+		function triggerFatalForTesting(): never;
+	}
 
-	/**
-	 * Target and handler of a proxy, without invoking any traps. Both are `null` for a revoked proxy.
-	 * `undefined` if `value` is not a proxy.
-	 */
-	export function getProxyDetails(value: unknown): [ target: object | null, handler: object | null ] | undefined;
+	/** Per-realm handlers */
+	export namespace realm {
+		/**
+		 * Invoked with an exception which escaped an entry into this realm that no host caller
+		 * observes, such as a throw from an `enqueueMicrotask` callback. Throws from the handler itself
+		 * are dropped.
+		 */
+		let uncaughtExceptionHandler: ((error: unknown) => void) | undefined;
 
-	/** Runs the basic URL parser on `input` against `base`. `undefined` is failure. */
-	export function parseURL(input: string, base?: string): URLRecord | undefined;
+		/**
+		 * Invoked at the end of the task for each promise created in this realm which was rejected and
+		 * still has no handler.
+		 */
+		let unhandledPromiseRejectionHandler: ((reason: unknown, promise: Promise<unknown>) => void) | undefined;
+	}
 
-	/**
-	 * Entries of a `Map`, `Set`, `WeakMap`, `WeakSet`, or their iterators, without invoking any user
-	 * code. Key-value entries are flattened: `[ key, value, key, value, ... ]`. `undefined` if `value`
-	 * is none of those.
-	 */
-	export function previewEntries(value: unknown): [ entries: unknown[], isKeyValue: boolean ] | undefined;
+	/** Inspection of values without invoking user code. */
+	export namespace types {
+		/** Own enumerable string & symbol keys of `object`, except array indices. Traps run for a proxy. */
+		function getOwnNonIndexProperties(object: object): (string | symbol)[];
 
-	/**
-	 * Sets the function which is invoked with an exception which escaped an entry into this realm
-	 * that no host caller observes, such as a throw from an `enqueueMicrotask` callback. Throws from
-	 * the handler itself are dropped.
-	 */
-	export function setUncaughtExceptionHandler(handler: (error: unknown) => void): void;
+		/** Fetch settled state and value. */
+		function getPromiseInternal<Type>(promise: Promise<Type>): [ true, Type ] | [ false, unknown ] | undefined;
 
-	/**
-	 * Sets the function which is invoked at the end of the task for each promise created in this realm
-	 * which was rejected and still has no handler.
-	 */
-	export function setUnhandledPromiseRejectionHandler(
-		handler: (reason: unknown, promise: Promise<unknown>) => void,
-	): void;
+		/**
+		 * Target and handler of a proxy, without invoking any traps. Both are `null` for a revoked proxy.
+		 * `undefined` if `value` is not a proxy.
+		 */
+		function getProxyDetails(value: unknown): [ target: object | null, handler: object | null ] | undefined;
 
-	/** Monotonic time in milliseconds, the same clock as the host's `Agent.steadyClockTime()`. */
+		/**
+		 * Entries of a `Map`, `Set`, `WeakMap`, `WeakSet`, or their iterators, without invoking any user
+		 * code. Key-value entries are flattened: `[ key, value, key, value, ... ]`. `undefined` if `value`
+		 * is none of those.
+		 */
+		function previewEntries(value: unknown): [ entries: unknown[], isKeyValue: boolean ] | undefined;
+	}
+
+	/** WHATWG URL parsing, behind `URL`. */
+	export namespace url {
+		/** Runs the basic URL parser on `input` against `base`. `undefined` is failure. */
+		function parse(input: string, base?: string): URLRecord | undefined;
+
+		/**
+		 * Applies the setter for `component` to the URL serialized as `href`. `undefined` means the setter
+		 * rejected `value`, leaving the URL unchanged.
+		 */
+		function update(href: string, component: URLComponent, value: string): URLRecord | undefined;
+	}
+
+	/** System clock time in milliseconds. */
+	export function clockTime(): number;
+
+	/** Monotonic time in milliseconds, the same clock as the host's `steadyClockTime()`. */
 	export function steadyClockTime(): number;
 
 	/**
@@ -206,13 +225,4 @@ declare module "isolated-vm:runtime" {
 	 * function which was invoked by `reference.invoke()`.
 	 */
 	export function transfer(value: unknown, transferList?: readonly unknown[]): unknown;
-
-	/** Raises a fatal v8 error. */
-	export function triggerFatalForTesting(): never;
-
-	/**
-	 * Applies the setter for `component` to the URL serialized as `href`. `undefined` means the setter
-	 * rejected `value`, leaving the URL unchanged.
-	 */
-	export function updateURL(href: string, component: URLComponent, value: string): URLRecord | undefined;
 }

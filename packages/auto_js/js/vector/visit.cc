@@ -121,7 +121,7 @@ struct visit<Meta, std::pair<Key, Value>> {
 				second{transfer} {}
 
 		template <class Accept>
-		constexpr auto operator()(auto&& subject, const Accept& accept) const -> accept_target_t<Accept> {
+		constexpr auto operator()(auto&& subject, const Accept& accept) -> accept_target_t<Accept> {
 			return {
 				first(std::forward<decltype(subject)>(subject).first, accept.first),
 				second(std::forward<decltype(subject)>(subject).second, accept.second),
