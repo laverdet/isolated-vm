@@ -8,7 +8,9 @@ target_include_directories(utility_js PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/includ
 
 target_sources(utility_js
 	PRIVATE
+		platform/mmap.cc
 		platform/inplace_stop_token.cc
+		platform/shared_library.cc
 		platform/stack.cc
 		platform/thread.cc
 		platform/timer.cc
@@ -34,9 +36,11 @@ target_sources(utility_js
 		memory/memory.cc
 		memory/noinit_allocator.cc
 		meta/algorithm.cc
+		platform/mmap.h.cc
 		platform/format.cc
 		platform/inplace_stop_token.h.cc
 		platform/lockable.cc
+		platform/shared_library.h.cc
 		platform/stack.h.cc
 		platform/stop_token.cc
 		platform/thread.h.cc

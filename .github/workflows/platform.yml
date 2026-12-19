@@ -339,6 +339,7 @@ jobs:
           ls -la "$SO_PATH"
           ls -lah "$SO_PATH"
           ls -lah "$SO_PATH.debug"
+          ls -lah "$(dirname "$SO_PATH")/icudtl.dat"
           ldd "$SO_PATH" 2>&1 | grep -v 'Error relocating'
           nm -guCD "$SO_PATH"
       - if: runner.os == 'macOS'
@@ -349,6 +350,7 @@ jobs:
           ls -la "$DYLIB_PATH"
           ls -lah "$DYLIB_PATH"
           du -sh "$DYLIB_PATH.dSYM"
+          ls -lah "$(dirname "$DYLIB_PATH")/icudtl.dat"
           otool -L "$DYLIB_PATH"
           nm -guC "$DYLIB_PATH"
       - if: runner.os == 'Windows'
@@ -359,6 +361,7 @@ jobs:
           ls -la "$DLL_PATH"
           ls -lah "$DLL_PATH"
           ls -lah "${DLL_PATH%.node}.pdb"
+          ls -lah "$(dirname "$DLL_PATH")/icudtl.dat"
           dependencies.exe -imports "$DLL_PATH"
 
       # Upload build artifacts

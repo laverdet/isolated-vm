@@ -62,6 +62,11 @@ CONFIG=${PLATFORM_CONFIG_PAIR[1]} # debug, optdebug, release
 #
 # `v8_use_metagen=false`
 # Requires custom libcxx
+#
+# `icu_use_data_file=false`
+# `icu_data_filter_file=..`
+# Not the "stock" v8 version of these flags. `10.data-filter` patches them to apply the filter to
+# the embedded copy, but also produce a full icudtl.dat file next to the library.
 GN="${DEPOT_TOOLS:-gn}${DEPOT_TOOLS:+/gn}"
 
 GN_FLAGS=()
@@ -69,6 +74,7 @@ GN_ARGS=(
 	clang_use_chrome_plugins=false
 	concurrent_links=1
 	cppgc_enable_object_names=false
+	icu_data_filter_file='"//third_party/icu/filters/minimal.list"'
 	icu_use_data_file=false
 	treat_warnings_as_errors=false
 	use_clang_modules=false
@@ -164,7 +170,7 @@ V8_TRICKSHOT=blam
 case "$CONFIG" in
 	debug)
 		V8_LIBRARY_TYPE=shared
-		V8_TARGETS="v8 v8_libbase v8_libplatform"
+		V8_TARGETS="v8 v8_libbase v8_libplatform third_party/icu:copy_icudata"
 		;;
 	optdebug|release)
 		GN_ARGS+=(
@@ -177,7 +183,7 @@ case "$CONFIG" in
 			GN_ARGS+=(use_debug_fission=false)
 		fi
 		V8_LIBRARY_TYPE=static
-		V8_TARGETS=v8_monolith
+		V8_TARGETS="v8_monolith third_party/icu:copy_icudata"
 		;;
 esac
 

@@ -135,6 +135,6 @@ runs:
         echo ::group::Build v8
         ninja -C "out/$REF/$TARGET" $V8_TARGETS
         rm -rf "out/$REF/$TARGET/gen"
-        find out -type f ! -name env ! -name args.gn ! -name '*.a' ! -name '*.h' ! -name '*.lib' -delete -print
+        find out -type f ! -name env ! -name args.gn ! -name '*.a' ! -name '*.dat' ! -name '*.h' ! -name '*.lib' -delete -print
         find out -type d -empty -delete
         echo ::endgroup::

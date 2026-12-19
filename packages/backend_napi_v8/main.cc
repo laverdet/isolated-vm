@@ -25,6 +25,7 @@ auto check_transfer(
 js::napi::napi_js_module module_namespace{
 	std::in_place_type<environment>,
 	[](const environment::lock& lock) -> auto {
+		initialize_icu_data();
 		// 2mb limit on parsed URLs. For `data:` URLs we could parse in JS if we wanted.
 		ada::set_max_input_length(2 << 20);
 		return std::tuple{

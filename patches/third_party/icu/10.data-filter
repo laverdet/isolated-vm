@@ -1,0 +1,207 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 5e733f590..3fc7bb833 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -501,11 +501,28 @@ if (icu_use_data_file) {
+     data_assembly = "$target_gen_dir/${data_bundle_prefix}_dat.S"
+   }
+   inline_data_assembly = "$target_gen_dir/${data_bundle_prefix}_dat.cc"
++  if (icu_data_filter_file != "") {
++    linked_data_bundle = "$target_gen_dir/$data_bundle"
++    action("filter_icudata") {
++      script = "scripts/filter_data.py"
++      inputs = [
++        "$data_dir/$data_bundle",
++        icu_data_filter_file,
++      ]
++      outputs = [ linked_data_bundle ]
++      args = rebase_path(inputs + outputs, root_build_dir)
++    }
++  } else {
++    linked_data_bundle = "$data_dir/$data_bundle"
++  }
+   action("make_data_assembly") {
++    if (icu_data_filter_file != "") {
++      deps = [ ":filter_icudata" ]
++    }
+     if (current_cpu == "wasm") {
+       # See scripts/make_data_cpp.py for details on building ICU for wasm.
+       script = "scripts/make_data_cpp.py"
+-      inputs = [ "$data_dir/$data_bundle" ]
++      inputs = [ linked_data_bundle ]
+       outputs = [ data_assembly ]
+       args = [
+         rebase_path(inputs[0], root_build_dir),
+@@ -513,7 +530,7 @@ if (icu_use_data_file) {
+       ]
+     } else {
+       script = "scripts/make_data_assembly.py"
+-      inputs = [ "$data_dir/$data_bundle" ]
++      inputs = [ linked_data_bundle ]
+       outputs = [ data_assembly ]
+       args = [
+         rebase_path(inputs[0], root_build_dir),
+diff --git a/config.gni b/config.gni
+index 526300429..78b035bda 100644
+--- a/config.gni
++++ b/config.gni
+@@ -31,6 +31,13 @@ if (defined(is_fuchsia_tree) && is_fuchsia_tree) {
+     # If set, the ":icudata" target will copy the ICU data to $root_build_dir.
+     icu_copy_icudata_to_root_build_dir = true
+ 
++    # If set to nonempty, the ICU data linked into the binary is reduced to the
++    # items which match the glob patterns listed in this file, one per line.
++    # See `scripts/filter_data.py`. The ":copy_icudata" target still copies the
++    # unfiltered data file, which may be loaded at runtime with
++    # `udata_setCommonData` to restore the removed items.
++    icu_data_filter_file = ""
++
+     # Fuchsia sometimes requires extra compilation flags for ICU to adapt it to
+     # its current toolchain. Since it takes a while for ICU to roll through
+     # Fuchsia, it can take a long time from an ICU commit to a fix rolling into
+diff --git a/filters/minimal.list b/filters/minimal.list
+new file mode 100644
+index 000000000..27a1c6435
+--- /dev/null
++++ b/filters/minimal.list
+@@ -0,0 +1,32 @@
++# Root locale, shared key pool, and non-locale supplemental data
++root.res
++pool.res
++supplementalData.res
++numberingSystems.res
++plurals.res
++pluralRanges.res
++keyTypeData.res
++curr/root.res
++curr/pool.res
++unit/root.res
++unit/pool.res
++zone/root.res
++zone/pool.res
++
++# Time zones: `Date` local time and `Intl.DateTimeFormat` `timeZone`
++zoneinfo64.res
++timezoneTypes.res
++
++# Root collation: `String.prototype.localeCompare`, `Intl.Collator`
++coll/root.res
++coll/ucadata.icu
++
++# Break iterator rules, without dictionaries: `Intl.Segmenter`
++brkitr/root.res
++brkitr/char.brk
++brkitr/word.brk
++brkitr/sent.brk
++
++# Normalization forms not compiled into libicuuc: `String.prototype.normalize("NFKC")`
++nfkc.nrm
++nfkc_cf.nrm
+diff --git a/scripts/filter_data.py b/scripts/filter_data.py
+new file mode 100755
+index 000000000..5bb3760ad
+--- /dev/null
++++ b/scripts/filter_data.py
+@@ -0,0 +1,102 @@
++#!/usr/bin/env python3
++
++# Copyright 2025 The Chromium Authors. All rights reserved.
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++"""Writes a copy of an ICU common data file (.dat) keeping only the items
++which match a filter.
++
++The filter file lists one glob pattern per line, matched against each item's
++name without the "icudtNNx/" package prefix. Blank lines and lines starting
++with "#" are ignored. This is a table-of-contents operation over the prebuilt
++package, like `icupkg -r`, so no ICU tooling is needed.
++"""
++
++import fnmatch
++import struct
++import sys
++
++MAGIC = (0xda, 0x27)
++ITEM_ALIGNMENT = 16
++
++
++def read_filter(path):
++  patterns = []
++  with open(path) as f:
++    for line in f:
++      line = line.split('#', 1)[0].strip()
++      if line:
++        patterns.append(line)
++  return patterns
++
++
++def read_package(data):
++  header_size, magic1, magic2 = struct.unpack_from('<HBB', data, 0)
++  if (magic1, magic2) != MAGIC:
++    sys.exit('not an ICU data file')
++  is_big_endian = data[8] != 0
++  endian = '>' if is_big_endian else '<'
++  if data[12:16] != b'CmnD':
++    sys.exit('not an ICU common data file')
++  toc = header_size
++  (count,) = struct.unpack_from(endian + 'I', data, toc)
++  entries = []
++  for i in range(count):
++    name_offset, data_offset = struct.unpack_from(endian + 'II', data, toc + 4 + i * 8)
++    name_start = toc + name_offset
++    name = data[name_start:data.index(b'\0', name_start)].decode('ascii')
++    entries.append((name, toc + data_offset))
++  items = []
++  for i, (name, start) in enumerate(entries):
++    end = entries[i + 1][1] if i + 1 < count else len(data)
++    items.append((name, data[start:end]))
++  return data[:header_size], endian, items
++
++
++def write_package(header, endian, items):
++  # Items in the package are sorted by name; `udata` binary-searches them.
++  items = sorted(items)
++  count = len(items)
++  names_offset = 4 + count * 8
++  names = bytearray()
++  name_offsets = []
++  for name, _ in items:
++    name_offsets.append(names_offset + len(names))
++    names += name.encode('ascii') + b'\0'
++  data_offset = names_offset + len(names)
++  out = bytearray(header)
++  toc = bytearray()
++  toc += struct.pack(endian + 'I', count)
++  body = bytearray()
++  for (name, item), name_offset in zip(items, name_offsets):
++    padding = -(data_offset + len(body)) % ITEM_ALIGNMENT
++    body += b'\0' * padding
++    toc += struct.pack(endian + 'II', name_offset, data_offset + len(body))
++    body += item
++  out += toc + names + body
++  return bytes(out)
++
++
++def main(argv):
++  if len(argv) != 4:
++    sys.exit('usage: filter_data.py <input.dat> <filter.list> <output.dat>')
++  input_path, filter_path, output_path = argv[1:]
++  patterns = read_filter(filter_path)
++  with open(input_path, 'rb') as f:
++    data = f.read()
++  header, endian, items = read_package(data)
++  kept = []
++  for name, item in items:
++    short = name.split('/', 1)[1] if '/' in name else name
++    if any(fnmatch.fnmatchcase(short, pattern) for pattern in patterns):
++      kept.append((name, item))
++  if not kept:
++    sys.exit('filter removed every item from %s' % input_path)
++  with open(output_path, 'wb') as f:
++    f.write(write_package(header, endian, kept))
++  return 0
++
++
++if __name__ == '__main__':
++  sys.exit(main(sys.argv))

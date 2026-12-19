@@ -5,6 +5,7 @@ export import :capability;
 export import :compression;
 export import :encoding;
 export import :environment;
+export import :icu;
 export import :lock;
 export import :module_;
 export import :native_module;

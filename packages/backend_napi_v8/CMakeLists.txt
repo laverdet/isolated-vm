@@ -29,6 +29,7 @@ target_sources(${backend_napi_v8}
 		capability.cc
 		encoding.cc
 		environment.cc
+		icu.cc
 		main.cc
 		module.cc
 		native_module.cc
@@ -48,6 +49,7 @@ target_sources(${backend_napi_v8}
 		capability.h.cc
 		encoding.h.cc
 		environment.h.cc
+		icu.h.cc
 		lock.cc
 		module.h.cc
 		native_module.h.cc
@@ -92,6 +94,9 @@ endif()
 
 # ICU
 target_compile_definitions(${backend_napi_v8} PRIVATE U_STATIC_IMPLEMENTATION)
+if(LINUX)
+	target_link_libraries(${backend_napi_v8} PRIVATE ${CMAKE_DL_LIBS})
+endif()
 
 # zlib, from the nodejs headers
 target_compile_definitions(${backend_napi_v8} PRIVATE ZLIB_CONST)
@@ -234,3 +239,9 @@ elseif(IVM_INSTALL STREQUAL link)
 		"${LOCAL_NODE_MODULES}/experimental-${HOST_PLATFORM}")
 endif()
 file(WRITE "${LOCAL_BACKEND_PACKAGE}/package.json" "{\"main\":\"backend_napi_v8.${HOST_PLATFORM}.node\"}\n")
+
+# Full ICU data sidecar
+add_custom_command(
+	TARGET backend_napi_v8 POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+	"${V8_LIBRARY_PATH}/icudtl.dat"
+	"${LOCAL_BACKEND_PACKAGE}/icudtl.dat")
