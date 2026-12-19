@@ -43,6 +43,7 @@ jobs:
     name: Configure
     if: inputs.runs-on-v8 != ''
     runs-on: ubuntu-latest
+    concurrency: ${{ inputs.platform }}
     outputs:
       runs-on: ${{ steps.output.outputs.runs-on }}
     steps:
