@@ -45,10 +45,17 @@ class agent_collected_handle_lock : public collected_handle_lock {
 		agent_collected_handle_lock(isolate_lock_witness lock, agent_host& agent);
 };
 
+// CPU time consumed by an agent. `std::shared_ptr` so it can be read after disposable.
+export struct agent_cpu_time {
+		util::cpu_time_accumulator foreground;
+		util::cpu_time_accumulator background;
+};
+
 // Manages storage which must outlive the `agent_host`
 export class agent_storage {
 	public:
 		explicit agent_storage(isolated::cluster& cluster);
+		[[nodiscard]] auto cpu_time() const -> auto& { return cpu_time_; }
 		auto cluster() -> isolated::cluster& { return cluster_; }
 		auto foreground_runner() -> platform::foreground_runner& { return foreground_runner_; }
 		[[nodiscard]] auto isolate_group() const -> const v8::IsolateGroup& { return isolate_group_; }
@@ -62,6 +69,7 @@ export class agent_storage {
 		intrusive_list_hook list_hook_;
 		std::reference_wrapper<isolated::cluster> cluster_;
 		v8::IsolateGroup isolate_group_;
+		std::shared_ptr<agent_cpu_time> cpu_time_;
 		platform::foreground_runner foreground_runner_;
 		// Used only by `cluster.cc`
 		std::weak_ptr<agent_host> host_;
@@ -82,8 +90,10 @@ export class agent_host
 	public:
 		~agent_host() override;
 
+		auto background_cpu_time() -> std::shared_ptr<util::cpu_time_accumulator> final;
 		auto begin_tick() -> void;
 		auto clock_time() -> std::int64_t final;
+		[[nodiscard]] auto cpu_time() const -> const std::shared_ptr<agent_cpu_time>& { return storage_->cpu_time(); }
 		auto executor() -> auto& { return executor_; }
 		auto make_collected_handle_lock(isolate_lock_witness lock) -> collected_handle_lock;
 		auto make_context() -> v8::Local<v8::Context>;
@@ -231,6 +241,7 @@ auto agent_handle_of<Type>::try_lock(const std::invocable<lock> auto& task) cons
 	using value_type = std::expected<std::invoke_result_t<decltype(task), lock>, bool>;
 	if (auto host = lock_host()) {
 		if (auto isolate_lock = isolate_execution_lock::try_lock(host->executor().isolate())) {
+			auto metered = util::cpu_time_accumulator::scope{host->cpu_time()->foreground};
 			auto disallow_js = iv8::isolate_throw_js_scope{*isolate_lock};
 			auto allocator_scope = iv8::transfer_allocator::scope{host->transfer_allocator()};
 			auto agent_lock = lock{*isolate_lock, static_cast<agent_host_of<Type>&>(*host)};

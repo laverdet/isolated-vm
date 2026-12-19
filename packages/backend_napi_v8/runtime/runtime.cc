@@ -46,6 +46,16 @@ auto enqueue_microtask(const realm_scope& lock, js::forward<v8::Local<js::iv8::F
 	lock.context()->GetMicrotaskQueue()->EnqueueMicrotask(lock.isolate(), run, *callback);
 }
 
+// `backgroundTime`
+auto background_time(const realm_scope& lock) -> double {
+	return duration_cast<js::js_clock::duration>(lock->cpu_time()->background.elapsed()).count();
+}
+
+// `foregroundTime`
+auto foreground_time(const realm_scope& lock) -> double {
+	return duration_cast<js::js_clock::duration>(lock->cpu_time()->foreground.elapsed()).count();
+}
+
 // `getHeapStatistics`
 auto get_heap_statistics(js::iv8::context_lock_witness lock) -> v8::HeapStatistics {
 	auto heap = v8::HeapStatistics{};
@@ -200,7 +210,9 @@ auto uncaught_exception_handler::report(v8::Local<v8::Message> /*message*/, v8::
 // runtime_interface
 constexpr auto agent_interface = js::tagged_tuple{
 	js::dictionary_tag{},
+	std::pair{util::str<"backgroundTime">, js::static_accessor{std::cw<&background_time>}},
 	std::pair{util::str<"enqueueMicrotask">, js::free_function{std::cw<&enqueue_microtask>}},
+	std::pair{util::str<"foregroundTime">, js::static_accessor{std::cw<&foreground_time>}},
 	std::pair{util::str<"getHeapStatistics">, js::free_function{std::cw<&get_heap_statistics>}},
 	std::pair{util::str<"triggerFatalForTesting">, js::free_function{std::cw<&trigger_fatal_for_testing>}},
 };

@@ -210,7 +210,7 @@ template <class Name>
 class_constructor(Name) -> class_constructor<Name, std::nullptr_t>;
 
 // Class instance functions
-// `std::fn` required for member function pointers:
+// `std::cw` required for member function pointers:
 // https://devblogs.microsoft.com/oldnewthing/20040209-00/
 // (otherwise they are `> sizeof(void*)` which would break C-style runtime callbacks)
 export template <class Name, class Function>
@@ -258,7 +258,14 @@ class_static_getter(Name, Function) -> class_static_getter<Name, Function>;
 export template <class Get, class Set>
 struct static_accessor : property_accessor_template<Get, Set> {
 		using property_accessor_template<Get, Set>::property_accessor_template;
+
+		explicit constexpr static_accessor(Get get)
+			requires std::is_null_pointer_v<Set> :
+				property_accessor_template<Get, Set>{std::move(get), nullptr} {}
 };
+
+template <class Get>
+static_accessor(Get) -> static_accessor<Get, std::nullptr_t>;
 
 template <class Get, class Set>
 static_accessor(Get, Set) -> static_accessor<Get, Set>;

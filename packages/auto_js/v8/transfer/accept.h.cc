@@ -478,10 +478,11 @@ struct accept_v8_template_with : accept_value_with<Meta, accept_as<v8::Local<v8:
 
 				template <class Get, class Set>
 				auto operator()(accessor_prototype_tag /*tag*/, visit_holder /*visit*/, const js::static_accessor<Get, Set>& accessor) const -> accept_target_type {
-					return std::array{
-						accept_.get().make_function_template(accessor.get),
-						accept_.get().make_function_template(accessor.set),
+					const auto make_setter = util::overloaded{
+						[](std::nullptr_t /*set*/) -> v8::Local<v8::FunctionTemplate> { return {}; },
+						[ & ](const auto& set) -> v8::Local<v8::FunctionTemplate> { return accept_.get().make_function_template(set); },
 					};
+					return std::array{accept_.get().make_function_template(accessor.get), make_setter(accessor.set)};
 				}
 
 			private:

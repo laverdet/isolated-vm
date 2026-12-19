@@ -19,7 +19,8 @@ agent_collected_handle_lock::agent_collected_handle_lock(isolate_lock_witness lo
 agent_storage::agent_storage(isolated::cluster& cluster) :
 		cluster_{cluster},
 		isolate_group_{v8::IsolateGroup::Create()},
-		foreground_runner_{cluster.foreground_thread_cache()} {}
+		cpu_time_{std::make_shared<agent_cpu_time>()},
+		foreground_runner_{cluster.foreground_thread_cache(), cpu_time_->foreground} {}
 
 // NOLINTNEXTLINE(performance-unnecessary-value-param)
 auto agent_storage::release(std::shared_ptr<agent_storage> storage) -> void {
@@ -189,6 +190,10 @@ auto agent_host::sever() -> bool {
 	auto terminated = executor_.terminate();
 	self_handle_.store(nullptr, std::memory_order_release);
 	return terminated;
+}
+
+auto agent_host::background_cpu_time() -> std::shared_ptr<util::cpu_time_accumulator> {
+	return std::shared_ptr<util::cpu_time_accumulator>{storage_->cpu_time(), &storage_->cpu_time()->background};
 }
 
 auto agent_host::begin_tick() -> void {

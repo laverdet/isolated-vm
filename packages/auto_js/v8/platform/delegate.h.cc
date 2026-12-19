@@ -1,4 +1,5 @@
 export module v8_js:platform.delegate;
+import :platform.task;
 import :platform.thread_cache;
 import :platform.worker_runner;
 import std;
@@ -41,7 +42,8 @@ export class initialization_delegate : util::non_copyable {
 };
 
 // Handles background jobs / tasks
-export class background_worker_delegate : virtual public v8::Platform {
+export template <class Task = invocable_task>
+class background_worker_delegate : virtual public v8::Platform {
 	public:
 		explicit background_worker_delegate(thread_cache& cache) : worker_runner_{cache} {}
 		auto NumberOfWorkerThreads() -> int override;
@@ -52,7 +54,7 @@ export class background_worker_delegate : virtual public v8::Platform {
 		auto PostDelayedTaskOnWorkerThreadImpl(v8::TaskPriority priority, std::unique_ptr<v8::Task> task, double delay_in_seconds, const v8::SourceLocation& location) -> void override;
 
 	private:
-		worker_runner worker_runner_;
+		worker_runner<Task> worker_runner_;
 };
 
 // Entropy source. This is used for both the page allocator, context RNG seed, maybe others.
@@ -91,6 +93,29 @@ export class instrumentation_delegate : virtual public v8::Platform {
 
 // ---
 
+// `background_worker_delegate`
+template <class Task>
+auto background_worker_delegate<Task>::NumberOfWorkerThreads() -> int {
+	return static_cast<int>(worker_runner_.thread_count());
+}
+
+template <class Task>
+auto background_worker_delegate<Task>::CreateJobImpl(v8::TaskPriority priority, std::unique_ptr<v8::JobTask> job_task, const v8::SourceLocation& /*location*/) -> std::unique_ptr<v8::JobHandle> {
+	return v8::platform::NewDefaultJobHandle(this, priority, std::move(job_task), NumberOfWorkerThreads());
+}
+
+template <class Task>
+auto background_worker_delegate<Task>::PostTaskOnWorkerThreadImpl(v8::TaskPriority priority, std::unique_ptr<v8::Task> task, const v8::SourceLocation& /*location*/) -> void {
+	worker_runner_.post(priority, std::move(task));
+}
+
+template <class Task>
+auto background_worker_delegate<Task>::PostDelayedTaskOnWorkerThreadImpl(v8::TaskPriority /*priority*/, std::unique_ptr<v8::Task> task, double delay_in_seconds, const v8::SourceLocation& /*location*/) -> void {
+	auto duration = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>{delay_in_seconds});
+	worker_runner_.post_delayed(std::move(task), duration);
+}
+
+// `platform_handle`
 template <class Delegate>
 auto platform_handle::acquire(auto&&... args) -> platform_handle {
 	auto make = [... args = std::forward<decltype(args)>(args) ] mutable -> std::shared_ptr<void> {

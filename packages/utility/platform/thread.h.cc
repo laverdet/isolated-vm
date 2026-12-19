@@ -5,6 +5,13 @@ import std;
 
 namespace util {
 
+// Throws an `errno`-style result
+auto check_system_error(int error) -> void {
+	if (error != 0) {
+		throw std::system_error{std::error_code{error, std::generic_category()}};
+	}
+}
+
 // Subset of `std::thread` which accepts a stack size hint.
 export class thread {
 	public:

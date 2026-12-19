@@ -87,6 +87,7 @@ export class snapshot_agent final : util::non_moveable, public isolated_platform
 		auto class_template(const platform_isolate_lock& lock, const Template& class_template) -> v8::Local<class_template_of<typename Template::type>>;
 
 		// `isolated::isolated_platform_agent`
+		auto background_cpu_time() -> std::shared_ptr<util::cpu_time_accumulator> final { return {}; }
 		auto clock_time() -> std::int64_t final;
 		auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> final;
 

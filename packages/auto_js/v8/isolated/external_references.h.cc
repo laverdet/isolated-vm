@@ -37,6 +37,10 @@ constexpr auto stateless_callbacks_of = util::overloaded{
 		auto [ callback, length ] = make_free_function<platform_isolate_lock>(function.callback);
 		return std::array{stateless_callback_of(std::move(callback))};
 	},
+	[]<class Get>(const js::static_accessor<Get, std::nullptr_t>& accessor) constexpr {
+		auto [ get, get_length ] = make_free_function<platform_isolate_lock>(accessor.get);
+		return std::array{stateless_callback_of(std::move(get))};
+	},
 	[]<class Get, class Set>(const js::static_accessor<Get, Set>& accessor) constexpr {
 		auto [ get, get_length ] = make_free_function<platform_isolate_lock>(accessor.get);
 		auto [ set, set_length ] = make_free_function<platform_isolate_lock>(accessor.set);

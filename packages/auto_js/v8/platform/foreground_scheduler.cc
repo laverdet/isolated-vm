@@ -32,7 +32,9 @@ class foreground_scheduler : public scheduler_of<Queue, foreground_storage<Queue
 		friend scheduler_type;
 
 	public:
-		using scheduler_type::scheduler_type;
+		foreground_scheduler(thread_cache& cache, util::cpu_time_accumulator& cpu_time) :
+				scheduler_type{cache},
+				cpu_time_{cpu_time} {}
 		foreground_scheduler(const foreground_scheduler&) = delete;
 		~foreground_scheduler();
 		auto operator=(const foreground_scheduler&) -> foreground_scheduler& = delete;
@@ -48,6 +50,8 @@ class foreground_scheduler : public scheduler_of<Queue, foreground_storage<Queue
 		static auto activate(storage_type& storage) -> bool;
 		auto spawn(storage_type& storage) -> void;
 		auto run(auto& lock, runner_thread& thread, util::inplace_stop_token stop_token) -> void;
+
+		std::reference_wrapper<util::cpu_time_accumulator> cpu_time_;
 };
 
 // ---
@@ -127,9 +131,13 @@ auto foreground_scheduler<Queue>::run(auto& lock, runner_thread& thread, util::i
 	while (!stop_token.stop_requested() && activate(*lock)) {
 		if (auto task = this->wait_for_task(lock, thread)) {
 			if (auto* isolate = lock->isolate; isolate == nullptr) {
-				this->run_task(lock, *std::move(task));
+				this->run_task(lock, *std::move(task), [ & ](util::inplace_stop_token token, task_entry_type& task) {
+					auto accumulator = util::cpu_time_accumulator::scope{cpu_time_};
+					task(token);
+				});
 			} else {
 				this->run_task(lock, *std::move(task), [ & ](util::inplace_stop_token token, task_entry_type& task) {
+					auto accumulator = util::cpu_time_accumulator::scope{cpu_time_};
 					auto isolate_lock = isolate_execution_lock(isolate);
 					isolate->SetStackLimit(util::thread_stack_bounds::get().low + reserved_native_stack_size);
 					task(token);

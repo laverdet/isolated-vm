@@ -14,9 +14,16 @@ auto agent_handle_value::create(const environment::lock& lock, std::optional<cre
 	using namespace js::iv8::isolated;
 	auto options = std::move(options_optional).value_or(create_options{});
 	auto& cluster = lock->cluster();
-	auto [ promise, resolver ] = make_promise(lock, [](const environment::lock& lock, agent_handle agent) -> auto {
-		return js::forward{class_template(lock)->construct(lock, std::move(agent))};
-	});
+	auto [ promise, resolver ] = make_promise(
+		lock,
+		[](
+			const environment::lock& lock,
+			agent_handle agent,
+			shared_cpu_time_type cpu_time
+		) -> auto {
+			return js::forward{class_template(lock)->construct(lock, std::move(agent), std::move(cpu_time))};
+		}
+	);
 	auto memory_policy_ = [ & ] -> memory_policy::covariant {
 		auto limit = options.memory_limit_bytes.value_or(0);
 		if (limit == 0) {
@@ -102,11 +109,19 @@ auto agent_handle_value::create(const environment::lock& lock, std::optional<cre
 			agent_handle agent
 		) mutable -> void {
 			lock->environment().initialize(lock);
-			dispatch(std::move(agent));
+			dispatch(std::move(agent), lock->cpu_time());
 		}
 	);
 
 	return js::forward{promise};
+}
+
+auto agent_handle_value::background_time() const -> double {
+	return duration_cast<js::js_clock::duration>(cpu_time_->background.elapsed()).count();
+}
+
+auto agent_handle_value::foreground_time() const -> double {
+	return duration_cast<js::js_clock::duration>(cpu_time_->foreground.elapsed()).count();
 }
 
 auto agent_handle_value::create_realm(const environment::lock& lock, create_realm_options options) -> forward_promise_type {
@@ -172,6 +187,8 @@ auto agent_handle_value::class_template(const environment::lock& lock) -> js::na
 		lock,
 		js::class_template{
 			js::class_constructor{util::str<"Agent">},
+			js::class_getter{util::str<"backgroundTime">, std::cw<&agent_handle_value::background_time>},
+			js::class_getter{util::str<"foregroundTime">, std::cw<&agent_handle_value::foreground_time>},
 			js::class_method{util::str<"compileModule">, std::cw<&agent_handle_value::compile_module>},
 			js::class_method{util::str<"compileScript">, std::cw<&agent_handle_value::compile_script>},
 			js::class_method{util::str<"createRealm">, std::cw<&agent_handle_value::create_realm>},

@@ -211,6 +211,21 @@ export interface CompilerAgent {
  * disposed. Dispose agents when you are done with them; `await using` does this for you.
  */
 export interface Agent extends backend.Agent, CompilerAgent, AsyncDisposable {
+	/**
+	 * CPU time, in milliseconds, consumed on v8's worker threads on behalf of this agent: concurrent
+	 * garbage collection and optimizing compilation. It is read live, so a running agent's figure
+	 * grows between reads, and it is kept after the agent is disposed.
+	 */
+	readonly backgroundTime: number;
+
+	/**
+	 * CPU time, in milliseconds, consumed by the thread which runs this agent: its JavaScript, and
+	 * v8's own foreground tasks. Time the agent spends waiting on the host, such as in a
+	 * `Capability.sync` call, is not CPU time and doesn't count. It is read live, so a running
+	 * agent's figure grows between reads, and it is kept after the agent is disposed.
+	 */
+	readonly foregroundTime: number;
+
 	/** Compiles a module from source text. Syntax errors arrive as a throw completion. */
 	compileModule: (code: string, options?: Compiler.CompileModuleOptions) => Promise<MaybeCompletionOf<Module>>;
 

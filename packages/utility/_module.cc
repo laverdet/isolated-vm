@@ -8,6 +8,7 @@ export import :functional;
 export import :functional.flat_tuple;
 export import :memory;
 export import :meta.algorithm;
+export import :platform.cpu_clock;
 export import :platform.mmap;
 export import :platform.format;
 export import :platform.inplace_stop_token;

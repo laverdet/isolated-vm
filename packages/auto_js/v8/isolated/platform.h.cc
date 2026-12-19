@@ -2,6 +2,7 @@ export module v8_js:isolated.platform;
 import :embedder_data_slot;
 import :lock;
 import :platform.delegate;
+import :platform.task;
 import :platform.thread_cache;
 import :remote;
 import std;
@@ -25,11 +26,21 @@ class isolated_agent_thread_cache {
 		platform::thread_cache thread_cache_;
 };
 
+// Work task with background time attribution
+class attributed_task : public platform::invocable_task {
+	public:
+		explicit attributed_task(platform::task_type task);
+		auto operator()(util::inplace_stop_token stop_token) -> void;
+
+	private:
+		std::shared_ptr<util::cpu_time_accumulator> meter_;
+};
+
 // Collect `platform` delegate classes
 class isolated_platform final
 		: virtual public v8::Platform,
 			public isolated_agent_thread_cache,
-			public platform::background_worker_delegate,
+			public platform::background_worker_delegate<attributed_task>,
 			public platform::instrumentation_delegate,
 			public platform::platform_entropy_delegate<isolated_platform>,
 			public platform::initialization_delegate {
@@ -51,6 +62,8 @@ export class isolated_platform_agent {
 	public:
 		friend isolated_platform;
 		virtual ~isolated_platform_agent() = default;
+		// Meter which worker tasks posted on behalf of this agent charge their time to
+		virtual auto background_cpu_time() -> std::shared_ptr<util::cpu_time_accumulator> = 0;
 		virtual auto clock_time() -> std::int64_t = 0;
 		virtual auto task_runner(v8::TaskPriority priority) -> std::shared_ptr<v8::TaskRunner> = 0;
 		auto with_random_seed(std::optional<double> seed, const auto& callback);

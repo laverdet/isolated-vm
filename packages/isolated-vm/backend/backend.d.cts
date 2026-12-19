@@ -91,6 +91,8 @@ export namespace Agent {
 export class Agent {
 	readonly #private;
 	protected constructor(secret: Secret, ...args: unknown[]);
+	readonly backgroundTime: number;
+	readonly foregroundTime: number;
 	disposeAsync(): Promise<void>;
 	compileModule(code: string, options?: Compiler.CompileModuleOptions): Promise<MaybeCompletionOf<Module>>;
 	compileScript(code: string, options?: Compiler.CompileScriptOptions): Promise<MaybeCompletionOf<Script>>;

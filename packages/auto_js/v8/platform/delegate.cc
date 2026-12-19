@@ -57,24 +57,6 @@ initialization_delegate::~initialization_delegate() {
 	v8::V8::DisposePlatform();
 }
 
-// `background_worker_delegate`
-auto background_worker_delegate::NumberOfWorkerThreads() -> int {
-	return static_cast<int>(worker_runner_.thread_count());
-};
-
-auto background_worker_delegate::CreateJobImpl(v8::TaskPriority priority, std::unique_ptr<v8::JobTask> job_task, const v8::SourceLocation& /*location*/) -> std::unique_ptr<v8::JobHandle> {
-	return v8::platform::NewDefaultJobHandle(this, priority, std::move(job_task), NumberOfWorkerThreads());
-};
-
-auto background_worker_delegate::PostTaskOnWorkerThreadImpl(v8::TaskPriority priority, std::unique_ptr<v8::Task> task, const v8::SourceLocation& /*location*/) -> void {
-	worker_runner_.post(priority, std::move(task));
-};
-
-auto background_worker_delegate::PostDelayedTaskOnWorkerThreadImpl(v8::TaskPriority /*priority*/, std::unique_ptr<v8::Task> task, double delay_in_seconds, const v8::SourceLocation& /*location*/) -> void {
-	auto duration = duration_cast<steady_clock::duration>(std::chrono::duration<double>{delay_in_seconds});
-	worker_runner_.post_delayed(std::move(task), duration);
-};
-
 // `entropy_delegate_initializer`
 entropy_delegate_initializer::entropy_delegate_initializer(v8::EntropySource source) {
 	v8::V8::SetEntropySource(source);

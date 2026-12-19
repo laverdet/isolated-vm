@@ -41,7 +41,13 @@ export class agent_handle_value {
 		struct clock_realtime;
 		struct clock_system;
 
-		explicit agent_handle_value(agent_handle agent) : agent_{std::move(agent)} {}
+		using shared_cpu_time_type = std::shared_ptr<const js::iv8::isolated::agent_cpu_time>;
+
+		agent_handle_value(agent_handle agent, shared_cpu_time_type cpu_time) :
+				agent_{std::move(agent)},
+				cpu_time_{std::move(cpu_time)} {}
+		[[nodiscard]] auto background_time() const -> double;
+		[[nodiscard]] auto foreground_time() const -> double;
 		auto create_realm(const environment::lock& lock, create_realm_options options) -> forward_promise_type;
 		auto compile_module(const environment::lock& lock, js::string_t source_text, compile_module_options options) -> forward_promise_type;
 		auto compile_script(const environment::lock& lock, js::string_t source_text, compile_script_options options) -> forward_promise_type;
@@ -54,6 +60,7 @@ export class agent_handle_value {
 
 	private:
 		agent_handle agent_;
+		shared_cpu_time_type cpu_time_;
 		napi::reference<promise_tag> disposed_;
 };
 

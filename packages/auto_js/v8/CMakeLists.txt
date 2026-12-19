@@ -87,7 +87,6 @@ if(v8_js STREQUAL isolated_v8_js)
 			platform/delegate.cc
 			platform/foreground_runner.cc
 			platform/thread_cache.cc
-			platform/worker_runner.cc
 		PUBLIC FILE_SET CXX_MODULES FILES
 			evaluation/module.h.cc
 			evaluation/origin.cc

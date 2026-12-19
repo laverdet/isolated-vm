@@ -154,6 +154,18 @@ declare module "isolated-vm:runtime" {
 
 	/** Functions which concern the agent as a whole. */
 	export namespace agent {
+		/**
+		 * CPU time, in milliseconds, consumed on v8's worker threads on behalf of this agent. The same
+		 * as the host's `agent.backgroundTime`, read live.
+		 */
+		const backgroundTime: number;
+
+		/**
+		 * CPU time, in milliseconds, consumed by the thread which runs this agent, including the
+		 * current task so far. The same as the host's `agent.foregroundTime`, read live.
+		 */
+		const foregroundTime: number;
+
 		/** Enqueues `callback` as a zone-respecting microtask. */
 		function enqueueMicrotask(callback: () => void): void;
 

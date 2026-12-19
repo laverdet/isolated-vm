@@ -7,6 +7,31 @@ import std;
 
 namespace js::iv8::isolated {
 
+// Task running in this worker thread
+thread_local const attributed_task* current_worker_task = nullptr;
+
+// `attributed_task`
+attributed_task::attributed_task(platform::task_type task) :
+		invocable_task{std::move(task)},
+		// Attributed to the running worker task's agent, or else the current isolate's
+		meter_{[] -> std::shared_ptr<util::cpu_time_accumulator> {
+			if (current_worker_task != nullptr) {
+				return current_worker_task->meter_;
+			}
+			if (auto* isolate = v8::Isolate::TryGetCurrent()) {
+				if (auto* agent = isolated_platform_agent::try_platform_isolate(isolate)) {
+					return agent->background_cpu_time();
+				}
+			}
+			return {};
+		}()} {}
+
+auto attributed_task::operator()(util::inplace_stop_token stop_token) -> void {
+	auto current = util::scope_stack<const attributed_task*>{current_worker_task, this};
+	auto metered = meter_ ? util::cpu_time_accumulator::scope{*meter_} : util::cpu_time_accumulator::scope{};
+	invocable_task::operator()(stop_token);
+}
+
 // isolated_platform
 auto isolated_platform::acquire(unsigned concurrency) -> platform::platform_handle {
 	return platform::platform_handle::acquire<isolated_platform>(concurrency);

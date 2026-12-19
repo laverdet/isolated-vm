@@ -34,12 +34,6 @@ auto thread::join() -> void {
 static_assert(std::same_as<thread::native_handle_type, pthread_t>);
 static_assert(sizeof(thread::id) == sizeof(pthread_t));
 
-auto check_system_error(int error) -> void {
-	if (error != 0) {
-		throw std::system_error{std::error_code{error, std::generic_category()}};
-	}
-}
-
 auto stack_size_for(thread::stack_size_hint hint) -> std::size_t {
 	// macOS rejects sizes which are not a multiple of the page size
 	const auto page_size = static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
