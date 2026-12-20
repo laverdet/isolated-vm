@@ -47,21 +47,28 @@ await test("enqueued microtask spends the budget of the zone which enqueued it",
 await test("budget can be replaced or adjusted while live", async () => {
 	await using vm = await TestAgent.create();
 	// Extending the budget from inside the zone outlives the original deadline
-	await vm.unsafeScript(() => {
+	assert.deepEqual(await vm.unsafeScript(() => {
 		const busy = (ms: number) => { const end = Date.now() + ms; while (Date.now() < end); };
+		const start = rt.steadyClockTime();
 		const zone = new rt.Zone({ timeout: 20 });
 		zone.run(() => { rt.Zone.current?.applyTimeout(1000); busy(50); });
 		const adjusted = new rt.Zone({ timeout: 20 });
 		adjusted.run(() => { rt.Zone.current?.adjustTimeout(1000); busy(50); });
-		assert.deepEqual(
-			[ Number(zone.timeout) > 900, Number(adjusted.timeout) > 900, new rt.Zone().applyTimeout(1) ],
-			[ true, true, false ]);
-	});
-	// Adjusting a paused budget below zero expires it, which terminates the next run. A failed
-	// assertion would be a throw completion rather than the termination's `null`.
+		const [ replaced, extended ] = [ Number(zone.timeout), Number(adjusted.timeout) ];
+		const elapsed = rt.steadyClockTime() - start;
+		return [
+			replaced >= 1000 - elapsed && replaced <= 1000,
+			extended >= 1020 - elapsed && extended <= 1020,
+			new rt.Zone().applyTimeout(1),
+		];
+	}), [ true, true, false ]);
+	// A paused budget is not spent, so the arithmetic is exact. Adjusting it below zero expires it,
+	// which terminates the next run. A failed assertion would be a throw completion rather than the
+	// termination's `null`.
 	assert.strictEqual(await vm.unsafeScript(() => {
 		const zone = new rt.Zone({ timeout: 1000 });
-		assert.deepEqual([ zone.adjustTimeout(-2000), zone.timeout, zone.applyTimeout(1000) ], [ true, 0, false ]);
+		assert.deepEqual([ zone.adjustTimeout(500), zone.timeout, zone.applyTimeout(100), zone.timeout ], [ true, 1500, true, 100 ]);
+		assert.deepEqual([ zone.adjustTimeout(-200), zone.timeout, zone.applyTimeout(1000) ], [ true, 0, false ]);
 		return zone.run(() => { for (;;); });
 	}), null);
 });
