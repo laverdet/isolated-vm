@@ -82,21 +82,23 @@ auto module_record::create_synthetic(
 	return synthetic_module.As<module_record>();
 }
 
-auto module_record::synthetic_evaluation_steps(v8::Local<v8::Context> context, v8::Local<v8::Module> module) -> v8::MaybeLocal<v8::Promise> {
+auto module_record::synthetic_evaluation_steps(v8::Local<v8::Context> context, v8::Local<v8::Module> module) noexcept -> v8::MaybeLocal<v8::Promise> {
 	auto lock = [ & ] -> context_lock_witness {
 		auto isolate_witness = isolate_lock_witness::make_witness(v8::Isolate::GetCurrent());
 		return context_lock_witness::make_witness(isolate_witness, context);
 	}();
+	// `ToLocalChecked()` used instead of `unmaybe` because this is a callback and these shouldn't
+	// fail
 	auto exports_template = module->GetSyntheticModuleHostDefinedOptions().As<v8::ObjectTemplate>();
-	auto exports = unmaybe(exports_template->NewInstance(context));
-	auto names = unmaybe(exports->GetOwnPropertyNames(context));
+	auto exports = exports_template->NewInstance(context).ToLocalChecked();
+	auto names = exports->GetOwnPropertyNames(context).ToLocalChecked();
 	for (auto ii = 0U; ii < names->Length(); ++ii) {
-		auto name = unmaybe(names->Get(context, ii)).As<v8::String>();
-		auto value = unmaybe(exports->Get(context, name));
-		unmaybe(module->SetSyntheticModuleExport(lock.isolate(), name, value));
+		auto name = names->Get(context, ii).ToLocalChecked().As<v8::String>();
+		auto value = exports->Get(context, name).ToLocalChecked();
+		module->SetSyntheticModuleExport(lock.isolate(), name, value).Check();
 	}
-	auto resolver = unmaybe(v8::Promise::Resolver::New(lock.context()));
-	unmaybe(resolver->Resolve(lock.context(), v8::Undefined(lock.isolate())));
+	auto resolver = v8::Promise::Resolver::New(context).ToLocalChecked();
+	resolver->Resolve(context, v8::Undefined(lock.isolate())).Check();
 	return resolver->GetPromise();
 }
 
@@ -113,10 +115,10 @@ auto module_record::link(context_lock_witness lock, module_link_record link_reco
 
 	// Linker implementation. Module link requests for the same module go in the same order as
 	// `GetModuleRequests()`
-	auto linker = [ & ](v8::Local<v8::Module> referrer, std::size_t index) -> v8::Local<v8::Module> {
+	auto linker = [ & ](v8::Local<v8::Module> referrer, std::size_t index) noexcept -> v8::Local<v8::Module> {
 		auto it = module_specifier_map.find(referrer);
 		if (it == module_specifier_map.end()) {
-			throw js::runtime_error{u"Referrer module not found in link record"};
+			std::terminate();
 		}
 		return link_record.modules.at(link_record.payload.at(it->second + index));
 	};
