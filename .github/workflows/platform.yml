@@ -173,45 +173,52 @@ jobs:
       # use `pacman`, and consume binaries installed by `pacman`.
       # nb: Do not be confused by the `/msys64` directory which exists in the default GitHub shell!
       # It is not the same as `C:/msys64`.
-      # nb: LLVM uses MSVC stdlib, so incomplete c++23 support. Unofficial LLVM uses libc/UCRT but
-      # is not supported by v8. Cross-build via Linux may be the only way.
-      # nb: windows-11-arm does *not* have Pacman!
-      # https://github.com/actions/partner-runner-images/blob/main/images/arm-windows-11-image.md
       - if: runner.os == 'Windows'
         name: Toolchain [Windows]
         uses: laverdet/install@v1
         with:
           tool: /c/msys64/usr/bin/pacman
           packages: |
-            mingw-w64-%a-boost
-            mingw64/mingw-w64-%a-cmake
-            mingw64/mingw-w64-%a-ninja
-          # nb: For uncached v8, depot_tools is installed which injects its own ninja with a higher
-          # priority than the msys one.
+            mingw-w64-clang-%a-boost
+            mingw-w64-clang-%a-clang
+            mingw-w64-clang-%a-cmake
+            mingw-w64-clang-%a-ninja
+            unzip
+          # TODO: idk why cmake doesn't find the right path. `which clang++.exe` below shows
+          # `/c/msys64/clang64/bin/clang++.exe` but without explicit paths, cmake picks `C:/Program
+          # Files/LLVM/bin/clang.exe`
           export: |
-            CMAKE_PREFIX_PATH=C:/msys64/mingw64/lib/cmake
-            NINJA_PATH=C:/msys64/mingw64/bin/ninja.exe
+            CC=C:\msys64\clang64\bin\clang.exe
+            CXX=C:\msys64\clang64\bin\clang++.exe
           path: |
-            /c/msys64/usr/bin
-            /c/msys64/mingw64/bin
+            /c/msys64/bin/
+            /c/msys64/clang64/bin/
       - if: runner.os == 'Windows'
         name: Toolchain [Windows]
         run: |
           set -ux
-          echo ::group::Toolchain
-          # Look for existing version (diagnostics)
-          clang++ --version || true
-          # Install updated LLVM (and hide spammy progress bar)
-          winget install --accept-source-agreements --silent -e --id=LLVM.LLVM --version=22.1.7 | tr '\r' '\n' | grep -Ev --line-buffered '^[ -\/|]+$'
-          echo "CC=clang.exe" >> "$GITHUB_ENV"
-          echo "CXX=clang++.exe" >> "$GITHUB_ENV"
-          echo ::endgroup::
 
-          echo ::group::import std hack
+          echo ::group::Compiler
           # /c/Program Files/Microsoft Visual Studio/18/Enterprise
           VISUAL_STUDIO_PATH=$(cygpath "$(vswhere | grep installationPath: | cut -c19-)")
           # /c/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/14.50.35717
           MSVC_PATH="$VISUAL_STUDIO_PATH/VC/Tools/MSVC/$(ls "$VISUAL_STUDIO_PATH/VC/Tools/MSVC" | sort -V | tail -1)"
+
+          # Select MSVC ABI, since `mingw-w64-clang-x86_64-clang` picks a different one. `LLVM.LLVM`
+          # on winget uses the correct ABI by default, but MSYS2 is easier to download from.
+          echo "COMPILER_TARGET=$(triplet_util -p "$PLATFORM" %a)-pc-windows-msvc" >> "$GITHUB_ENV"
+          echo "VCToolsInstallDir=$(cygpath -w "$MSVC_PATH")\\" >> "$GITHUB_ENV"
+
+          # We also install the clang boost headers from MSYS2, which are dropped in the clang
+          # environment header folder. Pick those out and place them somewhere else.
+          BOOST_PATH=$RUNNER_TOOL_CACHE/boost
+          mkdir -p "$BOOST_PATH/include" "$BOOST_PATH/lib/cmake"
+          cp -r /c/msys64/clang64/include/boost "$BOOST_PATH/include/"
+          cp -r /c/msys64/clang64/lib/cmake/Boost-* /c/msys64/clang64/lib/cmake/boost_headers-* "$BOOST_PATH/lib/cmake/"
+          echo "Boost_ROOT=$(cygpath -m "$BOOST_PATH")" >> "$GITHUB_ENV"
+          echo ::endgroup::
+
+          echo ::group::import std hack
           # Make the `import std` ecostd manifest
           internal_escape() { cat | sed 's \\ \\\\ g'; }
           json_string() { echo "\"$(cat | internal_escape)\""; }
@@ -297,7 +304,8 @@ jobs:
             -DV8_INCLUDE_GN_FILE="$V8_REF_PATH/$TRIPLET.release/include/v8-gn.h" \
             -DV8_LIBRARY_PATH="$V8_REF_PATH/$TRIPLET.release" \
             -DV8_LIBRARY_TYPE=static \
-            ${NINJA_PATH:+"-DCMAKE_MAKE_PROGRAM=${NINJA_PATH}"} \
+            ${COMPILER_TARGET:+"-DCMAKE_C_COMPILER_TARGET=${COMPILER_TARGET}"} \
+            ${COMPILER_TARGET:+"-DCMAKE_CXX_COMPILER_TARGET=${COMPILER_TARGET}"} \
             ${ECO_STD:+"-DCMAKE_CXX_STDLIB_MODULES_JSON=${ECO_STD}"} \
             -B build \
             -G Ninja \
