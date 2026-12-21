@@ -1,0 +1,18 @@
+diff --git a/compute_build_timestamp.py b/compute_build_timestamp.py
+index 9a0d106f67..178a959b25 100755
+--- a/compute_build_timestamp.py
++++ b/compute_build_timestamp.py
+@@ -121,10 +121,9 @@ def main():
+     # builds we do lots of quantization to avoid churn.
+     offset = 0
+     if args.build_type == 'official':
+-        if os.name == 'nt':
+-            version_path = os.path.join(
+-                THIS_DIR, os.pardir, 'chrome', 'VERSION'
+-            )
++        version_path = os.path.join(THIS_DIR, os.pardir, 'chrome', 'VERSION')
++        # laverdet: no `chrome/VERSION` outside of chromium
++        if os.name == 'nt' and os.path.exists(version_path):
+             with open(version_path) as f:
+                 patch_line = f.readlines()[3].strip()
+                 # Use the patch number as an offset to the build date so that multiple

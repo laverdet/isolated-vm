@@ -152,15 +152,23 @@ case "$CONFIG" in
 		fi
 		;;
 	release)
-		# gn defaults `symbol_level` to 2 on macOS & Windows
+		# gn defaults `symbol_level` to 2 on macOS & Windows. With "official" that defaults to all
+		# platforms.
+		GN_ARGS+=(symbol_level=0)
+
+		# Various extra "official" optimizations: `v8_logging_level=0`, `init_stack_vars_zero=zero`,
+		# `exclude_unwind_tables=true`. Also sets `chrome_pgo_phase`, which now must be explicitly
+		# defaulted.
 		GN_ARGS+=(
-			dcheck_always_on=false
-			is_debug=false
-			symbol_level=0
+			is_official_build=true
+			use_thin_lto=false
+			v8_enable_maglev_graph_printer=false
 		)
 		# PGO enabled for Linux builders, which use a faster runner in ci/cd
 		if [[ "$OS" == linux-* ]] && [ -z "${WITHOUT_PGO:-}" ]; then
 			GN_ARGS+=(chrome_pgo_phase=1)
+		else
+			GN_ARGS+=(chrome_pgo_phase=0)
 		fi
 		;;
 esac
