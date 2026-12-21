@@ -64,7 +64,7 @@ auto script_handle::run(const environment::lock& lock, realm_handle* realm, run_
 			iv8::recovery_frame::invoke([ & ] -> void {
 				auto maybe_result = invoke_completion_scope(realm_lock, [ & ] -> auto {
 					auto result = script_remote->deref(lock)->run(realm_lock);
-					return transfer_from_runtime<js::value_t>(realm_lock, result);
+					return transfer_from_agent<js::value_t>(realm_lock, result);
 				});
 				if (maybe_result) {
 					resolver(make_completion_record(std::move(*maybe_result)));

@@ -124,7 +124,7 @@ auto capability_function_handle::sync_binding::invoke(const realm_scope& lock, c
 		},
 		std::move(promise),
 		std::cref(*callback()),
-		transfer_from_runtime<js::values_vector_t>(lock, arguments)
+		transfer_from_agent<js::values_vector_t>(lock, arguments)
 	);
 	// Block until the host settles, or the agent is terminated.
 	auto& scheduler = lock->storage()->foreground_runner().scheduler();
@@ -166,7 +166,7 @@ auto capability_function_handle::void_binding::invoke(const realm_scope& lock, c
 			});
 		},
 		callback(),
-		transfer_from_runtime<js::values_vector_t>(lock, arguments)
+		transfer_from_agent<js::values_vector_t>(lock, arguments)
 	);
 }
 
@@ -225,7 +225,7 @@ class capability_function_handle::async_binding::result : util::non_moveable {
 
 // `capability_function_handle::async_binding`
 auto capability_function_handle::async_binding::invoke(const realm_scope& lock, const js::iv8::callback_info& arguments) const -> void {
-	auto params = transfer_from_runtime<js::values_vector_t>(lock, arguments);
+	auto params = transfer_from_agent<js::values_vector_t>(lock, arguments);
 	auto resolver = js::iv8::unmaybe(v8::Promise::Resolver::New(lock.context()));
 	auto agent_resolver = std::make_shared<async_binding::result>(
 		agent_handle{*lock},

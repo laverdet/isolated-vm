@@ -9,7 +9,7 @@ import v8_js;
 using namespace backend_napi_v8;
 
 // Sanity check ensuring that, at least in principle, `js::transfer` can directly transfer from
-// runtime to runtime without intermediates.
+// host to agent without intermediates.
 auto check_transfer(
 	const environment::lock& napi_lock,
 	napi_value napi_local,

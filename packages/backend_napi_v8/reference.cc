@@ -57,12 +57,12 @@ auto reference_handle::copy(const environment::lock& lock) -> forward_promise_ty
 			break;
 	}
 
-	// Fast path: try to immediately lock the runtime isolate and transfer directly on the nodejs
+	// Fast path: try to immediately lock the agent isolate and transfer directly on the nodejs
 	// thread
 	auto maybe_transferred = agent_.try_lock([ & ](const agent_handle::lock& agent_lock) -> auto {
 		auto realm_lock = js::iv8::context_managed_lock{agent_lock, realm_->deref(agent_lock)};
 		return invoke_completion_scope(realm_lock, [ & ] -> js::forward<napi_value> {
-			return js::forward{transfer_runtime_to_host(lock, realm_lock, value_->deref(realm_lock))};
+			return js::forward{transfer_agent_to_host(lock, realm_lock, value_->deref(realm_lock))};
 		});
 	});
 	if (maybe_transferred) {
@@ -87,7 +87,7 @@ auto reference_handle::copy(const environment::lock& lock) -> forward_promise_ty
 		) -> void {
 			auto realm_lock = js::iv8::context_managed_lock{lock, realm->deref(lock)};
 			auto maybe_transferred = invoke_completion_scope(realm_lock, [ & ] -> js::value_t {
-				return transfer_from_runtime<js::value_t>(realm_lock, value->deref(realm_lock));
+				return transfer_from_agent<js::value_t>(realm_lock, value->deref(realm_lock));
 			});
 			if (maybe_transferred) {
 				auto& transferred = *maybe_transferred;
@@ -248,9 +248,9 @@ auto reference_handle::invoke(const environment::lock& lock, js::forward<js::nap
 						auto argv = js::transfer_in_strict<std::vector<v8::Local<v8::Value>>>(std::move(params), realm_lock, accept_references);
 						auto result = fn->invoke(realm_lock, std::span{argv});
 						if (auto* record = transfer_record::match(result)) {
-							return transfer_from_runtime<js::value_t>(realm_lock, record->subject(realm_lock), record->transfer(realm_lock));
+							return transfer_from_agent<js::value_t>(realm_lock, record->subject(realm_lock), record->transfer(realm_lock));
 						} else {
-							return transfer_from_runtime<js::value_t>(realm_lock, result);
+							return transfer_from_agent<js::value_t>(realm_lock, result);
 						}
 					});
 					if (maybe_result) {

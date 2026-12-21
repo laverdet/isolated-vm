@@ -21,7 +21,7 @@ await test("promise reaction inherits the timeout of the task which enqueued it"
 
 await test("zone budget terminates and is shared by clones", async () => {
 	await using vm = await TestAgent.create();
-	// A zone created by the runtime applies its own budget
+	// A zone created in the agent applies its own budget
 	assert.strictEqual(await vm.unsafeScript(() => new rt.Zone({ timeout: 20 }).run(() => { for (;;); })), null);
 	// A clone spends the same budget, which is paused while neither zone is current
 	await vm.unsafeScript(() => {

@@ -32,7 +32,7 @@ declare module "isolated-vm:runtime" {
 	}
 
 	/**
-	 * Runtime-side `Reference`. It is transferrable to the host but otherwise has no methods.
+	 * Agent-side `Reference`. It is transferrable to the host but otherwise has no methods.
 	 */
 	export class Reference<Type = unknown> {
 		readonly #value: Type;

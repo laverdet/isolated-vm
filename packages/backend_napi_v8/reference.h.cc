@@ -37,7 +37,7 @@ export class reference_handle {
 
 		// Host [nodejs] `Reference` class
 		static auto class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<reference_handle>>;
-		// Runtime [v8] `Reference` class
+		// Agent [v8] `Reference` class
 		static auto construct(const realm_scope& lock, js::forward<v8::Local<v8::Value>> value) -> reference_handle;
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>>;
 		static auto class_template(const js::iv8::isolated::platform_isolate_lock& lock) -> v8::Local<js::iv8::class_template_of<reference_handle>>;
@@ -80,8 +80,8 @@ class host_reference_transfer {
 		constexpr auto finalize() -> void {}
 };
 
-// Visitor delegate which claims runtime `Reference` instances
-class runtime_reference_transfer {
+// Visitor delegate which claims agent `Reference` instances
+class agent_reference_transfer {
 	public:
 		template <class Visit, class Accept>
 		auto operator()(v8::Local<v8::Object> subject, Visit& visit, const Accept& accept) {
@@ -93,7 +93,7 @@ class runtime_reference_transfer {
 };
 
 // Acceptor delegate which accepts type-erased `std::any` handles as instances of the receiving
-// runtime's `Reference` class.
+// side's `Reference` class, host or agent.
 struct reference_acceptor {
 		// Transferred through an intermediate `js::value_t`, which has already unwrapped the claim
 		auto operator()(util::decays_to<std::any> auto&& subject, const auto& lock) const {
@@ -130,20 +130,20 @@ auto transfer_from_host(const environment::lock& lock, auto subject, js::napi::v
 	});
 }
 
-// Transfers a value out of the runtime, claiming listed transferables and `Reference` instances
+// Transfers a value out of the agent, claiming listed transferables and `Reference` instances
 template <class Type>
-auto transfer_from_runtime(js::iv8::context_lock_witness lock, auto subject, js::iv8::value_of<js::list_tag> transfer = {}) -> Type {
+auto transfer_from_agent(js::iv8::context_lock_witness lock, auto subject, js::iv8::value_of<js::list_tag> transfer = {}) -> Type {
 	auto delegate = js::visitor_delegate_of{
 		js::iv8::transfer_list<js::iv8::array_buffer_transfer>(lock, transfer),
-		runtime_reference_transfer{},
+		agent_reference_transfer{},
 	};
 	return delegate.with([ & ](auto& delegate) -> Type {
 		return js::transfer_out<Type>(subject, lock, delegate);
 	});
 }
 
-// Transfers a value out of the runtime directly into the host.
-auto transfer_runtime_to_host(
+// Transfers a value out of the agent directly into the host.
+auto transfer_agent_to_host(
 	const environment::lock& host_lock,
 	js::iv8::context_lock_witness lock,
 	auto subject,
@@ -151,7 +151,7 @@ auto transfer_runtime_to_host(
 ) -> napi_value {
 	auto delegate = js::visitor_delegate_of{
 		js::iv8::transfer_list<js::iv8::array_buffer_transfer>(lock, transfer),
-		runtime_reference_transfer{},
+		agent_reference_transfer{},
 	};
 	return delegate.with([ & ](auto& delegate) -> napi_value {
 		return js::transfer<napi_value>(subject, std::forward_as_tuple(lock, delegate), std::forward_as_tuple(host_lock, accept_references));

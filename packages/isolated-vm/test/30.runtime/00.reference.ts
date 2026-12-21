@@ -80,7 +80,7 @@ await test("reference requires `new`", async () => {
 	});
 });
 
-await test("host reference hydrates as runtime reference", async () => {
+await test("host reference hydrates as agent reference", async () => {
 	await using vm = await TestAgent.create();
 	const make = await vm.defineFunction((value: unknown) => new rt.Reference(value));
 	const check = await vm.defineFunction((reference: unknown) => reference instanceof rt.Reference);
