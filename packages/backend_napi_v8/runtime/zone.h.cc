@@ -1,4 +1,4 @@
-export module backend_napi_v8:zone;
+export module backend_napi_v8:runtime.zone;
 import :lock;
 import auto_js;
 import std;

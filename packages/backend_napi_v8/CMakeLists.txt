@@ -27,38 +27,36 @@ target_sources(${backend_napi_v8}
 	PRIVATE
 		agent.cc
 		capability.cc
-		encoding.cc
 		environment.cc
-		icu.cc
 		main.cc
 		module.cc
 		native_module.cc
 		realm.cc
 		reference.cc
 		runtime/compression.cc
+		runtime/encoding.cc
 		runtime/runtime.cc
 		runtime/url.cc
+		runtime/zone.cc
 		script.cc
 		snapshot.cc
 		utility.cc
-		zone.cc
 	PUBLIC FILE_SET CXX_MODULES FILES
 		_module.cc
 		agent_handle.h.cc
 		agent.h.cc
 		capability.h.cc
-		encoding.h.cc
 		environment.h.cc
-		icu.h.cc
 		lock.cc
 		module.h.cc
 		native_module.h.cc
 		realm.h.cc
 		reference.h.cc
 		runtime/compression.h.cc
+		runtime/encoding.h.cc
 		runtime/runtime.h.cc
 		runtime/url.h.cc
-		zone.h.cc
+		runtime/zone.h.cc
 		script.h.cc
 		snapshot.h.cc
 		utility.h.cc

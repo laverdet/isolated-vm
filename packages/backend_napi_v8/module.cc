@@ -3,8 +3,8 @@ import :environment;
 import :lock;
 import :realm;
 import :reference;
+import :runtime.zone;
 import :utility;
-import :zone;
 import std;
 
 namespace backend_napi_v8 {

@@ -1,5 +1,7 @@
 #include <ada.h>
 #include <napi_js_initialize.h>
+#define U_SHOW_CPLUSPLUS_API 0
+#include <unicode/udata.h>
 import auto_js;
 import backend_napi_v8;
 import napi_js;
@@ -7,6 +9,30 @@ import std;
 import util;
 import v8_js;
 using namespace backend_napi_v8;
+
+// Optionally load `icudtl.dat` sidecar next to the shared library
+auto load_icu_data() -> util::mmap {
+	const auto self_path = util::shared_library_path(reinterpret_cast<const void*>(&load_icu_data));
+	if (!self_path) {
+		return {};
+	}
+	auto mapping = util::mmap::map(self_path->parent_path() / "icudtl.dat");
+	if (!mapping) {
+		return {};
+	}
+	auto status = U_ZERO_ERROR;
+	udata_setCommonData(mapping.data(), &status);
+	if (U_FAILURE(status) != 0) {
+		return {};
+	}
+	return mapping;
+}
+
+// Loads the full ICU data file shipped next to this library, `icudtl.dat`, once per process
+auto initialize_icu_data() -> void {
+	// Once per process, since ICU cannot undispose
+	[[maybe_unused]] const static auto mapping = load_icu_data();
+}
 
 // Sanity check ensuring that, at least in principle, `js::transfer` can directly transfer from
 // host to agent without intermediates.

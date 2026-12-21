@@ -1,7 +1,7 @@
 module backend_napi_v8;
 import :agent_handle;
 import :lock;
-import :zone;
+import :runtime.zone;
 import auto_js;
 import std;
 import util;

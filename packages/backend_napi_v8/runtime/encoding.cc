@@ -3,8 +3,8 @@ module;
 #include <unicode/ucnv_err.h>
 #include <cassert>
 module backend_napi_v8;
-import :encoding;
 import :lock;
+import :runtime.encoding;
 import auto_js;
 import std;
 import util;

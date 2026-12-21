@@ -2,8 +2,8 @@ module;
 #include <zlib.h>
 #include <cassert>
 module backend_napi_v8;
-import :compression;
 import :lock;
+import :runtime.compression;
 import auto_js;
 import std;
 import util;

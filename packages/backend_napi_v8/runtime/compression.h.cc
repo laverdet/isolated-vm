@@ -1,6 +1,6 @@
 module;
 #include <zlib.h>
-export module backend_napi_v8:compression;
+export module backend_napi_v8:runtime.compression;
 import :lock;
 import auto_js;
 import std;

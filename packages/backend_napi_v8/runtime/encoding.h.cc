@@ -1,6 +1,6 @@
 module;
 #include <unicode/ucnv.h>
-export module backend_napi_v8:encoding;
+export module backend_napi_v8:runtime.encoding;
 import :lock;
 import auto_js;
 import std;

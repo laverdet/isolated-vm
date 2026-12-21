@@ -1,7 +1,7 @@
 export module backend_napi_v8:agent_handle;
 import :lock;
 import :runtime;
-import :zone;
+import :runtime.zone;
 import std;
 import v8_js;
 using namespace std::string_view_literals;
