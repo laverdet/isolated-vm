@@ -170,8 +170,8 @@ case "$CONFIG" in
 			use_thin_lto=false
 			v8_enable_maglev_graph_printer=false
 		)
-		# PGO enabled for Linux builders, which use a faster runner in ci/cd
-		if [[ "$OS" == linux-* ]] && [ -z "${WITHOUT_PGO:-}" ]; then
+		# PGO is two full builds, so the caller opts in [ci/cd does when it has a fast runner]
+		if [ ${V8_PGO:+-} ]; then
 			GN_ARGS+=(chrome_pgo_phase=1)
 			if [ "$COMPILER" = clang ]; then
 				# Phase 2 reads the profile `v8_train` merges here [gcc finds `.gcda` next to each object]

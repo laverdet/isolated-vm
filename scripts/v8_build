@@ -14,7 +14,8 @@ if grep -qx 'chrome_pgo_phase = 1' "$BUILD_PATH/args.gn"; then
 	ninja -C "$BUILD_PATH" "$@" d8
 	v8_train "$BUILD_PATH"
 	# ninja regenerates from the modified `args.gn` on the next run
-	sed -i 's/^chrome_pgo_phase = 1$/chrome_pgo_phase = 2/' "$BUILD_PATH/args.gn"
+	sed 's/^chrome_pgo_phase = 1$/chrome_pgo_phase = 2/' "$BUILD_PATH/args.gn" > "$BUILD_PATH/args.gn.new"
+	mv "$BUILD_PATH/args.gn.new" "$BUILD_PATH/args.gn"
 fi
 
 # shellcheck disable=SC2086

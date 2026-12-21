@@ -17,6 +17,10 @@ inputs:
     description: nodejs platform [darwin-arm64, linux-x64-gnu, win32-x64]
     required: true
     type: string
+  pgo:
+    description: Profile-guided optimization, doubles the build time
+    default: false
+    type: boolean
 
 runs:
   using: composite
@@ -115,6 +119,7 @@ runs:
         CONFIGURATION: ${{ inputs.configuration }}
         PLATFORM: ${{ inputs.platform }}
         REF: ${{ inputs.ref }}
+        V8_PGO: ${{ inputs.pgo == 'true' && '1' || '' }}
       run: |
         set -ux
         TARGET=$(triplet_util -p "$PLATFORM" %t).$CONFIGURATION

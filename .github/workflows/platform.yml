@@ -156,6 +156,7 @@ jobs:
           packages: |
             boost191
             clang-23
+            ninja
       - if: runner.os == 'macOS'
         name: Toolchain [macOS]
         run: |
@@ -265,6 +266,8 @@ jobs:
           container: ${{ inputs.container }}
           ref: ${{ env.V8_REF }}
           platform: ${{ inputs.platform }}
+          # Only worth it on a dedicated v8 builder
+          pgo: ${{ inputs.runs-on-v8 != '' && inputs.runs-on-v8 != inputs.runs-on }}
 
       # Cache v8
       - if: steps.v8-cache.outputs.cache-hit != 'true'

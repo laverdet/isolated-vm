@@ -11,6 +11,7 @@ jobs:
     with:
       platform: darwin-arm64
       runs-on: macos-26
+      runs-on-v8: namespace-profile-darwin-arm64
       test-runs-on: macos-26
 
   darwin-x64:
