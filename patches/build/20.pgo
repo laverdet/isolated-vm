@@ -1,5 +1,5 @@
 diff --git a/config/compiler/pgo/BUILD.gn b/config/compiler/pgo/BUILD.gn
-index d874f9b960..d12e835bfd 100644
+index d874f9b96..d1e7f9a85 100644
 --- a/config/compiler/pgo/BUILD.gn
 +++ b/config/compiler/pgo/BUILD.gn
 @@ -47,6 +47,15 @@ config("pgo_instrumentation_flags") {
@@ -38,8 +38,24 @@ index d874f9b960..d12e835bfd 100644
    # Only add flags when chrome_pgo_phase == 2, so that variables we would use
    # are not required to be defined when we're not actually using PGO.
    if (chrome_pgo_phase == 2 && is_clang && is_a_target_toolchain) {
+@@ -149,11 +171,10 @@ config("pgo_optimization_flags") {
+     assert(pgo_data_path != "",
+            "Please set pgo_data_path to point at the profile data")
+ 
+-    # Ensure that the actual PGO profile that is used in the build is also
+-    # listed in inputs in addition to any sha1 .txt files. This way the object
+-    # files are rebuilt whenever the .txt files change or whenever the actual
+-    # profile changes.
+-    inputs += [ pgo_data_path ]
++    # laverdet: No inputs. Chromium's profile manifest isn't checked out, and
++    # the profile lives in the build directory where gn would require a target
++    # to generate it.
++    inputs = []
+ 
+     cflags = [
+       "-fprofile-use=" + rebase_path(pgo_data_path, root_build_dir),
 diff --git a/config/profiling/profiling.gni b/config/profiling/profiling.gni
-index d30ef74569..a212ee0e78 100644
+index d30ef7456..a212ee0e7 100644
 --- a/config/profiling/profiling.gni
 +++ b/config/profiling/profiling.gni
 @@ -9,6 +9,3 @@ declare_args() {

@@ -2,17 +2,22 @@
 # Run the PGO training workload against an instrumented `d8`: `v8_train <build-path>`
 #
 # The workload is JetStream 3 plus `pgo/kernels.js`, a handful of loops that lean on the C++ runtime
-# (JSON, Intl, `Error.stack`, parser, number formatting) more than JetStream does. Only gcc's C++
-# profiles are collected.
+# (JSON, Intl, `Error.stack`, parser, number formatting) more than JetStream does.
 set -eu
 BUILD_PATH=$(realpath "$1")
 D8=$BUILD_PATH/d8
 JETSTREAM_REF=19027ebd82a40f3a39ab2b3c1ef5ad87118d4147
 JETSTREAM_PATH=${JETSTREAM_PATH:-$BUILD_PATH/pgo/jetstream}
+# shellcheck disable=SC1091
+. "$BUILD_PATH/env"
 
 # The build itself ran the instrumented `torque` and `mksnapshot`. Those profiles would make the
 # bootstrapping code hot, so start from nothing.
 find "$BUILD_PATH/obj" -name '*.gcda' -delete
+rm -f "$BUILD_PATH"/*.profraw "$BUILD_PATH"/pgo/*.profraw
+# gcc writes `.gcda` next to each object, clang writes wherever this says
+mkdir -p "$BUILD_PATH/pgo"
+export LLVM_PROFILE_FILE="$BUILD_PATH/pgo/%m.profraw"
 
 # JetStream 3
 if ! [ -e "$JETSTREAM_PATH/cli.js" ]; then
@@ -25,4 +30,10 @@ fi
 # C++ runtime kernels
 "$D8" "$(dirname "$0")/pgo/kernels.js"
 
-echo "$(find "$BUILD_PATH/obj" -name '*.gcda' | wc -l) profiles written"
+# `LLVM_PROFDATA` is only set for clang builds
+if [ "${LLVM_PROFDATA:-}" ]; then
+	"$LLVM_PROFDATA" merge -output="$BUILD_PATH/pgo/v8.profdata" "$BUILD_PATH"/pgo/*.profraw
+	echo "$(find "$BUILD_PATH/pgo" -name '*.profraw' | wc -l) profiles merged"
+else
+	echo "$(find "$BUILD_PATH/obj" -name '*.gcda' | wc -l) profiles written"
+fi
