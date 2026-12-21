@@ -2,8 +2,8 @@ module backend_napi_v8;
 import :environment;
 import :lock;
 import :realm;
-import :reference;
 import :runtime.zone;
+import :transfer;
 import :utility;
 import std;
 
@@ -171,5 +171,5 @@ auto module_handle::class_template(const environment::lock& lock) -> js::napi::l
 // unrelated to JS modules will throw vector out bounds exceptions, SIGBUS, asan violations. I tried
 // disabling LTO, this is the only thing that seems to work.
 [[maybe_unused]] constexpr auto template_workaround = [](const backend_napi_v8::realm_scope& lock, js::value_t value) -> void {
-	std::ignore = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value), lock, backend_napi_v8::accept_references);
+	std::ignore = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value), lock, backend_napi_v8::accept_host_objects);
 };

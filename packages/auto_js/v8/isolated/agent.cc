@@ -61,6 +61,14 @@ agent_handle::~agent_handle() {
 	}
 }
 
+auto agent_handle::operator==(const agent_host& host) const -> bool {
+	return util::same_control_block(host_, host.weak_from_this());
+}
+
+agent_handle::operator bool() const {
+	return !util::same_control_block(host_, std::weak_ptr<agent_host>{});
+}
+
 auto agent_handle::dispose(dispose_callback_type after_callback) -> void {
 	if (auto host = host_.lock()) {
 		assert(!host->dispose_callback_);

@@ -4,7 +4,7 @@ module backend_napi_v8;
 import :capability;
 import :environment;
 import :lock;
-import :reference;
+import :transfer;
 import :utility;
 import auto_js;
 import napi_js;
@@ -110,7 +110,7 @@ auto capability_function_handle::sync_binding::invoke(const realm_scope& lock, c
 						shared->set_value(std::unexpected{napi::externalize_caught_error(lock, *reason)});
 					},
 				};
-				auto params_value = js::transfer_in_strict<js::napi::local_of<>>(std::move(params), lock, accept_references);
+				auto params_value = js::transfer_in_strict<js::napi::local_of<>>(std::move(params), lock, accept_host_objects);
 				auto [ resolve_value, reject_value ] = [ & ] -> auto {
 					using transfer_type = std::array<js::napi::local_of<js::function_tag>, 2>;
 					auto subject = [ & ] -> auto { return std::forward_as_tuple(std::move(resolve), std::move(reject)); };
@@ -136,7 +136,7 @@ auto capability_function_handle::sync_binding::invoke(const realm_scope& lock, c
 	if (value) {
 		if (*value) {
 			// Resolved
-			auto result = js::transfer_in_strict<v8::Local<v8::Value>>(**std::move(value), lock, accept_references);
+			auto result = js::transfer_in_strict<v8::Local<v8::Value>>(**std::move(value), lock, accept_host_objects);
 			js::iv8::return_into(lock, arguments.return_value(), js::forward{result});
 		} else {
 			// Rejected
@@ -161,7 +161,7 @@ auto capability_function_handle::void_binding::invoke(const realm_scope& lock, c
 			auto& host_environment = napi::environment::unsafe_get_environment_as<environment>(nenv);
 			auto lock = environment::lock{napi::environment_lock_witness::make_witness(host_environment), host_environment};
 			napi::invoke_uncaught_error_scope(lock, [ & ] -> void {
-				auto argv = js::transfer_in_strict<std::vector<napi_value>>(std::move(params), lock, accept_references);
+				auto argv = js::transfer_in_strict<std::vector<napi_value>>(std::move(params), lock, accept_host_objects);
 				callback->deref(lock)->invoke(lock, argv);
 			});
 		},
@@ -201,7 +201,7 @@ class capability_function_handle::async_binding::result : util::non_moveable {
 						invoke_completion_scope(realm_lock, [ & ] -> void {
 							auto local = resolver->deref(realm_lock);
 							if (value) {
-								auto result = js::transfer_in_strict<v8::Local<v8::Value>>(*std::move(value), realm_lock, accept_references);
+								auto result = js::transfer_in_strict<v8::Local<v8::Value>>(*std::move(value), realm_lock, accept_host_objects);
 								js::iv8::unmaybe(local->Resolve(realm_lock.context(), result));
 							} else {
 								auto reason = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value).error(), realm_lock);
@@ -256,7 +256,7 @@ auto capability_function_handle::async_binding::invoke(const realm_scope& lock, 
 						agent_resolver->settle(std::unexpected{napi::externalize_caught_error(lock, *reason)});
 					},
 				};
-				auto params_value = js::transfer_in_strict<js::napi::local_of<>>(std::move(params), lock, accept_references);
+				auto params_value = js::transfer_in_strict<js::napi::local_of<>>(std::move(params), lock, accept_host_objects);
 				using resolver_type = std::array<js::napi::local_of<js::function_tag>, 2>;
 				auto [ resolve_value, reject_value ] =
 					js::transfer_in_strict<resolver_type>(std::forward_as_tuple(std::move(resolve), std::move(reject)), lock);

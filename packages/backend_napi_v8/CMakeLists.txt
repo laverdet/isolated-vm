@@ -32,7 +32,9 @@ target_sources(${backend_napi_v8}
 		module.cc
 		native_module.cc
 		realm.cc
-		reference.cc
+		reference/agent.cc
+		reference/host.cc
+		reference/reference.cc
 		runtime/compression.cc
 		runtime/encoding.cc
 		runtime/runtime.cc
@@ -51,7 +53,10 @@ target_sources(${backend_napi_v8}
 		module.h.cc
 		native_module.h.cc
 		realm.h.cc
-		reference.h.cc
+		reference/agent.h.cc
+		reference/host.h.cc
+		reference/reference.h.cc
+		reference/transfer.h.cc
 		runtime/compression.h.cc
 		runtime/encoding.h.cc
 		runtime/runtime.h.cc
@@ -59,6 +64,7 @@ target_sources(${backend_napi_v8}
 		runtime/zone.h.cc
 		script.h.cc
 		snapshot.h.cc
+		transfer.h.cc
 		utility.h.cc
 )
 

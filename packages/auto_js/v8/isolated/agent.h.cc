@@ -161,6 +161,8 @@ export class agent_handle {
 		~agent_handle();
 		auto operator=(const agent_handle&) -> agent_handle& = delete;
 		auto operator=(agent_handle&&) -> agent_handle& = default;
+		auto operator==(const agent_host& host) const -> bool;
+		explicit operator bool() const;
 
 		auto dispose(dispose_callback_type after_callback) -> void;
 

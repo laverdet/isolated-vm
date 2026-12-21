@@ -2,8 +2,8 @@ module backend_napi_v8;
 import :environment;
 import :lock;
 import :realm;
-import :reference;
 import :runtime.zone;
+import :transfer;
 import :utility;
 import auto_js;
 import napi_js;
@@ -48,7 +48,7 @@ auto script_handle::compile_script(const environment::lock& lock, agent_handle& 
 }
 
 auto script_handle::run(const environment::lock& lock, realm_handle* realm, run_script_options options) -> forward_promise_type {
-	auto [ promise, resolver ] = make_promise(lock, resolve_with_references);
+	auto [ promise, resolver ] = make_promise(lock, resolve_with_host_objects);
 	if (realm == nullptr) {
 		return js::forward{promise};
 	}

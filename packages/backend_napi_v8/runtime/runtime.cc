@@ -4,7 +4,7 @@ module backend_napi_v8;
 import :agent;
 import :capability;
 import :lock;
-import :reference;
+import :reference.agent;
 import :runtime;
 import :runtime.compression;
 import :runtime.encoding;
@@ -254,7 +254,7 @@ constexpr auto runtime_module_interface = js::tagged_tuple{
 	std::pair{util::str<"transfer">, js::free_function{std::cw<&transfer>}},
 	std::pair{util::str<"Compressor">, compressor_handle::class_definition()},
 	std::pair{util::str<"Decompressor">, decompressor_handle::class_definition()},
-	std::pair{util::str<"Reference">, reference_handle::class_definition()},
+	std::pair{util::str<"Reference">, agent_reference_handle::class_definition()},
 	std::pair{util::str<"StringReader">, string_reader_handle::class_definition()},
 	std::pair{util::str<"StringWriter">, string_writer_handle::class_definition()},
 	std::pair{util::str<"Zone">, zone_handle::class_definition()},

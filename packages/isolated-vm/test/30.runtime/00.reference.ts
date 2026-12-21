@@ -1,7 +1,7 @@
 import type { Reference } from "@isolated-vm/experimental";
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { TestAgent, expect, expectComplete } from "@isolated-vm/experimental/test/fixtures";
+import { TestAgent, expect, expectComplete, expectThrow } from "@isolated-vm/experimental/test/fixtures";
 
 await test("reference is constructible", async () => {
 	await using vm = await TestAgent.create();
@@ -94,6 +94,17 @@ await test("host reference hydrates as agent reference", async () => {
 	assert.equal(await again.copy(), "value");
 	// Plain host objects are still copied
 	assert.deepStrictEqual(expectComplete(await identity.invoke([ { value: 1 } ])), { value: 1 });
+});
+
+await test("reference does not enter another agent", async () => {
+	await using vm = await TestAgent.create();
+	await using other = await TestAgent.create();
+	const make = await vm.defineFunction((value: unknown) => new rt.Reference(value));
+	const check = await other.defineFunction((reference: unknown) => reference instanceof rt.Reference);
+	const reference = expectComplete(await make.invoke([ {} ])) as unknown as Reference<object>;
+	const error = expectThrow(await check.invoke([ reference ]));
+	assert.ok(error instanceof Error);
+	assert.equal(error.name, "Error");
 });
 
 await test("reference is transferable through a capability", async () => {

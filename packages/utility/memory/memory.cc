@@ -92,6 +92,17 @@ export auto destroy_shared_ptr_control_block(void* control) noexcept -> void {
 	std::destroy_at(&reinterpret_cast<std::shared_ptr<void>&>(words));
 }
 
+// Checks if two `std::shared_ptr` or `std::weak_ptr` share a control block, without locking either.
+// Basically C++26 `owner_equal`.
+export template <class Left, class Right>
+	requires requires(const Left& left, const Right& right) { left.owner_before(right); }
+auto same_control_block(const Left& left, const Right& right) noexcept -> bool {
+	using words_type = std::array<void*, 2>;
+	static_assert(sizeof(Left) == sizeof(words_type));
+	static_assert(sizeof(Right) == sizeof(words_type));
+	return reinterpret_cast<const words_type&>(left).at(1) == reinterpret_cast<const words_type&>(right).at(1);
+}
+
 // `std::atomic<std::shared_ptr<T>>` replacement when not available (macOS)
 #if __cpp_lib_atomic_shared_ptr
 

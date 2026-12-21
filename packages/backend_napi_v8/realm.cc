@@ -2,7 +2,7 @@ module backend_napi_v8;
 import :environment;
 import :lock;
 import :module_;
-import :reference;
+import :reference.host;
 import :snapshot;
 import :utility;
 import std;
@@ -114,8 +114,8 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 auto realm_handle::acquire_global_object(const environment::lock& lock) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(
 		lock,
-		[](const environment::lock& lock, reference_handle reference) -> auto {
-			return js::forward{reference_handle::class_template(lock)->construct(lock, std::move(reference))};
+		[](const environment::lock& lock, host_reference_handle reference) -> auto {
+			return js::forward{host_reference_handle::class_template(lock)->construct(lock, std::move(reference))};
 		}
 	);
 	agent_.schedule(
@@ -127,7 +127,7 @@ auto realm_handle::acquire_global_object(const environment::lock& lock) -> forwa
 		) -> void {
 			auto realm_local = realm_remote->deref(lock);
 			auto global = realm_local->Global();
-			resolver(reference_handle{lock, std::move(agent), std::move(realm_remote), global});
+			resolver(host_reference_handle{std::move(agent), reference_record{lock, std::move(realm_remote), global}});
 		},
 		std::move(resolver),
 		agent_,
