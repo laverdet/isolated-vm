@@ -49,13 +49,31 @@ if (CMAKE_VERSION VERSION_LESS "4.5.0")
 	set(CMAKE_CXX_MODULE_STD ON)
 endif()
 
-# Use lld (for LTO), and also gc-sections
+# Use lld (for LTO), gc-sections & identical code folding. lld-link [windows] defaults to both, but
+# `/DEBUG` turns them off again so they are explicit.
 set(CMAKE_LINKER_TYPE LLD)
 add_compile_options(-fdata-sections -ffunction-sections)
-# add_link_options(-Wl,--icf=all)
 if(LINUX)
-	# Not supported in ld64 [darwin], or lld-link [windows]
 	add_link_options(-Wl,--gc-sections)
+elseif(APPLE)
+	add_link_options(-Wl,-dead_strip)
+elseif(WIN32)
+	add_link_options(LINKER:/OPT:REF)
+endif()
+if(CMAKE_BUILD_TYPE STREQUAL Release)
+	if(LINUX)
+		# DT_RELR, requires glibc 2.36
+		add_link_options(-Wl,-z,pack-relative-relocs)
+	endif()
+	if(LINUX OR APPLE)
+		add_link_options(-Wl,--icf=all)
+	elseif(WIN32)
+		add_link_options(LINKER:/OPT:ICF)
+	endif()
+	if(CMAKE_CXX_COMPILER_ID STREQUAL GNU)
+		# lld's identical code folding produces incorrect results with gcc's cold partitions.
+		add_compile_options(-fno-reorder-blocks-and-partition)
+	endif()
 endif()
 
 # Global compiler flags

@@ -189,10 +189,9 @@ if(WIN32)
 	endif()
 	target_link_directories(${backend_napi_v8} PUBLIC ${NODE_DIST_DIR}/win-${NODE_ARCH})
 	# Windows `.pdb` file for debug symbols. CMake's link rule appends its own `/pdb:` after these
-	# flags, so the PDB takes the default name. `/DEBUG` disables `/OPT:REF` & `/OPT:ICF` by default,
-	# so they're turned back on.
+	# flags, so the PDB takes the default name.
 	set(LOCAL_BACKEND_PDB "${CMAKE_CURRENT_BINARY_DIR}/backend_napi_v8.${HOST_PLATFORM}.pdb")
-	target_link_options(${backend_napi_v8} PRIVATE LINKER:/DEBUG LINKER:/OPT:REF LINKER:/OPT:ICF)
+	target_link_options(${backend_napi_v8} PRIVATE LINKER:/DEBUG)
 endif()
 
 # Install
