@@ -1,0 +1,51 @@
+diff --git a/config/compiler/pgo/BUILD.gn b/config/compiler/pgo/BUILD.gn
+index d874f9b960..d12e835bfd 100644
+--- a/config/compiler/pgo/BUILD.gn
++++ b/config/compiler/pgo/BUILD.gn
+@@ -47,6 +47,15 @@ config("pgo_instrumentation_flags") {
+       ldflags = [ "-fprofile-generate" ]
+     }
+   }
++
++  # laverdet: gcc. Atomic counters since v8 is multi-threaded.
++  if (chrome_pgo_phase == 1 && is_gcc && is_a_target_toolchain) {
++    cflags = [
++      "-fprofile-generate",
++      "-fprofile-update=atomic",
++    ]
++    ldflags = [ "-fprofile-generate" ]
++  }
+ }
+ 
+ # Configuration that enables optimization using profile data.
+@@ -56,6 +65,19 @@ config("pgo_optimization_flags") {
+     ":pgo_renderer_optimization_flags",
+   ]
+ 
++  # laverdet: gcc. Reads `.gcda` next to each object, so phase 1 must have run
++  # in this same out dir. Partial training keeps untrained functions at full
++  # optimization instead of -Os.
++  if (chrome_pgo_phase == 2 && is_gcc && is_a_target_toolchain) {
++    cflags = [
++      "-fprofile-use",
++      "-fprofile-correction",
++      "-fprofile-partial-training",
++      "-Wno-missing-profile",
++      "-Wno-error=coverage-mismatch",
++    ]
++  }
++
+   # Only add flags when chrome_pgo_phase == 2, so that variables we would use
+   # are not required to be defined when we're not actually using PGO.
+   if (chrome_pgo_phase == 2 && is_clang && is_a_target_toolchain) {
+diff --git a/config/profiling/profiling.gni b/config/profiling/profiling.gni
+index d30ef74569..a212ee0e78 100644
+--- a/config/profiling/profiling.gni
++++ b/config/profiling/profiling.gni
+@@ -9,6 +9,3 @@ declare_args() {
+   use_clang_profiling =
+       is_a_target_toolchain && (use_clang_coverage || chrome_pgo_phase == 1)
+ }
+-
+-assert(!use_clang_profiling || is_clang,
+-       "Clang Source-based profiling requires clang.")

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Run the PGO training workload against an instrumented `d8`: `v8_train <build-path>`
+#
+# The workload is JetStream 3 plus `pgo/kernels.js`, a handful of loops that lean on the C++ runtime
+# (JSON, Intl, `Error.stack`, parser, number formatting) more than JetStream does. Only gcc's C++
+# profiles are collected.
+set -eu
+BUILD_PATH=$(realpath "$1")
+D8=$BUILD_PATH/d8
+JETSTREAM_REF=19027ebd82a40f3a39ab2b3c1ef5ad87118d4147
+JETSTREAM_PATH=${JETSTREAM_PATH:-$BUILD_PATH/pgo/jetstream}
+
+# The build itself ran the instrumented `torque` and `mksnapshot`. Those profiles would make the
+# bootstrapping code hot, so start from nothing.
+find "$BUILD_PATH/obj" -name '*.gcda' -delete
+
+# JetStream 3
+if ! [ -e "$JETSTREAM_PATH/cli.js" ]; then
+	git init --quiet "$JETSTREAM_PATH"
+	git -C "$JETSTREAM_PATH" fetch --depth 1 https://github.com/WebKit/JetStream "$JETSTREAM_REF"
+	git -C "$JETSTREAM_PATH" checkout --quiet FETCH_HEAD
+fi
+(cd "$JETSTREAM_PATH" && "$D8" cli.js)
+
+# C++ runtime kernels
+"$D8" "$(dirname "$0")/pgo/kernels.js"
+
+echo "$(find "$BUILD_PATH/obj" -name '*.gcda' | wc -l) profiles written"

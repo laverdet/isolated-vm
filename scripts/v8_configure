@@ -158,6 +158,10 @@ case "$CONFIG" in
 			is_debug=false
 			symbol_level=0
 		)
+		# PGO enabled for Linux builders, which use a faster runner in ci/cd
+		if [[ "$OS" == linux-* ]] && [ -z "${WITHOUT_PGO:-}" ]; then
+			GN_ARGS+=(chrome_pgo_phase=1)
+		fi
 		;;
 esac
 
