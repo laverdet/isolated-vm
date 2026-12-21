@@ -122,19 +122,14 @@ else
 			OS=darwin
 			VENDOR=apple
 			;;
-		GNU/Linux)
-			ENV=-gnu
-			OS=linux
-			VENDOR=unknown
-			;;
-		Linux)
+		GNU/Linux|Linux)
 			OS=linux
 			if [ -f /etc/alpine-release ]; then
 				ENV=-musl
 				VENDOR=alpine
 			else
-				echo "Unknown Linux distribution" >&2
-				exit 1
+				ENV=-gnu
+				VENDOR=unknown
 			fi
 			;;
 		Msys)
