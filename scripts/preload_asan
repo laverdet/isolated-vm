@@ -4,6 +4,7 @@ SUPPRESSIONS_PATH=$(dirname "$(realpath "$0")")
 LOCAL_PATH=$(dirname "$SUPPRESSIONS_PATH")
 LSAN_SUPPRESSIONS="$SUPPRESSIONS_PATH/.lsan-suppressions"
 UBSAN_SUPPRESSIONS="$SUPPRESSIONS_PATH/.ubsan-suppressions"
+# shellcheck disable=SC1091
 . "$LOCAL_PATH/.env"
 case "$CXX" in
 	*clang*) ASAN_RUNTIME="libclang_rt.asan-$(uname -m).so" ;;
@@ -11,6 +12,6 @@ case "$CXX" in
 esac
 LD_PRELOAD="$("$CXX" -print-file-name="$ASAN_RUNTIME")" \
 ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1 \
-LSAN_OPTIONS=suppressions=$LSAN_SUPPRESSIONS \
+LSAN_OPTIONS=suppressions=$LSAN_SUPPRESSIONS:print_suppressions=0 \
 UBSAN_OPTIONS=suppressions=$UBSAN_SUPPRESSIONS \
 exec "$@"

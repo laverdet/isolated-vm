@@ -145,6 +145,13 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL Clang OR CMAKE_CXX_COMPILER_ID STREQUAL GNU)
 	endif()
 endif()
 
+# With direct handles a `v8::Local<T>` holding Smi 0 is a null `T*`, and v8's inline checks are
+# invoked on it. Keep the optimizer from assuming `this` was non-null afterwards, as v8 does:
+# https://crbug.com/1139129. Not for GCC: https://gcc.gnu.org/bugzilla/show_bug.cgi?id=97913
+if(CMAKE_CXX_COMPILER_ID STREQUAL Clang)
+	add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-delete-null-pointer-checks>)
+endif()
+
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	# Broken diagnostic
 	# /workspace/packages/auto_js/v8/visit.cc:261:57: error: ‘visit_and_accept’ may be used uninitialized [-Werror=maybe-uninitialized]
@@ -169,11 +176,13 @@ endif()
 if(LINUX AND CMAKE_BUILD_TYPE STREQUAL Debug)
 	# Enable (A|L|UB)SAN
 	add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fsanitize=address,undefined>)
+	# null: every member call on a `v8::Local<T>` holding Smi 0 is a call on a null `this`
+	add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-sanitize=null>)
 	if(CMAKE_CXX_COMPILER_ID STREQUAL GNU)
 		# nonnull-attribute,returns-nonnull-attribute:
 		# https://gcc.gnu.org/bugzilla/show_bug.cgi?id=71962
 		# vptr: false positive on v8 platform delegate
-		add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-sanitize=null,nonnull-attribute,returns-nonnull-attribute,vptr>)
+		add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-sanitize=nonnull-attribute,returns-nonnull-attribute,vptr>)
 		add_link_options(-fsanitize=address,undefined)
 	else()
 		add_link_options(-fsanitize=address,undefined -shared-libasan)

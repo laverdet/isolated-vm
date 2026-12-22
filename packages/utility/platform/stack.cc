@@ -1,5 +1,6 @@
 module;
 #ifdef _WIN32
+#include <intrin.h>
 #include <windows.h>
 #else
 #include <pthread.h>
@@ -37,15 +38,22 @@ auto thread_stack_bounds::get() -> thread_stack_bounds {
 	return bounds;
 }
 
+// asan-compatible stack discovery
+auto current_stack_position() -> std::uintptr_t {
+#if defined(_MSC_VER) && !defined(__clang__)
+	return reinterpret_cast<std::uintptr_t>(_AddressOfReturnAddress());
+#else
+	return reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0));
+#endif
+}
+
 auto thread_stack_bounds::remaining() const -> std::size_t {
-	const char marker{};
-	auto current = reinterpret_cast<std::uintptr_t>(&marker);
+	auto current = current_stack_position();
 	return low > current ? 0 : current - low;
 }
 
 auto thread_stack_bounds::used() const -> std::size_t {
-	const char marker{};
-	auto current = reinterpret_cast<std::uintptr_t>(&marker);
+	auto current = current_stack_position();
 	return high > current ? high - current : 0;
 }
 
