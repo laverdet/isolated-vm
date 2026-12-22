@@ -10,6 +10,7 @@ import :runtime.compression;
 import :runtime.encoding;
 import :runtime.url;
 import :runtime.zone;
+import :script.agent;
 import auto_js;
 import std;
 import util;
@@ -211,6 +212,7 @@ auto uncaught_exception_handler::report(v8::Local<v8::Message> /*message*/, v8::
 constexpr auto agent_interface = js::tagged_tuple{
 	js::dictionary_tag{},
 	std::pair{util::str<"backgroundTime">, js::static_accessor{std::cw<&background_time>}},
+	std::pair{util::str<"compileScript">, js::free_function{std::cw<&agent_script_handle::compile>}},
 	std::pair{util::str<"enqueueMicrotask">, js::free_function{std::cw<&enqueue_microtask>}},
 	std::pair{util::str<"foregroundTime">, js::static_accessor{std::cw<&foreground_time>}},
 	std::pair{util::str<"getHeapStatistics">, js::free_function{std::cw<&get_heap_statistics>}},
@@ -255,6 +257,7 @@ constexpr auto runtime_module_interface = js::tagged_tuple{
 	std::pair{util::str<"Compressor">, compressor_handle::class_definition()},
 	std::pair{util::str<"Decompressor">, decompressor_handle::class_definition()},
 	std::pair{util::str<"Reference">, agent_reference_handle::class_definition()},
+	std::pair{util::str<"Script">, agent_script_handle::class_definition()},
 	std::pair{util::str<"StringReader">, string_reader_handle::class_definition()},
 	std::pair{util::str<"StringWriter">, string_writer_handle::class_definition()},
 	std::pair{util::str<"Zone">, zone_handle::class_definition()},

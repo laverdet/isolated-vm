@@ -39,6 +39,29 @@ declare module "isolated-vm:runtime" {
 		constructor(value: Type);
 	}
 
+	export interface SourceLocation {
+		line: number;
+		column: number;
+	}
+
+	export interface SourceOrigin {
+		name?: string;
+		location?: SourceLocation;
+	}
+
+	export interface CompileScriptOptions {
+		origin?: SourceOrigin;
+	}
+
+	/** Agent-side compiled classic script, from `agent.compileScript`. */
+	export class Script {
+		readonly #private;
+		private constructor();
+
+		/** Runs the script in the current realm and returns the value of its last statement. */
+		run(): unknown;
+	}
+
 	/** Streaming decoder behind `TextDecoder` */
 	export class StringReader {
 		readonly #private;
@@ -165,6 +188,9 @@ declare module "isolated-vm:runtime" {
 		 * current task so far. The same as the host's `agent.foregroundTime`, read live.
 		 */
 		const foregroundTime: number;
+
+		/** Compiles `code` as a classic script, throwing a `SyntaxError` when it doesn't parse. */
+		function compileScript(code: string, options?: CompileScriptOptions): Script;
 
 		/** Enqueues `callback` as a zone-respecting microtask. */
 		function enqueueMicrotask(callback: () => void): void;

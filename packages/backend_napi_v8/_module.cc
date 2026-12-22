@@ -13,5 +13,6 @@ export import :runtime.encoding;
 export import :runtime.url;
 export import :runtime.zone;
 export import :script;
+export import :script.host;
 export import :snapshot;
 export import :utility;

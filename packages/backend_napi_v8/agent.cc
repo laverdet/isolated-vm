@@ -133,7 +133,7 @@ auto agent_handle_value::compile_module(const environment::lock& lock, js::strin
 }
 
 auto agent_handle_value::compile_script(const environment::lock& lock, js::string_t source_text, compile_script_options options) -> forward_promise_type {
-	return script_handle::compile_script(lock, agent_, std::move(source_text), std::move(options));
+	return host_script_handle::compile_script(lock, agent_, std::move(source_text), std::move(options));
 }
 
 auto agent_handle_value::get_heap_statistics(const environment::lock& lock) -> forward_promise_type {

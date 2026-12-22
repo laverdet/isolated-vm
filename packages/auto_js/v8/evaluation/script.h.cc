@@ -12,10 +12,8 @@ export class script : public v8::UnboundScript {
 		// nb: It is undocumented (and even mentions "context independent"), but the script compiler
 		// actually needs a context because it can throw an error and *that* would need a context.
 		static auto compile(context_lock_witness lock, auto code_string, source_origin source_origin) -> v8::MaybeLocal<script>;
-		auto run(context_lock_witness lock) -> v8::Local<v8::Value>;
-
-	private:
 		static auto compile(context_lock_witness lock, v8::Local<v8::String> code_string, source_origin source_origin) -> v8::MaybeLocal<script>;
+		auto run(context_lock_witness lock) -> v8::Local<v8::Value>;
 };
 
 // ---

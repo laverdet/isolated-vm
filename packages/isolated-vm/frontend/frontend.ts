@@ -531,6 +531,7 @@ export namespace Script {
 /**
  * Compiled classic script, from `agent.compileScript`. It belongs to its agent and can run in any
  * of the agent's realms, as many times as you like.
+ * @transferrable
  */
 export interface Script extends backend.Script {
 	/** Runs the script in `realm` and copies the value of its last statement back. */

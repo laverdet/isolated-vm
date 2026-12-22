@@ -40,7 +40,8 @@ target_sources(${backend_napi_v8}
 		runtime/runtime.cc
 		runtime/url.cc
 		runtime/zone.cc
-		script.cc
+		script/agent.cc
+		script/host.cc
 		snapshot.cc
 		utility.cc
 	PUBLIC FILE_SET CXX_MODULES FILES
@@ -62,7 +63,9 @@ target_sources(${backend_napi_v8}
 		runtime/runtime.h.cc
 		runtime/url.h.cc
 		runtime/zone.h.cc
-		script.h.cc
+		script/agent.h.cc
+		script/host.h.cc
+		script/script.h.cc
 		snapshot.h.cc
 		transfer.h.cc
 		utility.h.cc

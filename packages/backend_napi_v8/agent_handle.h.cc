@@ -13,6 +13,7 @@ constexpr inline auto runtime_class_names = std::tuple{
 	"Compressor"sv,
 	"Decompressor"sv,
 	"Reference"sv,
+	"Script"sv,
 	"StringReader"sv,
 	"StringWriter"sv,
 	"Zone"sv,

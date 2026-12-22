@@ -3,7 +3,7 @@ import :agent_handle;
 import :module_;
 import :native_module;
 import :realm;
-import :script;
+import :script.host;
 import auto_js;
 import napi_js;
 import std;

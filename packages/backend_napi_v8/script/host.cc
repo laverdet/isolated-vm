@@ -1,25 +1,15 @@
 module backend_napi_v8;
-import :environment;
-import :lock;
-import :realm;
-import :runtime.zone;
 import :transfer;
-import :utility;
-import auto_js;
-import napi_js;
-import std;
-import util;
-import v8_js;
 
 namespace backend_napi_v8 {
 
-auto script_handle::compile_script(const environment::lock& lock, agent_handle& agent, js::string_t code_string, compile_script_options options) -> forward_promise_type {
-	using expected_type = std::expected<script_handle, js::error_value>;
+auto host_script_handle::compile_script(const environment::lock& lock, agent_handle& agent, js::string_t code_string, compile_script_options options) -> forward_promise_type {
+	using expected_type = std::expected<host_script_handle, js::error_value>;
 	auto [ promise, resolver ] = make_promise(
 		lock,
 		[](const environment::lock& lock, expected_type script) -> auto {
-			return make_completion_record(script.transform([ & ](script_handle& script) -> auto {
-				return js::forward{script_handle::class_template(lock)->construct(lock, std::move(script))};
+			return make_completion_record(script.transform([ & ](host_script_handle& script) -> auto {
+				return js::forward{host_script_handle::class_template(lock)->construct(lock, std::move(script))};
 			}));
 		}
 	);
@@ -32,9 +22,9 @@ auto script_handle::compile_script(const environment::lock& lock, agent_handle& 
 		) -> void {
 			auto origin = std::move(options).origin.value_or(js::iv8::source_origin{});
 			auto realm_lock = js::iv8::context_managed_lock{agent, agent->scratch_context()};
-			auto maybe_script = invoke_completion_scope(realm_lock, [ & ] -> script_handle {
+			auto maybe_script = invoke_completion_scope(realm_lock, [ & ] -> host_script_handle {
 				auto script = iv8::unmaybe(js::iv8::script::compile(util::slice(realm_lock), std::move(code_string), std::move(origin)));
-				return script_handle{make_shared_remote(realm_lock, script)};
+				return host_script_handle{make_shared_remote(realm_lock, script)};
 			});
 			if (maybe_script) {
 				resolver(std::move(*maybe_script));
@@ -47,7 +37,7 @@ auto script_handle::compile_script(const environment::lock& lock, agent_handle& 
 	return js::forward{promise};
 }
 
-auto script_handle::run(const environment::lock& lock, realm_handle* realm, run_script_options options) -> forward_promise_type {
+auto host_script_handle::run(const environment::lock& lock, realm_handle* realm, run_script_options options) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(lock, resolve_with_host_objects);
 	if (realm == nullptr) {
 		return js::forward{promise};
@@ -77,13 +67,13 @@ auto script_handle::run(const environment::lock& lock, realm_handle* realm, run_
 	return js::forward{promise};
 }
 
-auto script_handle::class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<script_handle>> {
+auto host_script_handle::class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<host_script_handle>> {
 	return lock->class_template(
-		std::type_identity<script_handle>{},
+		std::type_identity<host_script_handle>{},
 		lock,
 		js::class_template{
 			js::class_constructor{util::str<"Script">},
-			js::class_method{util::str<"run">, std::cw<&script_handle::run>},
+			js::class_method{util::str<"run">, std::cw<&host_script_handle::run>},
 		}
 	);
 }

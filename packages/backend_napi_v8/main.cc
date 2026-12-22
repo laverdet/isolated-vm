@@ -61,7 +61,7 @@ js::napi::napi_js_module module_namespace{
 			std::pair{util::str<"Module">, js::forward{module_handle::class_template(lock)}},
 			std::pair{util::str<"NativeModule">, js::forward{native_module_handle::class_template(lock)}},
 			std::pair{util::str<"Realm">, js::forward{realm_handle::class_template(lock)}},
-			std::pair{util::str<"Script">, js::forward{script_handle::class_template(lock)}},
+			std::pair{util::str<"Script">, js::forward{host_script_handle::class_template(lock)}},
 			std::pair{util::str<"SnapshotCreator">, js::forward{snapshot_handle_value::class_template(lock)}},
 			std::pair{util::str<"steadyClockTime">, js::free_function{std::cw<&agent_handle_value::steady_clock_time>}},
 		};
