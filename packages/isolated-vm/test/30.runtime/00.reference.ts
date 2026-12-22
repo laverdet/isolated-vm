@@ -107,6 +107,21 @@ await test("reference does not enter another agent", async () => {
 	assert.equal(error.name, "Error");
 });
 
+await test("reference cycle is collected", async () => {
+	await using vm = await TestAgent.create({ memoryLimitBytes: 32 << 20 });
+	const count = await vm.unsafeScript(() => {
+		let count = 0;
+		for (let ii = 0; ii < 256; ++ii) {
+			type Holder = { array: Uint8Array; reference?: unknown };
+			const Holder: Holder = { array: new Uint8Array(4 << 20) };
+			Holder.reference = new rt.Reference(Holder);
+			++count;
+		}
+		return count;
+	});
+	assert.equal(count, 256);
+});
+
 await test("reference is transferable through a capability", async () => {
 	await using vm = await TestAgent.create();
 	await vm.unsafeModule(() => { resolversFor("reference").resolve(new rt.Reference(42)); });

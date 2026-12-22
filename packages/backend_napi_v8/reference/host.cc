@@ -3,6 +3,24 @@ import :transfer;
 
 namespace backend_napi_v8 {
 
+host_reference_handle::host_reference_handle(agent_handle agent, const js::iv8::remote_handle_lock& lock, locals locals) :
+		host_reference_handle{[ & ] -> host_reference_handle {
+			const auto type_of = js::iv8::typeof_of(lock.witness(), locals.value);
+			switch (type_of) {
+				case js::typeof_kind::null:
+					return host_reference_handle{js::null_tag{}};
+				case js::typeof_kind::undefined:
+					return host_reference_handle{js::undefined_tag{}};
+				default:
+					return host_reference_handle{
+						std::move(agent),
+						type_of,
+						js::iv8::make_shared_remote(lock, locals.realm),
+						js::iv8::make_shared_remote(lock, locals.value),
+					};
+			}
+		}()} {}
+
 auto host_reference_handle::check_agent(const realm_scope& lock) const -> void {
 	if (agent_ && agent_ != *lock) {
 		throw js::runtime_error{u"Reference belongs to a different agent"};
@@ -104,7 +122,7 @@ auto host_reference_handle::get(const environment::lock& lock, js::string_t name
 					auto maybe_reference = invoke_completion_scope(realm_lock, [ & ] -> host_reference_handle {
 						if (js::iv8::unmaybe(local->HasRealNamedProperty(realm_lock.context(), name_local))) {
 							auto property = js::iv8::unmaybe(local->GetRealNamedProperty(realm_lock.context(), name_local));
-							return host_reference_handle{std::move(agent), reference_record{agent_lock, std::move(realm), property}};
+							return host_reference_handle{std::move(agent), agent_lock, {realm_lock.context(), property}};
 						} else {
 							return host_reference_handle{js::undefined_tag{}};
 						}

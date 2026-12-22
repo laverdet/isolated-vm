@@ -127,7 +127,7 @@ auto realm_handle::acquire_global_object(const environment::lock& lock) -> forwa
 		) -> void {
 			auto realm_local = realm_remote->deref(lock);
 			auto global = realm_local->Global();
-			resolver(host_reference_handle{std::move(agent), reference_record{lock, std::move(realm_remote), global}});
+			resolver(host_reference_handle{std::move(agent), lock, {realm_local, global}});
 		},
 		std::move(resolver),
 		agent_,

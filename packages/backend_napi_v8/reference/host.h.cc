@@ -21,12 +21,13 @@ struct invoke_options : js::optional_constructible {
 export class host_reference_handle : public reference_record {
 	public:
 		using transfer_type = js::tagged_external<host_reference_handle>;
+		explicit host_reference_handle(js::null_tag tag) :
+				reference_record{tag},
+				agent_{nullptr} {}
 		explicit host_reference_handle(js::undefined_tag tag) :
 				reference_record{tag},
 				agent_{nullptr} {}
-		host_reference_handle(agent_handle agent, reference_record record) :
-				reference_record{std::move(record)},
-				agent_{typeof_ == js::typeof_kind::null || typeof_ == js::typeof_kind::undefined ? agent_handle{nullptr} : std::move(agent)} {}
+		host_reference_handle(agent_handle agent, const js::iv8::remote_handle_lock& lock, locals locals);
 
 		// Throws unless this reference may enter the locked agent
 		auto check_agent(const realm_scope& lock) const -> void;
@@ -39,6 +40,10 @@ export class host_reference_handle : public reference_record {
 		static auto class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<host_reference_handle>>;
 
 	private:
+		host_reference_handle(agent_handle agent, js::typeof_kind type_of, js::iv8::shared_remote<v8::Context> realm, js::iv8::shared_remote<v8::Value> value) :
+				reference_record{type_of, std::move(realm), std::move(value)},
+				agent_{std::move(agent)} {}
+
 		agent_handle agent_;
 };
 

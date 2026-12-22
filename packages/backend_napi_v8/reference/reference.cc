@@ -18,21 +18,12 @@ reference_record::reference_record(
 		value_{std::move(value)},
 		typeof_{type_of} {}
 
-reference_record::reference_record(
-	const js::iv8::remote_handle_lock& lock,
-	js::iv8::shared_remote<v8::Context> realm,
-	v8::Local<v8::Value> value
-) :
-		reference_record{[ & ] -> reference_record {
-			const auto type_of = js::iv8::typeof_of(lock.witness(), value);
-			switch (type_of) {
-				case js::typeof_kind::null:
-					return reference_record{js::null_tag{}};
-				case js::typeof_kind::undefined:
-					return reference_record{js::undefined_tag{}};
-				default:
-					return reference_record{type_of, std::move(realm), js::iv8::make_shared_remote(lock, value)};
-			}
-		}()} {}
+auto reference_record::deref(js::iv8::context_lock_witness lock) const -> locals {
+	switch (typeof_) {
+		case js::typeof_kind::null: return {lock.context(), v8::Null(lock.isolate())};
+		case js::typeof_kind::undefined: return {lock.context(), v8::Undefined(lock.isolate())};
+		default: return {realm_->deref(lock), value_->deref(lock)};
+	}
+}
 
 } // namespace backend_napi_v8

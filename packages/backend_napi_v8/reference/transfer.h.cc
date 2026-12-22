@@ -35,8 +35,11 @@ class agent_reference_transfer {
 			auto* reference = js::iv8::value_of<js::object_tag>{visit.witness(), subject}.try_cast(std::type_identity<agent_reference_handle>{});
 			return reference == nullptr
 				? std::nullopt
-				: std::optional{claim_reference(v8::Local<v8::Data>{subject}, host_reference_handle{agent_handle{*lock_.get()}, *reference}, visit, accept)};
-		}
+				: std::optional{[ & ] -> auto {
+						auto ref = [ & ] { return host_reference_handle{agent_handle{*lock_.get()}, lock_, reference->deref(lock_)}; };
+						return claim_reference(v8::Local<v8::Data>{subject}, ref(), visit, accept);
+					}()};
+		};
 
 		constexpr auto finalize() -> void {}
 
@@ -58,7 +61,7 @@ struct reference_acceptor {
 							return host_reference_handle::class_template(lock)->construct(lock, std::move(handle));
 						} else {
 							handle.check_agent(lock);
-							return agent_reference_handle::class_template(lock)->construct(lock, agent_reference_handle{std::move(handle)});
+							return agent_reference_handle::class_template(lock)->construct(lock, agent_reference_handle{lock, handle});
 						}
 					}()};
 		}
