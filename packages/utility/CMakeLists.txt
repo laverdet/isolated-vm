@@ -53,7 +53,9 @@ target_sources(utility_js
 		type_traits/type_pack.cc
 		type_traits/type_tag.cc
 		type_traits/type_traits.cc
+		utility/any.cc
 		utility/array.cc
+		utility/cast.cc
 		utility/constant_wrapper.cc
 		utility/covariant_value.cc
 		utility/facade.cc

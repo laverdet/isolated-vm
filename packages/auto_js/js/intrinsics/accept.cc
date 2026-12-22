@@ -233,17 +233,17 @@ struct accept<void, tagged_external<Type>> {
 		consteval static auto types(auto /*recursive*/) { return util::type_pack{}; }
 };
 
-// `std::any` is a host object, claimed by a visitor delegate
+// `util::any` is a host object, claimed by a visitor delegate
 template <>
-struct accept<void, std::any> {
+struct accept<void, util::any> {
 		template <class Subject>
-		constexpr auto operator()(host_object_tag /*tag*/, visit_holder /*visit*/, transferred_value<Subject, std::any>&& subject) const -> std::any {
+		constexpr auto operator()(host_object_tag /*tag*/, visit_holder /*visit*/, transferred_value<Subject, util::any>&& subject) const -> util::any {
 			return *std::move(subject);
 		}
 
 		// Re-transferred from a `referential_value`
-		template <util::decays_to<std::any> Subject>
-		constexpr auto operator()(host_object_tag /*tag*/, visit_holder /*visit*/, Subject&& subject) const -> std::any {
+		template <util::decays_to<util::any> Subject>
+		constexpr auto operator()(host_object_tag /*tag*/, visit_holder /*visit*/, Subject&& subject) const -> auto&& {
 			return std::forward<Subject>(subject);
 		}
 

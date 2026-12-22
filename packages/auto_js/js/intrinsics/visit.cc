@@ -81,8 +81,8 @@ struct visit<Meta, typed_array<void>> : visit_typed_array<Meta, data_view_tag> {
 		using visit_typed_array<Meta, data_view_tag>::visit_typed_array;
 };
 
-// `std::any` holds a host object.
+// `util::any` holds a host object.
 template <>
-struct visit<void, std::any> : visit_value_tagged<host_object_tag> {};
+struct visit<void, util::any> : visit_value_tagged<host_object_tag> {};
 
 } // namespace js

@@ -82,9 +82,7 @@ if(NOT COMPILE_ONLY)
 endif()
 
 # Disable RTTI (`std::any` requires RTTI on Windows(?))
-if(NOT WIN32)
-	add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
-endif()
+add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
 
 # Hidden visibility required to avoid clashing with node's symbols (Ada). Also improves build size
 # by a lot.

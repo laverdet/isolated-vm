@@ -70,7 +70,7 @@ using variant_value = std::variant<
 	reference_of<typed_array<std::uint64_t>>,
 	reference_of<typed_array<std::uint8_t>>,
 	// reference_of<typed_array<void>>
-	reference_of<std::any>
+	reference_of<util::any>
 	// --- this line intentionally left blank ---
 	>;
 
