@@ -29,8 +29,8 @@ export class host_reference_handle : public reference_record {
 				agent_{nullptr} {}
 		host_reference_handle(agent_handle agent, const js::iv8::remote_handle_lock& lock, locals locals);
 
-		// Throws unless this reference may enter the locked agent
-		auto check_agent(const realm_scope& lock) const -> void;
+		// Dereferences the reference to transfer into the locked agent, which must own it
+		[[nodiscard]] auto deref_in(const realm_scope& lock) const -> locals;
 
 		auto copy(const environment::lock& lock) -> forward_promise_type;
 		auto get(const environment::lock& lock, js::string_t name) -> forward_promise_type;

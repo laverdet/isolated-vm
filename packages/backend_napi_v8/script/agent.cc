@@ -7,12 +7,16 @@ namespace backend_napi_v8 {
 agent_script_handle::agent_script_handle(js::iv8::isolate_lock_witness lock, v8::Local<js::iv8::script> script) :
 		script_{lock.isolate(), script} {}
 
+auto agent_script_handle::deref_out(js::iv8::isolate_lock_witness lock) const -> v8::Local<js::iv8::script> {
+	return script_.Get(lock.isolate());
+}
+
 auto agent_script_handle::trace(cppgc::Visitor& visitor) const -> void {
 	visitor.Trace(script_);
 }
 
-auto agent_script_handle::run(const realm_scope& lock) -> js::forward<v8::Local<v8::Value>> {
-	return js::forward{script_.Get(lock.isolate())->run(lock)};
+auto agent_script_handle::run(const realm_scope& lock) const -> js::forward<v8::Local<v8::Value>> {
+	return js::forward{deref_out(lock)->run(lock)};
 }
 
 auto agent_script_handle::compile(const realm_scope& lock, js::forward<v8::Local<v8::String>> code_string, compile_script_options options) -> js::forward<v8::Local<v8::Object>> {

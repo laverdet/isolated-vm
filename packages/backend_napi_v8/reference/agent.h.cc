@@ -10,11 +10,9 @@ export class agent_reference_handle {
 	public:
 		using transfer_type = js::tagged_external<agent_reference_handle>;
 		agent_reference_handle(js::iv8::isolate_lock_witness lock, reference_record::locals locals);
-		// Accepts a record which belongs to this agent
-		agent_reference_handle(const realm_scope& lock, const reference_record& record);
 
 		// Dereferences the handle to transfer out of the agent
-		[[nodiscard]] auto deref(js::iv8::isolate_lock_witness lock) const -> reference_record::locals;
+		[[nodiscard]] auto deref_out(js::iv8::isolate_lock_witness lock) const -> reference_record::locals;
 		auto trace(cppgc::Visitor& visitor) const -> void;
 
 		static auto construct(const realm_scope& lock, js::forward<v8::Local<v8::Value>> value) -> agent_reference_handle;

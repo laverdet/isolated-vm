@@ -57,7 +57,6 @@ target_sources(${backend_napi_v8}
 		reference/agent.h.cc
 		reference/host.h.cc
 		reference/reference.h.cc
-		reference/transfer.h.cc
 		runtime/compression.h.cc
 		runtime/encoding.h.cc
 		runtime/runtime.h.cc

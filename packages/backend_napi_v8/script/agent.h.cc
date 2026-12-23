@@ -7,10 +7,12 @@ namespace backend_napi_v8 {
 // Agent [v8] `Script` class, from `rt.agent.compileScript`. `run` runs in the current realm.
 export class agent_script_handle {
 	public:
+		using transfer_type = js::tagged_external<agent_script_handle>;
 		agent_script_handle(js::iv8::isolate_lock_witness lock, v8::Local<js::iv8::script> script);
 
+		[[nodiscard]] auto deref_out(js::iv8::isolate_lock_witness lock) const -> v8::Local<js::iv8::script>;
+		[[nodiscard]] auto run(const realm_scope& lock) const -> js::forward<v8::Local<v8::Value>>;
 		auto trace(cppgc::Visitor& visitor) const -> void;
-		auto run(const realm_scope& lock) -> js::forward<v8::Local<v8::Value>>;
 
 		static auto compile(const realm_scope& lock, js::forward<v8::Local<v8::String>> code_string, compile_script_options options) -> js::forward<v8::Local<v8::Object>>;
 		static auto class_template(const agent_lock& lock) -> v8::Local<js::iv8::class_template_of<agent_script_handle>>;
