@@ -21,10 +21,9 @@ host_reference_handle::host_reference_handle(agent_handle agent, const js::iv8::
 			}
 		}()} {}
 
-auto host_reference_handle::check_agent(const realm_scope& lock) const -> void {
-	if (agent_ && agent_ != *lock) {
-		throw js::runtime_error{u"Reference belongs to a different agent"};
-	}
+auto host_reference_handle::deref_in(const realm_scope& lock) const -> locals {
+	check_agent(agent_, lock);
+	return reference_record::deref(lock);
 }
 
 auto host_reference_handle::copy(const environment::lock& lock) -> forward_promise_type {
@@ -185,7 +184,7 @@ auto host_reference_handle::set(const environment::lock& lock, js::string_t name
 						return iv8::recovery_frame::invoke([ & ] -> auto {
 							// Delete key before transferring in, potentially freeing up some v8 heap
 							js::iv8::unmaybe(local->Delete(realm_lock.context(), name_local));
-							auto transferred = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value), realm_lock, accept_host_objects);
+							auto transferred = js::transfer_in_strict<v8::Local<v8::Value>>(std::move(value), realm_lock, accept_into_agent);
 							return js::iv8::unmaybe(local->CreateDataProperty(realm_lock.context(), name_local, transferred));
 						});
 					});
@@ -225,7 +224,7 @@ auto host_reference_handle::invoke(const environment::lock& lock, js::forward<js
 				iv8::recovery_frame::invoke([ & ] -> void {
 					auto maybe_result = invoke_completion_scope(realm_lock, [ & ] -> js::value_t {
 						auto fn = value->deref(realm_lock).As<iv8::Function>();
-						auto argv = js::transfer_in_strict<std::vector<v8::Local<v8::Value>>>(std::move(params), realm_lock, accept_host_objects);
+						auto argv = js::transfer_in_strict<std::vector<v8::Local<v8::Value>>>(std::move(params), realm_lock, accept_into_agent);
 						auto result = fn->invoke(realm_lock, std::span{argv});
 						if (auto* record = transfer_record::match(result)) {
 							return transfer_from_agent<js::value_t>(realm_lock, record->subject(realm_lock), record->transfer(realm_lock));

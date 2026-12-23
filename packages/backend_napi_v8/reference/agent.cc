@@ -8,10 +8,7 @@ agent_reference_handle::agent_reference_handle(js::iv8::isolate_lock_witness loc
 		realm_{lock.isolate(), locals.realm},
 		value_{lock.isolate(), locals.value} {}
 
-agent_reference_handle::agent_reference_handle(const realm_scope& lock, const reference_record& record) :
-		agent_reference_handle{lock, record.deref(lock)} {}
-
-auto agent_reference_handle::deref(js::iv8::isolate_lock_witness lock) const -> reference_record::locals {
+auto agent_reference_handle::deref_out(js::iv8::isolate_lock_witness lock) const -> reference_record::locals {
 	auto* isolate = lock.isolate();
 	return {realm_.Get(isolate), value_.Get(isolate)};
 }

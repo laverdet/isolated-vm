@@ -3,6 +3,15 @@ import :transfer;
 
 namespace backend_napi_v8 {
 
+host_script_handle::host_script_handle(agent_handle agent, const js::iv8::remote_handle_lock& lock, v8::Local<js::iv8::script> script) :
+		agent_{std::move(agent)},
+		script_{js::iv8::make_shared_remote(lock, script)} {}
+
+auto host_script_handle::deref_in(const realm_scope& lock) const -> v8::Local<js::iv8::script> {
+	check_agent(agent_, lock);
+	return script_->deref(lock);
+}
+
 auto host_script_handle::compile_script(const environment::lock& lock, agent_handle& agent, js::string_t code_string, compile_script_options options) -> forward_promise_type {
 	using expected_type = std::expected<host_script_handle, js::error_value>;
 	auto [ promise, resolver ] = make_promise(
@@ -15,22 +24,24 @@ auto host_script_handle::compile_script(const environment::lock& lock, agent_han
 	);
 	agent.schedule(
 		[](
-			const agent_handle::lock& agent,
+			const agent_handle::lock& lock,
 			auto resolver,
+			agent_handle agent,
 			js::string_t code_string,
 			compile_script_options options
 		) -> void {
 			auto origin = std::move(options).origin.value_or(js::iv8::source_origin{});
-			auto realm_lock = js::iv8::context_managed_lock{agent, agent->scratch_context()};
+			auto realm_lock = js::iv8::context_managed_lock{lock, lock->scratch_context()};
 			auto maybe_script = invoke_completion_scope(realm_lock, [ & ] -> host_script_handle {
 				auto script = iv8::unmaybe(js::iv8::script::compile(util::slice(realm_lock), std::move(code_string), std::move(origin)));
-				return host_script_handle{make_shared_remote(realm_lock, script)};
+				return host_script_handle{std::move(agent), realm_lock, script};
 			});
 			if (maybe_script) {
 				resolver(std::move(*maybe_script));
 			}
 		},
 		std::move(resolver),
+		agent,
 		std::move(code_string),
 		std::move(options)
 	);

@@ -53,7 +53,10 @@ declare module "isolated-vm:runtime" {
 		origin?: SourceOrigin;
 	}
 
-	/** Agent-side compiled classic script, from `agent.compileScript`. */
+	/**
+	 * Agent-side compiled classic script, from `agent.compileScript`.
+	 * @transferrable
+	 */
 	export class Script {
 		readonly #private;
 		private constructor();

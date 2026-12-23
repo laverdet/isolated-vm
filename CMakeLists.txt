@@ -170,6 +170,9 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 
 	# /workspace/packages/utility/functional/invoke_regular.cc:55:77: note: parameter passing for argument of type ‘util::regular_value<double>’ when C++17 is enabled changed to match C++14 in GCC 10.1
 	add_compile_options(-Wno-psabi)
+
+	# https://gcc.gnu.org/bugzilla/show_bug.cgi?id=129883
+	add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-module-lazy>)
 endif()
 
 # Sanitizer features

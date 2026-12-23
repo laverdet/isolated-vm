@@ -1,6 +1,7 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { TestAgent } from "@isolated-vm/experimental/test/fixtures";
+import { Script } from "@isolated-vm/experimental";
+import { TestAgent, expectComplete, expectThrow } from "@isolated-vm/experimental/test/fixtures";
 
 await test("script compiles and runs", async () => {
 	await using vm = await TestAgent.create();
@@ -47,4 +48,34 @@ await test("script which throws", async () => {
 	await vm.unsafeScript(() => {
 		assert.throws(() => rt.agent.compileScript("throw new Error('wow')").run(), { message: "wow" });
 	});
+});
+
+await test("script transfers as host script", async () => {
+	await using vm = await TestAgent.create();
+	const fn = await vm.defineFunction(() => rt.agent.compileScript("40 + 2"));
+	const script = expectComplete(await fn.invoke([])) as unknown as Script;
+	assert.ok(script instanceof Script);
+	assert.equal(expectComplete(await script.run(vm.realm)), 42);
+});
+
+await test("host script hydrates as agent script", async () => {
+	await using vm = await TestAgent.create();
+	const script = expectComplete(await vm.agent.compileScript("40 + 2"));
+	const run = await vm.defineFunction((script: unknown) => script instanceof rt.Script ? script.run() : null);
+	assert.equal(expectComplete(await run.invoke([ script ])), 42);
+	// A round trip arrives as a host script of the same source
+	const identity = await vm.defineFunction((value: unknown) => value);
+	const again = expectComplete(await identity.invoke([ script ])) as Script;
+	assert.ok(again instanceof Script);
+	assert.equal(expectComplete(await again.run(vm.realm)), 42);
+});
+
+await test("script does not enter another agent", async () => {
+	await using vm = await TestAgent.create();
+	await using other = await TestAgent.create();
+	const script = expectComplete(await vm.agent.compileScript("40 + 2"));
+	const check = await other.defineFunction((script: unknown) => script instanceof rt.Script);
+	const error = expectThrow(await check.invoke([ script ]));
+	assert.ok(error instanceof Error);
+	assert.equal(error.name, "Error");
 });
