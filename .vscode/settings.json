@@ -61,6 +61,8 @@
     },
 	},
 	"clangd.arguments": [
+		// Continual crahes with cached index
+		"--background-index=false",
 		// Symlinked by `cmake: configure`
 		"--compile-commands-dir=${workspaceFolder}",
 		"--experimental-modules-support",
