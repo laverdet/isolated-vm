@@ -1,4 +1,5 @@
 export module backend_napi_v8:module_;
+import :agent_handle;
 import :capability;
 import :environment;
 import :lock;
@@ -9,7 +10,7 @@ import util;
 import v8_js;
 
 namespace backend_napi_v8 {
-export class module_handle;
+export class host_module_handle;
 export class realm_handle;
 
 struct compile_module_options : js::optional_constructible {
@@ -33,7 +34,7 @@ struct evaluate_module_options : js::optional_constructible {
 };
 
 struct module_handle_link_record {
-		std::vector<js::tagged_external<module_handle>> modules;
+		std::vector<js::tagged_external<host_module_handle>> modules;
 		std::vector<unsigned> payload;
 
 		constexpr static auto struct_template = js::struct_template{
@@ -47,27 +48,36 @@ struct remote_module_link_record {
 		std::vector<unsigned> payload;
 };
 
-export class module_handle {
+// Host [nodejs] `Module` class. `agent` is the agent which compiled the module, or null for a
+// snapshot creator's modules, which never enter an agent.
+export class host_module_handle {
 	public:
-		using transfer_type = js::tagged_external<module_handle>;
-		explicit module_handle(
+		using transfer_type = js::tagged_external<host_module_handle>;
+		host_module_handle(
+			agent_handle agent,
 			js::iv8::shared_remote<js::iv8::module_record> module,
 			std::optional<std::u16string> specifier = {},
 			std::vector<js::iv8::module_request> requests = {}
 		);
+		// From a module record transferred out of its agent
+		host_module_handle(agent_handle agent, const realm_scope& lock, v8::Local<js::iv8::module_record> module);
+
+		// Dereferences the module to transfer into the locked agent, which must own it
+		[[nodiscard]] auto deref_in(const realm_scope& lock) const -> v8::Local<js::iv8::module_record>;
 
 		[[nodiscard]] auto module_record() const -> auto& { return module_; }
 		auto evaluate(const environment::lock& lock, realm_handle* realm, evaluate_module_options options) -> forward_promise_type;
 		auto link(const environment::lock& lock, realm_handle* realm, module_handle_link_record link_record) -> forward_promise_type;
 		auto requests(const environment::lock& lock) -> std::vector<js::iv8::module_request>;
 		auto specifier(const environment::lock& lock) -> std::optional<std::u16string>;
-		static auto class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<module_handle>>;
+		static auto class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<host_module_handle>>;
 		template <class Scheduler>
-		static auto compile(const environment::lock& lock, Scheduler& scheduler, js::string_t source_text, compile_module_options options) -> forward_promise_type;
+		static auto compile(const environment::lock& lock, Scheduler& scheduler, agent_handle agent, js::string_t source_text, compile_module_options options) -> forward_promise_type;
 
 	private:
-		static auto compile_source(const remote_scope& lock, js::string_t source_text, compile_module_options options) -> module_handle;
+		static auto compile_source(const remote_scope& lock, agent_handle agent, js::string_t source_text, compile_module_options options) -> host_module_handle;
 
+		agent_handle agent_;
 		js::iv8::shared_remote<js::iv8::module_record> module_;
 		std::optional<std::u16string> specifier_;
 		std::vector<js::iv8::module_request> requests_;
@@ -86,22 +96,23 @@ struct snapshot_modules_type {
 auto acquire_snapshot_modules(const auto& lock) -> std::expected<snapshot_modules_type, js::error_value>;
 
 // Transfer to `js::tagged_range_of` which becomes `[ name, Module ][]`
-auto named_modules_result(const environment::lock& lock, std::vector<named_module_type> records);
+auto named_modules_result(const environment::lock& lock, agent_handle agent, std::vector<named_module_type> records);
 
 // ---
 
 template <class Scheduler>
-auto module_handle::compile(
+auto host_module_handle::compile(
 	const environment::lock& lock,
 	Scheduler& scheduler,
+	agent_handle agent,
 	js::string_t source_text,
 	compile_module_options options
 ) -> forward_promise_type {
-	using expected_type = std::expected<module_handle, js::error_value>;
+	using expected_type = std::expected<host_module_handle, js::error_value>;
 	auto [ promise, resolver ] = make_promise(
 		lock,
 		[](const environment::lock& lock, expected_type result) -> auto {
-			return make_completion_record(result.transform([ & ](module_handle& module_) -> auto {
+			return make_completion_record(result.transform([ & ](host_module_handle& module_) -> auto {
 				return js::forward{class_template(lock)->construct(lock, std::move(module_))};
 			}));
 		}
@@ -110,12 +121,13 @@ auto module_handle::compile(
 		[](
 			const Scheduler::lock& lock,
 			auto resolver,
+			agent_handle agent,
 			js::string_t source_text,
 			compile_module_options options
 		) -> void {
 			auto realm_lock = js::iv8::context_managed_lock{lock, lock->scratch_context()};
-			auto result = js::iv8::invoke_externalized_error_scope(realm_lock, [ & ] -> module_handle {
-				return compile_source(realm_lock, std::move(source_text), std::move(options));
+			auto result = js::iv8::invoke_externalized_error_scope(realm_lock, [ & ] -> host_module_handle {
+				return compile_source(realm_lock, std::move(agent), std::move(source_text), std::move(options));
 			});
 			// The snapshot agent can't be terminated
 			if constexpr (requires { lock->executor(); }) {
@@ -128,6 +140,7 @@ auto module_handle::compile(
 			}
 		},
 		std::move(resolver),
+		std::move(agent),
 		std::move(source_text),
 		std::move(options)
 	);
@@ -157,13 +170,13 @@ auto acquire_snapshot_modules(const auto& lock) -> std::expected<snapshot_module
 	return result;
 }
 
-auto named_modules_result(const environment::lock& lock, std::vector<named_module_type> records) {
+auto named_modules_result(const environment::lock& lock, agent_handle agent, std::vector<named_module_type> records) {
 	return js::tagged_range_of{
 		js::vector_tag{},
 		std::views::as_rvalue(std::move(records)) |
-			std::views::transform([ &lock ](named_module_type record) -> auto {
+			std::views::transform([ &lock, agent = std::move(agent) ](named_module_type record) -> auto {
 				auto [ name, module ] = std::move(record);
-				auto module_value = js::forward{module_handle::class_template(lock)->construct(lock, std::move(module), name)};
+				auto module_value = js::forward{host_module_handle::class_template(lock)->construct(lock, agent, std::move(module), name)};
 				return std::tuple{std::move(name), module_value};
 			}),
 	};

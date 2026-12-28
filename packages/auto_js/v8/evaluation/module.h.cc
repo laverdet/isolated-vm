@@ -4,6 +4,7 @@ export module v8_js:evaluation.module_record;
 import :error;
 import :evaluation.origin;
 import :fixed_array;
+import :lock;
 import :unmaybe;
 import :weak_map;
 import auto_js;
@@ -17,17 +18,17 @@ namespace js::iv8 {
 export class module_request {
 	public:
 		using attributes_type = js::dictionary<js::dictionary_tag, std::u16string, std::u16string>;
-		module_request(std::u16string specifier, attributes_type attributes) :
+		module_request(std::u16string specifier, std::optional<attributes_type> attributes) :
 				attributes_{std::move(attributes)},
 				specifier_{std::move(specifier)} {}
 
-		[[nodiscard]] auto attributes() const -> const attributes_type& { return attributes_; }
-		[[nodiscard]] auto attributes() && -> attributes_type { return std::move(attributes_); }
-		[[nodiscard]] auto specifier() const -> const std::u16string& { return specifier_; }
-		[[nodiscard]] auto specifier() && -> std::u16string { return std::move(specifier_); }
+		[[nodiscard]] auto attributes() const -> auto& { return attributes_; }
+		[[nodiscard]] auto attributes() && -> auto { return std::move(attributes_); }
+		[[nodiscard]] auto specifier() const -> auto& { return specifier_; }
+		[[nodiscard]] auto specifier() && -> auto { return std::move(specifier_); }
 
 	private:
-		attributes_type attributes_;
+		std::optional<attributes_type> attributes_;
 		std::u16string specifier_;
 
 	public:
@@ -87,6 +88,25 @@ export class module_record : public v8::Module {
 			std::span<const v8::Local<v8::String>> export_names,
 			v8::Local<v8::ObjectTemplate> exports
 		) -> v8::Local<module_record>;
+};
+
+// Implements `HostImportModuleDynamicallyCallback` through a JavaScript-hosted function
+export class hosted_dynamic_import_delegate {
+	public:
+		hosted_dynamic_import_delegate(isolate_lock_witness lock, auto resolve_module);
+
+		auto operator()(
+			context_lock_witness lock,
+			v8::Local<v8::Value> callback,
+			v8::Local<v8::Value> resource_name,
+			v8::Local<v8::String> specifier,
+			v8::Local<v8::FixedArray> import_attributes
+		) const -> v8::Local<v8::Promise>;
+
+	private:
+		static auto evaluate(context_lock_witness lock, v8::Local<module_record> record) -> js::forward<v8::Local<v8::Value>>;
+
+		v8::Global<v8::FunctionTemplate> evaluate_;
 };
 
 // ---
@@ -167,5 +187,22 @@ auto module_record::create_synthetic(
 	auto names = js::transfer_in_strict<std::array<v8::Local<v8::String>, sizeof...(Types)>>(std::tuple{entries.first...}, lock);
 	return create_synthetic(lock, origin_local, std::span{names}, exports);
 }
+
+hosted_dynamic_import_delegate::hosted_dynamic_import_delegate(isolate_lock_witness lock, auto resolve_module) :
+		evaluate_{[ & ] -> v8::Global<v8::FunctionTemplate> {
+			using resolve_type = decltype(resolve_module);
+			return {
+				lock.isolate(),
+				js::transfer_in<v8::Local<v8::FunctionTemplate>>(
+					js::free_function{util::bind{
+						[](const resolve_type& resolve_module, context_lock_witness lock, js::forward<v8::Local<v8::Value>> module) -> auto {
+							return evaluate(lock, resolve_module(lock, *module));
+						},
+						std::move(resolve_module),
+					}},
+					lock
+				),
+			};
+		}()} {}
 
 } // namespace js::iv8

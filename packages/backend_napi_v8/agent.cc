@@ -129,7 +129,7 @@ auto agent_handle_value::create_realm(const environment::lock& lock, create_real
 }
 
 auto agent_handle_value::compile_module(const environment::lock& lock, js::string_t source_text, compile_module_options options) -> forward_promise_type {
-	return module_handle::compile(lock, agent_, std::move(source_text), std::move(options));
+	return host_module_handle::compile(lock, agent_, agent_, std::move(source_text), std::move(options));
 }
 
 auto agent_handle_value::compile_script(const environment::lock& lock, js::string_t source_text, compile_script_options options) -> forward_promise_type {
@@ -152,13 +152,13 @@ auto agent_handle_value::get_heap_statistics(const environment::lock& lock) -> f
 auto agent_handle_value::instantiate_runtime(const environment::lock& lock) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(
 		lock,
-		[](const environment::lock& lock, js::iv8::shared_remote<js::iv8::module_record> module_record) -> auto {
-			return js::forward{module_handle::class_template(lock)->construct(lock, std::move(module_record))};
+		[](const environment::lock& lock, host_module_handle module) -> auto {
+			return js::forward{host_module_handle::class_template(lock)->construct(lock, std::move(module))};
 		}
 	);
 	agent_.schedule(
 		[](const agent_handle::lock& lock, auto resolver) -> void {
-			resolver(make_shared_remote(lock, lock->environment().instantiate_runtime(lock)));
+			resolver(host_module_handle{agent_handle{*lock}, make_shared_remote(lock, lock->environment().instantiate_runtime(lock))});
 		},
 		std::move(resolver)
 	);

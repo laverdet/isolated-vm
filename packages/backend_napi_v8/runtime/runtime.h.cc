@@ -49,6 +49,27 @@ class uncaught_exception_handler {
 		static auto report(v8::Local<v8::Message> message, v8::Local<v8::Value> error) -> void;
 };
 
+// Per-realm handler for `import()`
+class dynamic_import_handler {
+	public:
+		explicit dynamic_import_handler(const agent_lock& lock);
+
+		static auto get(js::iv8::context_lock_witness lock) -> js::forward<v8::Local<v8::Value>>;
+		static auto set(js::iv8::context_lock_witness lock, std::optional<js::forward<v8::Local<js::iv8::Function>>> handler) -> void;
+		static auto import(
+			v8::Local<v8::Context> context,
+			v8::Local<v8::Data> host_defined_options,
+			v8::Local<v8::Value> resource_name,
+			v8::Local<v8::String> specifier,
+			v8::Local<v8::FixedArray> import_attributes
+		) noexcept -> v8::MaybeLocal<v8::Promise>;
+
+	private:
+		static auto unwrap_module(js::iv8::context_lock_witness lock, v8::Local<v8::Value> value) -> v8::Local<js::iv8::module_record>;
+
+		js::iv8::hosted_dynamic_import_delegate delegate_;
+};
+
 // `isolated-vm:runtime` module, by convention. See: `agent.instantiateRuntime()`
 class runtime_interface {
 	public:

@@ -5,6 +5,7 @@ export import :capability;
 export import :environment;
 export import :lock;
 export import :module_;
+export import :module_.agent;
 export import :native_module;
 export import :realm;
 export import :runtime;

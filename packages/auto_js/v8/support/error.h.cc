@@ -27,22 +27,23 @@ template <class Agent, auto Revive, class... Implements>
 struct uses_recovery_frame<context_lock_witness_of<Agent, Revive, Implements...>> : uses_recovery_frame<Agent> {};
 
 // Catch `iv8::pending_error` or `js::error`, converting to thrown v8 runtime error.
-template <std::derived_from<context_lock_witness> Lock>
+export template <std::derived_from<context_lock_witness> Lock>
 auto invoke_internal_error_scope(const Lock& lock, auto operation) {
-	auto invoke = [ & ] -> void {
+	using result_type = decltype(operation());
+	auto invoke = [ & ] -> auto {
 		try {
 			return operation();
 		} catch (const iv8::pending_error& /*error*/) {
-			return;
 		} catch (const js::error& error) {
 			auto exception = js::transfer_in_strict<v8::Local<v8::Value>>(error, lock);
 			lock.isolate()->ThrowException(exception);
 		}
+		return result_type{};
 	};
 	if (uses_recovery_frame<std::remove_cvref_t<Lock>>::value) {
-		recovery_frame::stop(invoke);
+		return recovery_frame::stop(invoke);
 	} else {
-		invoke();
+		return invoke();
 	}
 };
 
@@ -65,6 +66,27 @@ export [[nodiscard]] auto invoke_externalized_error_scope(context_lock_witness l
 		}
 	} catch (const js::error& error) {
 		return value_type{std::in_place, std::unexpect, error};
+	}
+}
+
+// Catch pending js errors as the thrown `v8::Local<v8::Value>`
+[[nodiscard]] auto invoke_caught_error_scope(context_lock_witness lock, const auto& operation) {
+	using result_type = decltype(operation());
+	using value_type = std::expected<result_type, v8::Local<v8::Value>>;
+	auto try_catch = v8::TryCatch{lock.isolate()};
+	try {
+		auto [... result ] = util::invoke_elide_pack(operation);
+		return value_type{std::in_place, std::move(result)...};
+	} catch (const iv8::pending_error& /*error*/) {
+		assert(try_catch.HasCaught());
+		if (!try_catch.CanContinue()) {
+			try_catch.ReThrow();
+			throw;
+		} else {
+			return value_type{std::unexpect, try_catch.Exception()};
+		}
+	} catch (const js::error& error) {
+		return value_type{std::unexpect, js::transfer_in_strict<v8::Local<v8::Value>>(error, lock)};
 	}
 }
 

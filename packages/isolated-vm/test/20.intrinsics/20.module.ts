@@ -1,6 +1,7 @@
+import type { Module } from "@isolated-vm/experimental";
 import * as assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { Capability } from "@isolated-vm/experimental";
+import { AbstractModule, Capability } from "@isolated-vm/experimental";
 import { TestAgent, expectComplete, expectThrow } from "@isolated-vm/experimental/test/fixtures";
 
 await test("module linker", async () => {
@@ -79,6 +80,17 @@ await test("missing imports", async () => {
 	await assert.rejects(left.link(vm.realm, () => right));
 });
 
+await test("module from another agent rejects", async () => {
+	await using vm = await TestAgent.create();
+	await using other = await TestAgent.create();
+	const foreign = expectComplete(await other.agent.compileModule("export {};"));
+	const message = "Object belongs to a different agent";
+	await assert.rejects(foreign.link(vm.realm, vm.linker), { message });
+	assert.throws(() => foreign.evaluate(vm.realm), { message });
+	const left = expectComplete(await vm.agent.compileModule('import "right";'));
+	await assert.rejects(left.link(vm.realm, () => foreign), { message });
+});
+
 await test("onEvaluated with synchronous module", async () => {
 	await using vm = await TestAgent.create();
 	const module = expectComplete(await vm.agent.compileModule("export {};"));
@@ -152,4 +164,36 @@ await test("onEvaluated is abandoned with the agent", async () => {
 	expectComplete(await module.evaluate(vm.realm, { onEvaluated }));
 	await vm.agent.disposeAsync();
 	assert.equal(onEvaluated.mock.callCount(), 0);
+});
+
+await test("module transfers as agent module", async () => {
+	await using vm = await TestAgent.create();
+	const module = expectComplete(await vm.agent.compileModule("export const value = 42;"));
+	const check = await vm.defineFunction((module: unknown) => module instanceof rt.Module);
+	assert.equal(expectComplete(await check.invoke([ module ])), true);
+});
+
+await test("agent module transfers back as host module", async () => {
+	await using vm = await TestAgent.create();
+	const module = expectComplete(await vm.agent.compileModule(
+		'import "plain"; import "right" with { type: "json" };',
+		{ origin: { name: "left" } },
+	));
+	const identity = await vm.defineFunction((value: unknown) => value);
+	const again = expectComplete(await identity.invoke([ module ])) as Module;
+	assert.ok(again instanceof AbstractModule);
+	assert.equal(again.specifier, "left");
+	assert.deepEqual(again.requests, [
+		{ specifier: "plain", attributes: undefined },
+		{ specifier: "right", attributes: { type: "json" } },
+	]);
+});
+
+await test("module does not enter another agent", async () => {
+	await using vm = await TestAgent.create();
+	await using other = await TestAgent.create();
+	const module = expectComplete(await vm.agent.compileModule("export {};"));
+	const check = await other.defineFunction((module: unknown) => module instanceof rt.Module);
+	const error = expectThrow(await check.invoke([ module ]));
+	assert.ok(error instanceof Error);
 });

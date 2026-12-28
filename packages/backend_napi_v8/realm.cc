@@ -111,6 +111,10 @@ auto realm_handle::create(const environment::lock& lock, agent_handle& agent, cr
 	return js::forward{promise};
 }
 
+auto realm_handle::acquire_modules(const environment::lock& lock) const {
+	return named_modules_result(lock, agent_, modules_);
+}
+
 auto realm_handle::acquire_global_object(const environment::lock& lock) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(
 		lock,

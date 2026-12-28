@@ -1,13 +1,6 @@
 module;
 #include "auto_js/chunk_view.h"
 module v8_js;
-import :error;
-import :evaluation.module_record;
-import :fixed_array;
-import auto_js;
-import std;
-import util;
-import v8;
 
 namespace js::iv8 {
 
@@ -19,19 +12,19 @@ auto module_record::requests(context_lock_witness lock) -> std::vector<module_re
 			auto request = value.As<v8::ModuleRequest>();
 			auto specifier_handle = request->GetSpecifier().As<v8::String>();
 			auto specifier = js::transfer_out_strict<std::u16string>(specifier_handle, lock);
+			// [ key, value, location, ...[] ]
+			auto attributes_array = fixed_array{lock.context(), request->GetImportAttributes()};
+			if (attributes_array.size() == 0) {
+				return {specifier, std::nullopt};
+			}
 			auto attributes_view =
-				// [ key, value, location, ...[] ]
-				fixed_array{lock.context(), request->GetImportAttributes()} |
+				attributes_array |
 				std::views::chunk(3) |
 				std::views::transform([ & ](const auto& triplet) {
-					auto entry = js::transfer_out_strict<std::array<std::u16string, 2>>(
-						std::array{
-							util::at(triplet, 0).template As<v8::String>(),
-							util::at(triplet, 1).template As<v8::String>()
-						},
-						lock
-					);
-					return std::pair{std::move(util::at(entry, 0)), std::move(util::at(entry, 1))};
+					auto value = v8::Local<v8::String>::Cast(util::at(triplet, 1));
+					auto key = v8::Local<v8::String>::Cast(util::at(triplet, 0));
+					auto entry = js::transfer_out_strict<std::array<std::u16string, 2>>(std::array{key, value}, lock);
+					return std::pair{std::move(entry.at(0)), std::move(entry.at(1))};
 				});
 			return {specifier, module_request::attributes_type{std::from_range, attributes_view}};
 		});
@@ -168,6 +161,78 @@ auto module_record::evaluate(context_lock_witness lock) -> bool {
 				lock.isolate()->ThrowException(promise->Result());
 				throw pending_error{};
 		}
+	}
+}
+
+// hosted_dynamic_import_delegate
+auto hosted_dynamic_import_delegate::operator()(
+	context_lock_witness lock,
+	// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+	v8::Local<v8::Value> callback,
+	v8::Local<v8::Value> resource_name,
+	v8::Local<v8::String> specifier,
+	v8::Local<v8::FixedArray> import_attributes
+) const -> v8::Local<v8::Promise> {
+	auto context = lock.context();
+	// `[ key, value, ... ]` -> `{ key: value }`, or `undefined` when the import has no attributes
+	auto attributes = [ & ] -> v8::Local<v8::Value> {
+		if (import_attributes->Length() == 0) {
+			return v8::Undefined(lock.isolate());
+		}
+		auto attribute_entries =
+			fixed_array{context, import_attributes} |
+			std::views::chunk(2) |
+			std::views::transform([](const auto& entry) -> auto {
+				auto value = v8::Local<v8::Value>::Cast(util::at(entry, 1));
+				auto key = v8::Local<v8::Value>::Cast(util::at(entry, 0));
+				return std::pair{js::forward{key}, js::forward{value}};
+			});
+		return js::transfer_in<v8::Local<v8::Value>>(js::tagged_range_of{js::dictionary_tag{}, std::move(attribute_entries)}, lock);
+	}();
+	// The callback's result, or its throw, settles the import directly
+	auto resolver = unmaybe(v8::Promise::Resolver::New(context));
+	auto result = invoke_caught_error_scope(lock, [ & ] -> v8::Local<v8::Value> {
+		if (!callback->IsFunction()) {
+			throw js::type_error{u"Dynamic import is not supported"};
+		}
+		auto argv = std::array<v8::Local<v8::Value>, 3>{specifier, resource_name, attributes};
+		return callback.As<Function>()->invoke(lock, argv);
+	});
+	if (result) {
+		unmaybe(resolver->Resolve(context, *result));
+	} else {
+		unmaybe(resolver->Reject(context, result.error()));
+	}
+	// Each context instantiates the template once, so this is a lookup after the first import
+	auto evaluate = unmaybe(evaluate_.Get(lock.isolate())->GetFunction(context));
+	return unmaybe(resolver->GetPromise()->Then(context, evaluate));
+}
+
+auto hosted_dynamic_import_delegate::evaluate(context_lock_witness lock, v8::Local<module_record> record) -> js::forward<v8::Local<v8::Value>> {
+	if (record->GetStatus() < v8::Module::kInstantiated) {
+		throw js::runtime_error{u"Module has not been linked"};
+	}
+	// The namespace is available once linked; it settles when evaluation does
+	auto allow_js = v8::Isolate::AllowJavascriptExecutionScope{lock.isolate()};
+	auto evaluated = unmaybe(record->Evaluate(lock.context()));
+	auto namespace_ = record->GetModuleNamespace();
+	switch (evaluated->State()) {
+		case v8::Promise::kFulfilled:
+			return js::forward{namespace_};
+		case v8::Promise::kRejected:
+			evaluated->MarkAsHandled();
+			lock.isolate()->ThrowException(evaluated->Result());
+			throw pending_error{};
+		case v8::Promise::kPending:
+			{
+				// Top-level await, so the namespace follows the settlement
+				constexpr auto return_data = [](const v8::FunctionCallbackInfo<v8::Value>& info) -> void {
+					info.GetReturnValue().Set(info.DataV2().As<v8::Value>());
+				};
+				auto on_evaluated = unmaybe(v8::Function::New(lock.context(), return_data, namespace_));
+				return js::forward{unmaybe(evaluated->Then(lock.context(), on_evaluated)).As<v8::Value>()};
+			}
+		default: std::unreachable();
 	}
 }
 

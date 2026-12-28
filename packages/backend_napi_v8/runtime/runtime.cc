@@ -4,6 +4,7 @@ module backend_napi_v8;
 import :agent;
 import :capability;
 import :lock;
+import :module_.agent;
 import :reference.agent;
 import :runtime;
 import :runtime.compression;
@@ -208,6 +209,43 @@ auto uncaught_exception_handler::report(v8::Local<v8::Message> /*message*/, v8::
 	}
 }
 
+// dynamic_import_handler
+dynamic_import_handler::dynamic_import_handler(const agent_lock& lock) :
+		delegate_{lock, std::cw<&dynamic_import_handler::unwrap_module>} {}
+
+auto dynamic_import_handler::unwrap_module(js::iv8::context_lock_witness lock, v8::Local<v8::Value> value) -> v8::Local<js::iv8::module_record> {
+	auto* handle = value->IsObject()
+		? js::iv8::value_of<js::object_tag>{lock, value.As<v8::Object>()}.try_cast(std::type_identity<agent_module_handle>{})
+		: nullptr;
+	if (handle == nullptr) {
+		throw js::type_error{u"Dynamic import handler did not return a Module"};
+	}
+	return handle->deref_out(lock);
+}
+
+auto dynamic_import_handler::get(js::iv8::context_lock_witness lock) -> js::forward<v8::Local<v8::Value>> {
+	return js::forward{dynamic_import_handler_context_slot.get(lock.context())};
+}
+
+auto dynamic_import_handler::set(js::iv8::context_lock_witness lock, std::optional<js::forward<v8::Local<js::iv8::Function>>> handler) -> void {
+	dynamic_import_handler_context_slot.set(lock.context(), handler_value(lock, handler));
+}
+
+auto dynamic_import_handler::import(
+	v8::Local<v8::Context> context,
+	v8::Local<v8::Data> /*host_defined_options*/,
+	v8::Local<v8::Value> resource_name,
+	v8::Local<v8::String> specifier,
+	v8::Local<v8::FixedArray> import_attributes
+) noexcept -> v8::MaybeLocal<v8::Promise> {
+	auto isolate_lock = js::iv8::isolate_lock_witness::make_witness(v8::Isolate::GetCurrent());
+	auto lock = realm_scope{js::iv8::context_lock_witness::make_witness(isolate_lock, context)};
+	return js::iv8::invoke_internal_error_scope(lock, [ & ] -> auto {
+		auto callback = dynamic_import_handler_context_slot.get(context);
+		return lock->environment().dynamic_import().delegate_(lock, callback, resource_name, specifier, import_attributes);
+	});
+}
+
 // runtime_interface
 constexpr auto agent_interface = js::tagged_tuple{
 	js::dictionary_tag{},
@@ -221,6 +259,10 @@ constexpr auto agent_interface = js::tagged_tuple{
 
 constexpr auto realm_interface = js::tagged_tuple{
 	js::dictionary_tag{},
+	std::pair{
+		util::str<"dynamicImportHandler">,
+		js::static_accessor{std::cw<&dynamic_import_handler::get>, std::cw<&dynamic_import_handler::set>},
+	},
 	std::pair{
 		util::str<"uncaughtExceptionHandler">,
 		js::static_accessor{std::cw<&uncaught_exception_handler::get>, std::cw<&uncaught_exception_handler::set>},
@@ -256,6 +298,7 @@ constexpr auto runtime_module_interface = js::tagged_tuple{
 	std::pair{util::str<"transfer">, js::free_function{std::cw<&transfer>}},
 	std::pair{util::str<"Compressor">, compressor_handle::class_definition()},
 	std::pair{util::str<"Decompressor">, decompressor_handle::class_definition()},
+	std::pair{util::str<"Module">, agent_module_handle::class_definition()},
 	std::pair{util::str<"Reference">, agent_reference_handle::class_definition()},
 	std::pair{util::str<"Script">, agent_script_handle::class_definition()},
 	std::pair{util::str<"StringReader">, string_reader_handle::class_definition()},

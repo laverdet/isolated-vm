@@ -6,7 +6,7 @@ import v8;
 
 namespace js::iv8 {
 
-class fixed_array {
+export class fixed_array {
 	public:
 		class iterator;
 		using value_type = v8::Local<v8::Data>;

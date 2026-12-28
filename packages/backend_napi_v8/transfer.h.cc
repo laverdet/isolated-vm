@@ -1,4 +1,6 @@
 export module backend_napi_v8:transfer;
+import :module_;
+import :module_.agent;
 import :reference.agent;
 import :reference.host;
 import :script.agent;
@@ -91,12 +93,14 @@ struct agent_object_acceptor_delegate {
 
 // Accept argument for a value which may hold host objects, accepted into nodejs
 constexpr auto accept_into_host = js::acceptor_delegate_of{
+	host_object_acceptor_delegate<host_module_handle>{},
 	host_object_acceptor_delegate<host_reference_handle>{},
 	host_object_acceptor_delegate<host_script_handle>{},
 };
 
 // Accept argument for a value which may hold host objects, accepted into the agent
 constexpr auto accept_into_agent = js::acceptor_delegate_of{
+	agent_object_acceptor_delegate<host_module_handle, agent_module_handle>{},
 	agent_object_acceptor_delegate<host_reference_handle, agent_reference_handle>{},
 	agent_object_acceptor_delegate<host_script_handle, agent_script_handle>{},
 };
@@ -110,6 +114,7 @@ constexpr auto resolve_with_host_objects = [](const environment::lock& lock, aut
 auto agent_visitor_delegate(const realm_scope& lock, js::iv8::value_of<js::list_tag> transfer) {
 	return js::visitor_delegate_of{
 		js::iv8::transfer_list<js::iv8::array_buffer_transfer>(lock, transfer),
+		agent_object_visitor_delegate<agent_module_handle, host_module_handle>{lock},
 		agent_object_visitor_delegate<agent_reference_handle, host_reference_handle>{lock},
 		agent_object_visitor_delegate<agent_script_handle, host_script_handle>{lock},
 	};
@@ -120,6 +125,7 @@ template <class Type>
 auto transfer_from_host(const environment::lock& lock, auto subject, js::napi::value_of<js::list_tag> transfer = {}) -> Type {
 	auto delegate = js::visitor_delegate_of{
 		js::napi::transfer_list<js::napi::array_buffer_transfer>(lock, transfer),
+		host_object_visitor_delegate<host_module_handle>{},
 		host_object_visitor_delegate<host_reference_handle>{},
 		host_object_visitor_delegate<host_script_handle>{},
 	};

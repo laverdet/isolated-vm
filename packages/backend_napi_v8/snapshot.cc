@@ -150,7 +150,7 @@ auto snapshot_handle_value::create(const environment::lock& lock, create_snapsho
 }
 
 auto snapshot_handle_value::compile_module(const environment::lock& lock, js::string_t source_text, compile_module_options options) -> forward_promise_type {
-	return module_handle::compile(lock, open(storage_), std::move(source_text), std::move(options));
+	return host_module_handle::compile(lock, open(storage_), agent_handle{nullptr}, std::move(source_text), std::move(options));
 }
 
 auto snapshot_handle_value::create_snapshot(const environment::lock& lock, create_snapshot_options options) -> forward_promise_type {
@@ -159,7 +159,7 @@ auto snapshot_handle_value::create_snapshot(const environment::lock& lock, creat
 		auto buffer = js::transfer_in_strict<js::napi::local_of<js::array_buffer_tag>>(std::move(blob).acquire_ownership(), lock);
 		return js::forward{js::napi::local_of<js::typed_array_tag_of<std::uint8_t>>::make(lock, buffer, 0, size)};
 	});
-	auto remote_of = [](const js::tagged_external<module_handle>& module) -> auto { return module->module_record(); };
+	auto remote_of = [](const js::tagged_external<host_module_handle>& module) -> auto { return module->module_record(); };
 	auto params = js::iv8::isolated::snapshot_agent::finish_params{
 		.entrypoints = std::vector{
 			std::from_range,
@@ -204,7 +204,7 @@ auto snapshot_handle_value::instantiate_runtime(const environment::lock& lock) -
 	auto [ promise, resolver ] = make_promise(
 		lock,
 		[](const environment::lock& lock, js::iv8::shared_remote<js::iv8::module_record> module_record) -> auto {
-			return js::forward{module_handle::class_template(lock)->construct(lock, std::move(module_record))};
+			return js::forward{host_module_handle::class_template(lock)->construct(lock, agent_handle{nullptr}, std::move(module_record))};
 		}
 	);
 	storage.schedule(
@@ -219,7 +219,9 @@ auto snapshot_handle_value::instantiate_runtime(const environment::lock& lock) -
 
 auto snapshot_handle_value::snapshot_modules(const environment::lock& lock) -> forward_promise_type {
 	auto& storage = open(storage_);
-	auto [ promise, resolver ] = make_promise(lock, named_modules_result);
+	auto [ promise, resolver ] = make_promise(lock, [](const environment::lock& lock, std::vector<named_module_type> records) -> auto {
+		return named_modules_result(lock, agent_handle{nullptr}, std::move(records));
+	});
 	auto declared = std::vector<named_module_type>{};
 	declared.reserve(capabilities_.size() + native_modules_.size());
 	declared.append_range(

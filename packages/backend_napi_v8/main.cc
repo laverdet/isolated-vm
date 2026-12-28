@@ -58,7 +58,7 @@ js::napi::napi_js_module module_namespace{
 			std::in_place,
 			std::pair{util::str<"Agent">, js::forward{agent_handle_value::class_template(lock)}},
 			std::pair{util::str<"Capability">, js::forward{capability_handle::class_template(lock)}},
-			std::pair{util::str<"Module">, js::forward{module_handle::class_template(lock)}},
+			std::pair{util::str<"Module">, js::forward{host_module_handle::class_template(lock)}},
 			std::pair{util::str<"NativeModule">, js::forward{native_module_handle::class_template(lock)}},
 			std::pair{util::str<"Realm">, js::forward{realm_handle::class_template(lock)}},
 			std::pair{util::str<"Script">, js::forward{host_script_handle::class_template(lock)}},

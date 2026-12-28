@@ -55,7 +55,7 @@ async function snapshotWith(specifiers: readonly string[], linker: Module.Linker
 		const resolver: Module.Resolver = (specifier, referrer, attributes) =>
 			provided.has(specifier) ? specifier : linker.resolver(specifier, referrer, attributes);
 		const resolved = await Promise.all(specifiers.map(async specifier => {
-			const name = await resolver(specifier, undefined);
+			const name = await resolver(specifier);
 			const module = name === undefined ? undefined : await (provided.get(name) ?? loader(name));
 			if (name === undefined || module === undefined) {
 				throw new Error(`Cannot find module '${specifier}'`);

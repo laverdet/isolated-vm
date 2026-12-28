@@ -36,6 +36,13 @@ await test("script which throws", async () => {
 	assert.ok(error.stack?.includes("test:script"));
 });
 
+await test("script from another agent throws", async () => {
+	await using vm = await TestAgent.create();
+	await using other = await TestAgent.create();
+	const foreign = expectComplete(await other.agent.compileScript("1"));
+	assert.throws(() => foreign.run(vm.realm), { message: "Object belongs to a different agent" });
+});
+
 await test("script with syntax error", async () => {
 	await using vm = await TestAgent.create();
 	const error = expectThrow(await vm.agent.compileScript("}"));

@@ -22,7 +22,9 @@ host_reference_handle::host_reference_handle(agent_handle agent, const js::iv8::
 		}()} {}
 
 auto host_reference_handle::deref_in(const realm_scope& lock) const -> locals {
-	check_agent(agent_, lock);
+	if (agent_) {
+		check_agent(agent_, lock);
+	}
 	return reference_record::deref(lock);
 }
 
@@ -108,12 +110,12 @@ auto host_reference_handle::get(const environment::lock& lock, js::string_t name
 		case js::typeof_kind::object:
 		case js::typeof_kind::function:
 			agent_.schedule(
-				[ value = value_ ](
+				[ value = value_,
+					realm = realm_ ](
 					const agent_handle::lock& agent_lock,
-					auto resolver,
-					js::string_t name,
 					agent_handle agent,
-					js::iv8::shared_remote<v8::Context> realm
+					auto resolver,
+					js::string_t name
 				) -> void {
 					auto name_local = js::transfer_in_strict<v8::Local<v8::String>>(std::move(name), agent_lock);
 					auto realm_lock = js::iv8::context_managed_lock{agent_lock, realm->deref(agent_lock)};
@@ -135,10 +137,9 @@ auto host_reference_handle::get(const environment::lock& lock, js::string_t name
 						}
 					}
 				},
-				std::move(resolver),
-				std::move(name),
 				agent_,
-				realm_
+				std::move(resolver),
+				std::move(name)
 			);
 			break;
 	}

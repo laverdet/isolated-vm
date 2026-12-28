@@ -65,6 +65,10 @@ auto agent_handle::operator==(const agent_host& host) const -> bool {
 	return util::same_control_block(host_, host.weak_from_this());
 }
 
+auto agent_handle::operator==(const agent_handle& handle) const -> bool {
+	return util::same_control_block(host_, handle.host_);
+}
+
 agent_handle::operator bool() const {
 	return !util::same_control_block(host_, std::weak_ptr<agent_host>{});
 }

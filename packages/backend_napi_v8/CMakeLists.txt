@@ -29,7 +29,8 @@ target_sources(${backend_napi_v8}
 		capability.cc
 		environment.cc
 		main.cc
-		module.cc
+		module/agent.cc
+		module/host.cc
 		native_module.cc
 		realm.cc
 		reference/agent.cc
@@ -51,7 +52,8 @@ target_sources(${backend_napi_v8}
 		capability.h.cc
 		environment.h.cc
 		lock.cc
-		module.h.cc
+		module/agent.h.cc
+		module/host.h.cc
 		native_module.h.cc
 		realm.h.cc
 		reference/agent.h.cc

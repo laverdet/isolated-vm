@@ -345,7 +345,7 @@ export namespace Module {
 		specifier: string,
 
 		/** `specifier` of the importing module, or `undefined` if it was compiled without a name */
-		referrer: string | undefined,
+		referrer?: string,
 
 		/** Import attributes, if the import has any */
 		attributes?: ImportAttributes,
@@ -357,7 +357,8 @@ export namespace Module {
 	 * contain duplicates.
 	 */
 	export type Loader = (agent: CompilerAgent) =>
-		(name: string, attributes?: ImportAttributes) => AbstractModule | undefined | Promise<AbstractModule | undefined>;
+		(name: string, attributes?: ImportAttributes) =>
+			AbstractModule | undefined | Promise<AbstractModule | undefined>;
 
 	/**
 	 * Returns the module which satisfies an import, or `undefined` if there is none. It is called for
@@ -369,7 +370,7 @@ export namespace Module {
 		specifier: string,
 
 		/** `specifier` of the importing module, or `undefined` if it was compiled without a name */
-		referrer: string | undefined,
+		referrer?: string,
 
 		/** Import attributes, if the import has any */
 		attributes?: ImportAttributes,
@@ -386,7 +387,7 @@ export namespace Module {
 	/** One static import of a module. */
 	export interface Request extends backend.Module.Request {
 		specifier: string;
-		attributes?: ImportAttributes;
+		attributes: ImportAttributes | undefined;
 	}
 }
 

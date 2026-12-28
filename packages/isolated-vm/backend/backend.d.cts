@@ -136,7 +136,7 @@ export namespace Module {
 
 	export interface Request {
 		specifier: string;
-		attributes?: ImportAttributes;
+		attributes: ImportAttributes | undefined;
 	}
 
 	export interface SnapshotRecord {

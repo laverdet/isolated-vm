@@ -53,6 +53,7 @@ auto host_script_handle::run(const environment::lock& lock, realm_handle* realm,
 	if (realm == nullptr) {
 		return js::forward{promise};
 	}
+	check_agent(agent_, realm->agent());
 	realm->agent().schedule(
 		[ options = options,
 			realm = realm->realm(),

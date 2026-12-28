@@ -9,29 +9,45 @@ import std;
 
 namespace backend_napi_v8 {
 
-module_handle::module_handle(
+host_module_handle::host_module_handle(
+	agent_handle agent,
 	js::iv8::shared_remote<js::iv8::module_record> module,
 	std::optional<std::u16string> specifier,
 	std::vector<js::iv8::module_request> requests
 ) :
+		agent_{std::move(agent)},
 		module_{std::move(module)},
 		specifier_{std::move(specifier)},
 		requests_{std::move(requests)} {}
 
-auto module_handle::compile_source(const remote_scope& lock, js::string_t source_text, compile_module_options options) -> module_handle {
+host_module_handle::host_module_handle(agent_handle agent, const realm_scope& lock, v8::Local<js::iv8::module_record> module) :
+		host_module_handle{
+			std::move(agent),
+			js::iv8::make_shared_remote(lock, module),
+			js::transfer_out<std::optional<std::u16string>>(module->GetResourceName(), lock),
+			module->requests(lock),
+		} {}
+
+auto host_module_handle::deref_in(const realm_scope& lock) const -> v8::Local<js::iv8::module_record> {
+	check_agent(agent_, lock);
+	return module_->deref(lock);
+}
+
+auto host_module_handle::compile_source(const remote_scope& lock, agent_handle agent, js::string_t source_text, compile_module_options options) -> host_module_handle {
 	auto origin = std::move(options).origin.value_or(js::iv8::source_origin{});
 	auto specifier = origin.name;
 	auto module_record = iv8::unmaybe(js::iv8::module_record::compile(lock, std::move(source_text), std::move(origin)));
 	auto shared_module = make_shared_remote(lock, module_record);
 	auto requests = module_record->requests(lock);
-	return module_handle{shared_module, std::move(specifier), std::move(requests)};
+	return host_module_handle{std::move(agent), shared_module, std::move(specifier), std::move(requests)};
 }
 
-auto module_handle::evaluate(const environment::lock& lock, realm_handle* realm, evaluate_module_options options) -> forward_promise_type {
+auto host_module_handle::evaluate(const environment::lock& lock, realm_handle* realm, evaluate_module_options options) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(lock);
 	if (realm == nullptr) {
 		return js::forward{promise};
 	}
+	check_agent(agent_, realm->agent());
 	// Optional `onEvaluated` callback
 	auto on_evaluated = std::move(options).on_evaluated.transform([ & ](auto callback) -> auto {
 		auto resolve =
@@ -90,19 +106,20 @@ auto deref_remote_link_record(js::iv8::isolate_lock_witness lock, remote_module_
 	};
 };
 
-auto module_handle::link(const environment::lock& lock, realm_handle* realm, module_handle_link_record link_record) -> forward_promise_type {
+auto host_module_handle::link(const environment::lock& lock, realm_handle* realm, module_handle_link_record link_record) -> forward_promise_type {
 	auto scheduler = lock->scheduler();
 	auto [ promise, resolver ] = make_promise(lock);
 	if (realm == nullptr) {
 		return js::forward{promise};
 	}
 
-	// Convert `module_handle` to `remote<v8::Module>`
+	// Convert `host_module_handle` to `remote<v8::Module>`
 	auto remote_link_record = remote_module_link_record{
 		.modules = std::vector{
 			std::from_range,
 			link_record.modules |
 				std::views::transform([ & ](auto& module) {
+					check_agent(module->agent_, realm->agent());
 					return module->module_;
 				}),
 		},
@@ -142,24 +159,24 @@ auto module_handle::link(const environment::lock& lock, realm_handle* realm, mod
 	return js::forward{promise};
 }
 
-auto module_handle::requests(const environment::lock& /*lock*/) -> std::vector<js::iv8::module_request> {
+auto host_module_handle::requests(const environment::lock& /*lock*/) -> std::vector<js::iv8::module_request> {
 	return requests_;
 }
 
-auto module_handle::specifier(const environment::lock& /*lock*/) -> std::optional<std::u16string> {
+auto host_module_handle::specifier(const environment::lock& /*lock*/) -> std::optional<std::u16string> {
 	return specifier_;
 }
 
-auto module_handle::class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<module_handle>> {
+auto host_module_handle::class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<host_module_handle>> {
 	return lock->class_template(
-		std::type_identity<module_handle>{},
+		std::type_identity<host_module_handle>{},
 		lock,
 		js::class_template{
 			js::class_constructor{util::str<"Module">},
-			js::class_method{util::str<"_link">, std::cw<&module_handle::link>},
-			js::class_getter{util::str<"requests">, std::cw<&module_handle::requests>},
-			js::class_getter{util::str<"specifier">, std::cw<&module_handle::specifier>},
-			js::class_method{util::str<"evaluate">, std::cw<&module_handle::evaluate>},
+			js::class_method{util::str<"_link">, std::cw<&host_module_handle::link>},
+			js::class_getter{util::str<"requests">, std::cw<&host_module_handle::requests>},
+			js::class_getter{util::str<"specifier">, std::cw<&host_module_handle::specifier>},
+			js::class_method{util::str<"evaluate">, std::cw<&host_module_handle::evaluate>},
 		}
 	);
 }

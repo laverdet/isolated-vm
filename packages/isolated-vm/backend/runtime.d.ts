@@ -65,6 +65,15 @@ declare module "isolated-vm:runtime" {
 		run(): unknown;
 	}
 
+	/**
+	 * Agent-side handle to a module compiled by the host.
+	 * @transferrable
+	 */
+	export class Module {
+		readonly #private;
+		private constructor();
+	}
+
 	/** Streaming decoder behind `TextDecoder` */
 	export class StringReader {
 		readonly #private;
@@ -179,47 +188,71 @@ declare module "isolated-vm:runtime" {
 	}
 
 	/** Functions which concern the agent as a whole. */
-	export namespace agent {
+	export interface Agent {
 		/**
 		 * CPU time, in milliseconds, consumed on v8's worker threads on behalf of this agent. The same
 		 * as the host's `agent.backgroundTime`, read live.
 		 */
-		const backgroundTime: number;
+		backgroundTime: number;
 
 		/**
 		 * CPU time, in milliseconds, consumed by the thread which runs this agent, including the
 		 * current task so far. The same as the host's `agent.foregroundTime`, read live.
 		 */
-		const foregroundTime: number;
+		foregroundTime: number;
 
 		/** Compiles `code` as a classic script, throwing a `SyntaxError` when it doesn't parse. */
-		function compileScript(code: string, options?: CompileScriptOptions): Script;
+		compileScript: (code: string, options?: CompileScriptOptions) => Script;
 
 		/** Enqueues `callback` as a zone-respecting microtask. */
-		function enqueueMicrotask(callback: () => void): void;
+		enqueueMicrotask: (callback: () => void) => void;
 
 		/** Heap statistics of this agent, from v8. */
-		function getHeapStatistics(): HeapStatistics;
+		getHeapStatistics: () => HeapStatistics;
 
 		/** Raises a fatal v8 error. */
-		function triggerFatalForTesting(): never;
+		triggerFatalForTesting: () => never;
 	}
 
+	/** The currently running agent */
+	export const agent: Agent;
+
 	/** Per-realm handlers */
-	export namespace realm {
+	export namespace Realm {
+		type DynamicImportHandler = (
+			/** The specifier as written: `import {} from "specifier"` */
+			specifier: string,
+			/** `specifier` of the importing module, or `undefined` if it was compiled without a name */
+			referrer?: string,
+			/** Import attributes, if the import has any */
+			attributes?: ImportAttributes,
+		) => Module | PromiseLike<Module>;
+	}
+
+	export interface Realm {
+		/**
+		 * Invoked for each `import()` in this realm with the specifier as written, the `origin.name`
+		 * of the importing script or module, and the import attributes. It returns the `Module` to
+		 * import, or a promise of one.
+		 */
+		dynamicImportHandler: Realm.DynamicImportHandler | undefined;
+
 		/**
 		 * Invoked with an exception which escaped an entry into this realm that no host caller
 		 * observes, such as a throw from an `enqueueMicrotask` callback. Throws from the handler itself
 		 * are dropped.
 		 */
-		let uncaughtExceptionHandler: ((error: unknown) => void) | undefined;
+		uncaughtExceptionHandler: ((error: unknown) => void) | undefined;
 
 		/**
 		 * Invoked at the end of the task for each promise created in this realm which was rejected and
 		 * still has no handler.
 		 */
-		let unhandledPromiseRejectionHandler: ((reason: unknown, promise: Promise<unknown>) => void) | undefined;
+		unhandledPromiseRejectionHandler: ((reason: unknown, promise: Promise<unknown>) => void) | undefined;
 	}
+
+	/** The currently active realm */
+	export const realm: Realm;
 
 	/** Inspection of values without invoking user code. */
 	export namespace types {

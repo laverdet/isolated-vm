@@ -30,7 +30,7 @@ export class realm_handle {
 		auto agent() -> auto& { return agent_; }
 		auto realm() -> auto& { return realm_; }
 
-		[[nodiscard]] auto acquire_modules(const environment::lock& lock) const { return named_modules_result(lock, modules_); }
+		[[nodiscard]] auto acquire_modules(const environment::lock& lock) const;
 		auto acquire_global_object(const environment::lock& lock) -> forward_promise_type;
 		auto release() -> void;
 

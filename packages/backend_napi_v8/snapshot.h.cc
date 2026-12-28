@@ -13,7 +13,7 @@ namespace backend_napi_v8 {
 
 // `SnapshotCreator.createSnapshot()` options
 struct create_snapshot_options {
-		std::vector<js::tagged_external<module_handle>> entrypoints;
+		std::vector<js::tagged_external<host_module_handle>> entrypoints;
 		module_handle_link_record link_record;
 		std::vector<std::u16string> names;
 

@@ -35,8 +35,8 @@ native_module_handle::native_module_handle(js::napi::uv_dlib lib, isolated_vm::a
 auto native_module_handle::instantiate(const environment::lock& lock, realm_handle* realm) -> forward_promise_type {
 	auto [ promise, resolver ] = make_promise(
 		lock,
-		[](const environment::lock& lock, js::iv8::shared_remote<js::iv8::module_record> module_record) -> auto {
-			return js::forward{module_handle::class_template(lock)->construct(lock, std::move(module_record))};
+		[](const environment::lock& lock, host_module_handle module) -> auto {
+			return js::forward{host_module_handle::class_template(lock)->construct(lock, std::move(module))};
 		}
 	);
 	if (realm == nullptr) {
@@ -44,7 +44,7 @@ auto native_module_handle::instantiate(const environment::lock& lock, realm_hand
 	}
 	realm->agent().schedule(
 		[ interface = interface_ ](const agent_handle::lock& lock, auto resolver) -> void {
-			resolver(make_shared_remote(lock, interface.instantiate(lock)));
+			resolver(host_module_handle{agent_handle{*lock}, make_shared_remote(lock, interface.instantiate(lock))});
 		},
 		std::move(resolver)
 	);
