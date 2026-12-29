@@ -138,4 +138,23 @@ local_span(It, EndOrSize) -> local_span<std::remove_reference_t<std::iter_refere
 template <class Range>
 local_span(Range&&) -> local_span<std::remove_reference_t<std::ranges::range_reference_t<Range>>>;
 
+// `std::span` which implicitly shares ownership of an `ArrayBuffer` or `SharedArrayBuffer`
+export template <class Type>
+class shared_span {
+	public:
+		shared_span() = default;
+		explicit constexpr shared_span(data_block block) : block_{std::move(block)} {}
+
+		[[nodiscard]] constexpr auto block() const& -> const data_block& { return block_; }
+		[[nodiscard]] constexpr auto block() && -> data_block { return std::move(block_); }
+
+		explicit operator std::span<Type>() { return {reinterpret_cast<Type*>(block_.data()), size()}; }
+		explicit operator std::span<const Type>() const { return {reinterpret_cast<const Type*>(block_.data()), size()}; }
+
+	private:
+		[[nodiscard]] constexpr auto size() const -> std::size_t { return block_.byte_length() / sizeof(Type); }
+
+		data_block block_;
+};
+
 } // namespace js

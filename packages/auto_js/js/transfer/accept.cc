@@ -257,12 +257,12 @@ struct accept_property_value<Meta, Key, Type, void> {
 				first{transfer},
 				second{transfer} {}
 
-		constexpr auto operator()(dictionary_tag /*tag*/, auto& visit, const auto& subject) const {
+		constexpr auto operator()(dictionary_tag /*tag*/, auto& visit, const auto& subject) const -> std::optional<Type> {
 			auto it = std::ranges::find_if(subject, [ & ](const auto& entry) -> bool {
 				return visit.first(entry.first, first) == Key;
 			});
 			if (it == subject.end()) {
-				return second(undefined_in_tag{}, visit, undefined{});
+				return std::nullopt;
 			} else {
 				return visit.second(it->second, second);
 			}

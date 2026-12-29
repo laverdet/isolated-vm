@@ -181,26 +181,6 @@ struct accept<Meta, std::optional<Type>> : accept<Meta, Type> {
 		consteval static auto accept_tags_of() { return std::tuple_cat(accept_tags_of_v<accept_type>, std::tuple<undefined_tag>{}); }
 };
 
-// `std::expected` is abused to provide an undefined case similar to `std::optional`, but only when
-// `undefined_in_tag` is passed. This detects missing object properties, as as opposed to
-// `undefined` properties.
-template <class Meta, class Type>
-struct accept<Meta, std::expected<Type, undefined_in_tag>> : accept<Meta, Type> {
-		using accept_type = accept<Meta, Type>;
-		using value_type = std::expected<Type, undefined_in_tag>;
-		using accept_type::accept_type;
-
-		using accept_type::operator();
-
-		constexpr auto operator()(undefined_in_tag tag, visit_holder /*visit*/, const auto& /*subject*/) const -> value_type {
-			return value_type{std::unexpect, tag};
-		}
-
-		constexpr auto operator()(Type&& target) const -> value_type {
-			return value_type{std::in_place, std::move(target)};
-		}
-};
-
 // Accepting a pointer uses the reference acceptor, while also accepting `null`
 // TODO: Clean up `parameter_transfer_as_t`
 template <class Meta, class Type>

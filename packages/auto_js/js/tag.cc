@@ -25,8 +25,7 @@ struct primitive_tag : tag_of<value_tag> {};
 // null & undefined
 struct null_tag : tag_of<primitive_tag> {};
 struct undefined_tag : tag_of<primitive_tag> {};
-// Represents a value which is not present in an object, as opposed to one that is defined but
-// `undefined`.
+// Represents an argument which was not passed, as opposed to one that is passed as `undefined`.
 struct undefined_in_tag : tag_of<undefined_tag> {};
 
 // numerics

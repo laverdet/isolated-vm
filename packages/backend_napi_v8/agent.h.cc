@@ -16,14 +16,11 @@ auto snapshot_external_references(std::span<const native_module_handle::transfer
 
 // `SnapshotOptions`, passed to `Agent.create` or `SnapshotCreator.create`.
 export struct snapshot_options {
-		js::forward<js::napi::local_of<js::typed_array_tag_of<std::uint8_t>>> payload;
+		js::shared_span<std::uint8_t> payload;
 		std::optional<native_modules_type> native_modules;
 
 		// Construct `snapshot_blob`. Shares underlying data block with the host.
-		[[nodiscard]] auto acquire_blob(
-			const environment::lock& lock,
-			const js::iv8::isolated::external_references& references
-		) const -> js::iv8::isolated::snapshot_blob;
+		[[nodiscard]] auto acquire_blob(const js::iv8::isolated::external_references& references) && -> js::iv8::isolated::snapshot_blob;
 		[[nodiscard]] auto external_references() const -> js::iv8::isolated::external_references;
 
 		constexpr static auto struct_template = js::struct_template{

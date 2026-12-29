@@ -32,14 +32,13 @@ struct accept_object_property {
 		}
 
 		consteval static auto types(auto recursive) -> auto {
-			return accept<Meta, value_type>::types(recursive);
+			return accept<Meta, member_type>::types(recursive);
 		}
 
 	private:
 		using setter_type = decltype(std::declval<Property>().set);
 		using member_type = setter_type::value_type;
-		using value_type = std::expected<member_type, undefined_in_tag>;
-		using accept_type = accept_property_value<Meta, Property::name, value_type, typename Meta::visit_property_subject_type>;
+		using accept_type = accept_property_value<Meta, Property::name, member_type, typename Meta::visit_property_subject_type>;
 
 		NO_UNIQUE_ADDRESS accept_type accept_;
 		NO_UNIQUE_ADDRESS setter_type set_;

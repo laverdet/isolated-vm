@@ -291,11 +291,11 @@ struct accept_vm_property_value {
 				first{transfer},
 				second{transfer} {}
 
-		auto operator()(dictionary_tag /*tag*/, auto& visit, const auto& subject) const -> Type {
+		auto operator()(dictionary_tag /*tag*/, auto& visit, const auto& subject) const -> std::optional<Type> {
 			if (auto local = first(std::type_identity<void>{}, visit.first); subject.has(local)) {
 				return visit.second(subject.get(local), second);
 			} else {
-				return second(undefined_in_tag{}, visit.second, undefined{});
+				return std::nullopt;
 			}
 		}
 

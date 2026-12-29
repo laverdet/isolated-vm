@@ -38,6 +38,10 @@ struct accept_transferable : accept_without_narrowing<Tag, Type> {
 		}
 };
 
+// "Data block"
+template <>
+struct accept<void, data_block> : accept_without_narrowing<data_block_tag, data_block> {};
+
 // `ArrayBuffer` & `SharedArrayBuffer` types
 template <>
 struct accept<void, array_buffer> : accept_transferable<array_buffer_tag, array_buffer> {};
@@ -172,7 +176,8 @@ struct accept_typed_array_span<Meta, std::byte, AcceptBlock> {
 		NO_UNIQUE_ADDRESS accept_value_with<Meta, AcceptBlock> accept_data_block_;
 };
 
-// `std::span<char>` / `js::local_span` - any data block from AcceptBlock, or a DataView on top of it.
+// `std::span<char>` / `js::local_span` - any data block from AcceptBlock, or any view on top of it.
+// Used for loosey goosey WebIDL parameters
 template <class Meta, class AcceptBlock>
 struct accept_typed_array_span<Meta, char, AcceptBlock> {
 	private:
@@ -204,6 +209,30 @@ struct accept_typed_array_span<Meta, char, AcceptBlock> {
 		}
 
 		NO_UNIQUE_ADDRESS accept_value_with<Meta, AcceptBlock> accept_data_block_;
+};
+
+// `js::shared_span` - accepts the matching `TypedArray`, and shares ownership of its data block.
+template <class Meta, class Type>
+struct accept<Meta, shared_span<Type>> {
+	public:
+		explicit constexpr accept(auto* /*transfer*/) {}
+
+		constexpr auto operator()(typed_array_tag_of<Type> /*tag*/, auto& visit, const auto& subject) const -> shared_span<Type> {
+			auto byte_offset = subject.byte_offset();
+			auto byte_length = subject.size() * sizeof(Type);
+			auto block = visit(subject.buffer(), accept_data_block_);
+			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+			auto* data = block.data() + byte_offset;
+			return shared_span<Type>{
+				data_block{byte_length, data_block::shared_pointer_type{std::move(block).acquire_ownership(), data}},
+			};
+		}
+
+		consteval static auto accept_tags_of() { return std::tuple{typed_array_tag_of<Type>{}}; }
+		consteval static auto types(auto /*recursive*/) { return util::type_pack{}; }
+
+	private:
+		NO_UNIQUE_ADDRESS accept_value<Meta, data_block> accept_data_block_;
 };
 
 // `std::span` - delegate to `accept_typed_array_span` w/ `accept_data_block_span`

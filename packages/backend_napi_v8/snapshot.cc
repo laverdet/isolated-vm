@@ -62,8 +62,8 @@ auto snapshot_handle_value::create(const environment::lock& lock, create_snapsho
 	auto references = options.snapshot
 		? options.snapshot->external_references()
 		: snapshot_external_references(native_modules);
-	auto cold_blob = options.snapshot.transform([ & ](const snapshot_options& snapshot) -> auto {
-		return snapshot.acquire_blob(lock, references);
+	auto cold_blob = std::move(options.snapshot).transform([ & ](snapshot_options&& snapshot) -> auto {
+		return std::move(snapshot).acquire_blob(references);
 	});
 
 	// Collect native module interfaces

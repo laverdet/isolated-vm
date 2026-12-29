@@ -66,7 +66,7 @@ struct accept_discriminator<Meta, Variant, discriminated_union<Discriminant>, Ty
 
 		template <class Subject, class Visit>
 		constexpr auto operator()(std::type_identity<Subject> /*type*/, dictionary_tag tag, Visit& visit, const std::remove_cvref_t<Subject>& subject) const {
-			auto discriminant = accept_discriminant_(tag, visit, subject);
+			auto discriminant = accept_discriminant_(tag, visit, subject).value_or(std::nullopt);
 			return discriminant
 				? std::optional{[ this, discriminant = std::move(discriminant), &visit ](auto&& subject) -> auto {
 						constexpr auto alternatives = make_discriminant_map<Visit, Subject>();

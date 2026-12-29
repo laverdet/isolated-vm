@@ -90,8 +90,9 @@ auto agent_handle_value::create(const environment::lock& lock, std::optional<cre
 
 	// `snapshot`
 	auto snapshot_ = [ & ] -> std::optional<snapshot_blob> {
-		return options.snapshot.transform([ & ](const snapshot_options& snapshot) -> auto {
-			return snapshot.acquire_blob(lock, snapshot.external_references());
+		return std::move(options.snapshot).transform([ & ](snapshot_options&& snapshot) -> auto {
+			auto references = snapshot.external_references();
+			return std::move(snapshot).acquire_blob(references);
 		});
 	};
 
@@ -201,21 +202,8 @@ auto agent_handle_value::class_template(const environment::lock& lock) -> js::na
 }
 
 // `snapshot_options`
-auto snapshot_options::acquire_blob(
-	const environment::lock& lock,
-	const js::iv8::isolated::external_references& references
-) const -> js::iv8::isolated::snapshot_blob {
-	// Shares the data block with the caller's `Uint8Array`
-	auto view = js::transfer_out<js::napi::value_of<js::typed_array_tag_of<std::uint8_t>>>(*payload, lock);
-	auto block = js::data_block{view.buffer()};
-	auto bytes = std::as_bytes(std::span<std::uint8_t>{view});
-	// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-	auto* data = block.data() + view.byte_offset();
-	auto slice = js::data_block{bytes.size(), {std::move(block).acquire_ownership(), data}};
-	return js::iv8::isolated::snapshot_blob{
-		js::array_buffer{js::share_block, std::move(slice)},
-		references,
-	};
+auto snapshot_options::acquire_blob(const js::iv8::isolated::external_references& references) && -> js::iv8::isolated::snapshot_blob {
+	return {js::array_buffer{js::share_block, std::move(payload).block()}, references};
 }
 
 auto snapshot_options::external_references() const -> js::iv8::isolated::external_references {
