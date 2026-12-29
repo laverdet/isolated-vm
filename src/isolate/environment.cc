@@ -61,10 +61,14 @@ static auto GetStackBase() -> void* {
 static auto GetStackBase() -> void* {
 	pthread_t self = pthread_self();
 	pthread_attr_t attrs;
-	pthread_getattr_np(self, &attrs);
+	const int error = pthread_getattr_np(self, &attrs);
 	void* base;
 	size_t size;
 	pthread_attr_getstack(&attrs, &base, &size);
+	if (error == 0) {
+		// On failure glibc has already destroyed `attrs`
+		pthread_attr_destroy(&attrs);
+	}
 	return base;
 }
 #else
