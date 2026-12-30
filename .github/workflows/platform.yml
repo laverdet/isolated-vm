@@ -151,22 +151,17 @@ jobs:
 
       - if: runner.os == 'macOS'
         name: Toolchain [macOS]
-        uses: ./.github/actions/macports
+        uses: laverdet/install@v1
         with:
           packages: |
             boost191
             clang-23
             ninja
-      - if: runner.os == 'macOS'
-        name: Toolchain [macOS]
-        run: |
-          set -ux
-          LLVM=/opt/local/libexec/llvm-23
-          ECO_STD=$LLVM/lib/libc++/libc++.modules.json
-          echo "CC=$LLVM/bin/clang" >> "$GITHUB_ENV"
-          echo "CXX=$LLVM/bin/clang++" >> "$GITHUB_ENV"
-          echo "ECO_STD=$ECO_STD" >> "$GITHUB_ENV"
-          echo "Boost_ROOT=/opt/local/libexec/boost/1.91" >> "$GITHUB_ENV"
+          export: |
+            CC=/opt/local/libexec/llvm-23/bin/clang
+            CXX=/opt/local/libexec/llvm-23/bin/clang++
+            ECO_STD=/opt/local/libexec/llvm-23/lib/libc++/libc++.modules.json
+            Boost_ROOT=/opt/local/libexec/boost/1.91
 
       # On Windows, the POSIX shell in GitHub actions is Git Bash. This runs in an isolated MSYS2
       # installation under `C:/Program Files/Git`. The runner comes with another MSYS2 installation
