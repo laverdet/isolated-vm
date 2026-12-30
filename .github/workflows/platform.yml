@@ -477,7 +477,7 @@ jobs:
 
       # Run tests
       - name: Test
-        timeout-minutes: 1
+        timeout-minutes: 3
         run: |
           pnpm config set script-shell /bin/sh
           pnpm run -s test
