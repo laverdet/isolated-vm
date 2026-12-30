@@ -68,14 +68,28 @@ struct accept_with_cast {
 				return Type{value};
 			} else if constexpr (util::safe_numeric_conversion_v<Subject, Type>) {
 				return static_cast<Type>(value);
-			} else if constexpr (js::accept_allows_throw<Accept>) {
+			} else if constexpr (!js::accept_allows_throw<Accept>) {
+				static_assert(false, "cannot guarantee runtime cast");
+			} else if constexpr (std::integral<Subject>) {
+				if (!std::in_range<Type>(value)) {
+					throw js::range_error{"Could not cast value {}", value};
+				}
+				return static_cast<Type>(value);
+			} else {
+				static_assert(std::floating_point<Subject>);
+				static_assert(std::integral<Type>);
+				// Reject range and NaN first
+				constexpr auto limit = Subject{(std::numeric_limits<Type>::max() / 2) + 1} * 2;
+				constexpr auto lowest = std::is_signed_v<Type> ? -limit : Subject{0};
+				if (!(value >= lowest && value < limit)) {
+					throw js::range_error{"Could not cast value {}", value};
+				}
+				// Reject fractional values
 				auto coerced = static_cast<Type>(value);
 				if (static_cast<Subject>(coerced) != value) {
 					throw js::range_error{"Could not cast value {}", value};
 				}
 				return coerced;
-			} else {
-				static_assert(false, "cannot guarantee runtime cast");
 			}
 		}
 };
