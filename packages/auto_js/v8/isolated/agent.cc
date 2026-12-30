@@ -81,6 +81,8 @@ auto agent_handle::dispose(dispose_callback_type after_callback) -> void {
 			auto dispose_callback = std::exchange(host->dispose_callback_, {});
 			dispose_callback();
 		}
+	} else {
+		after_callback();
 	}
 }
 
@@ -120,7 +122,7 @@ agent_host::agent_host(
 	});
 	auto* isolate = executor_.isolate();
 	auto& scheduler = storage_->foreground_runner().scheduler();
-	scheduler.initialize(isolate);
+	scheduler.initialize(isolate, executor_.stop_token());
 	isolate->SetCaptureStackTraceForUncaughtExceptions(true);
 	isolate->SetMicrotasksPolicy(v8::MicrotasksPolicy::kExplicit);
 	isolate->SetFatalErrorHandler(recovery_frame::fatal_callback);

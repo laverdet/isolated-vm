@@ -53,6 +53,17 @@ auto background_time(const realm_scope& lock) -> double {
 	return duration_cast<js::js_clock::duration>(lock->cpu_time()->background.elapsed()).count();
 }
 
+// `dispose`
+auto dispose(const realm_scope& lock) -> void {
+	lock->sever();
+	// `TerminateExecution()` only requests an interrupt, which isn't served immediately. A checked
+	// entry through the JSON serializer will trigger the termination.
+	[[maybe_unused]] auto result = v8::JSON::Stringify(lock.context(), v8::Undefined(lock.isolate()));
+	assert(result.IsEmpty());
+	assert(lock.isolate()->IsExecutionTerminating());
+	throw js::iv8::pending_error{};
+}
+
 // `foregroundTime`
 auto foreground_time(const realm_scope& lock) -> double {
 	return duration_cast<js::js_clock::duration>(lock->cpu_time()->foreground.elapsed()).count();
@@ -251,6 +262,7 @@ constexpr auto agent_interface = js::tagged_tuple{
 	js::dictionary_tag{},
 	std::pair{util::str<"backgroundTime">, js::static_accessor{std::cw<&background_time>}},
 	std::pair{util::str<"compileScript">, js::free_function{std::cw<&agent_script_handle::compile>}},
+	std::pair{util::str<"dispose">, js::free_function{std::cw<&dispose>}},
 	std::pair{util::str<"enqueueMicrotask">, js::free_function{std::cw<&enqueue_microtask>}},
 	std::pair{util::str<"foregroundTime">, js::static_accessor{std::cw<&foreground_time>}},
 	std::pair{util::str<"getHeapStatistics">, js::free_function{std::cw<&get_heap_statistics>}},

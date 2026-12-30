@@ -18,3 +18,29 @@ await test("busy dispose", async () => {
 	assert.strictEqual(dispose, undefined);
 	assert.strictEqual(realm, null);
 });
+
+await test("runtime dispose", async () => {
+	await using vm = await TestAgent.create();
+	const result = await vm.unsafeScript(() => {
+		const { resolve } = resolversFor("resumed");
+		void async function() {
+			await Promise.resolve();
+			resolve("microtask");
+		}();
+		try {
+			resolversFor("before").resolve();
+			rt.agent.dispose();
+			resolve("after");
+		} catch {
+			resolve("catch");
+		} finally {
+			resolve("finally");
+		}
+		return "returned";
+	});
+	assert.strictEqual(result, null);
+	await vm.withPromise("before");
+	assert.strictEqual(await vm.agent.createRealm(), null);
+	await vm.agent.disposeAsync();
+	assert.strictEqual(await Promise.race([ vm.withPromise("resumed"), Promise.resolve("pending") ]), "pending");
+});

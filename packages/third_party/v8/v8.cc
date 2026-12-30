@@ -151,6 +151,9 @@ using v8::IsolateGroup;
 using v8::MemoryPressureLevel;
 using v8::ResourceConstraints;
 
+// v8-json.h
+using v8::JSON;
+
 // v8-local-handle.h
 using v8::EscapableHandleScope;
 using v8::HandleScope;

@@ -211,6 +211,9 @@ declare module "isolated-vm:runtime" {
 		/** Compiles `code` as a classic script, throwing a `SyntaxError` when it doesn't parse. */
 		compileScript: (code: string, options?: CompileScriptOptions) => Script;
 
+		/** Disposes this agent immediately */
+		dispose: () => never;
+
 		/** Enqueues `callback` as a zone-respecting microtask. */
 		enqueueMicrotask: (callback: () => void) => void;
 

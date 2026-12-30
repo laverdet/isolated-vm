@@ -40,7 +40,7 @@ class foreground_scheduler : public scheduler_of<Queue, foreground_storage<Queue
 		auto operator=(const foreground_scheduler&) -> foreground_scheduler& = delete;
 
 		[[nodiscard]] auto is_this_thread() const -> bool { return current_foreground_scheduler == this; }
-		auto initialize(v8::Isolate* isolate) -> void;
+		auto initialize(v8::Isolate* isolate, util::inplace_stop_token executor_stop_token) -> void;
 		auto join() -> void;
 		auto reset() -> void;
 		auto signal(std::invocable<Queue&> auto operation) -> void;
@@ -52,6 +52,7 @@ class foreground_scheduler : public scheduler_of<Queue, foreground_storage<Queue
 		auto run(auto& lock, runner_thread& thread, util::inplace_stop_token stop_token) -> void;
 
 		std::reference_wrapper<util::cpu_time_accumulator> cpu_time_;
+		util::inplace_stop_token executor_stop_token_;
 };
 
 // ---
@@ -64,7 +65,8 @@ foreground_scheduler<Queue>::~foreground_scheduler() {
 }
 
 template <class Queue>
-auto foreground_scheduler<Queue>::initialize(v8::Isolate* isolate) -> void {
+auto foreground_scheduler<Queue>::initialize(v8::Isolate* isolate, util::inplace_stop_token executor_stop_token) -> void {
+	executor_stop_token_ = executor_stop_token;
 	this->storage().write()->isolate = isolate;
 }
 
@@ -141,7 +143,7 @@ auto foreground_scheduler<Queue>::run(auto& lock, runner_thread& thread, util::i
 					auto isolate_lock = isolate_execution_lock(isolate);
 					isolate->SetStackLimit(util::thread_stack_bounds::get().low + reserved_native_stack_size);
 					task(token);
-					if (!token.stop_requested()) {
+					if (!token.stop_requested() && !executor_stop_token_.stop_requested()) {
 						isolate->PerformMicrotaskCheckpoint();
 					}
 				});
