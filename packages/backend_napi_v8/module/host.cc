@@ -13,12 +13,14 @@ host_module_handle::host_module_handle(
 	agent_handle agent,
 	js::iv8::shared_remote<js::iv8::module_record> module,
 	std::optional<std::u16string> specifier,
-	std::vector<js::iv8::module_request> requests
+	std::vector<js::iv8::module_request> requests,
+	std::optional<bool> cached_data_rejected
 ) :
 		agent_{std::move(agent)},
 		module_{std::move(module)},
 		specifier_{std::move(specifier)},
-		requests_{std::move(requests)} {}
+		requests_{std::move(requests)},
+		cached_data_rejected_{cached_data_rejected} {}
 
 host_module_handle::host_module_handle(agent_handle agent, const realm_scope& lock, v8::Local<js::iv8::module_record> module) :
 		host_module_handle{
@@ -36,10 +38,41 @@ auto host_module_handle::deref_in(const realm_scope& lock) const -> v8::Local<js
 auto host_module_handle::compile_source(const remote_scope& lock, agent_handle agent, js::string_t source_text, compile_module_options options) -> host_module_handle {
 	auto origin = std::move(options).origin.value_or(js::iv8::source_origin{});
 	auto specifier = origin.name;
-	auto module_record = iv8::unmaybe(js::iv8::module_record::compile(lock, std::move(source_text), std::move(origin)));
+	auto cached_data_rejected = std::optional<bool>{};
+	auto module_record =
+		iv8::unmaybe(js::iv8::module_record::compile(lock, std::move(source_text), std::move(origin), consume_cached_data(options.cached_data), cached_data_rejected));
 	auto shared_module = make_shared_remote(lock, module_record);
 	auto requests = module_record->requests(lock);
-	return host_module_handle{std::move(agent), shared_module, std::move(specifier), std::move(requests)};
+	return host_module_handle{std::move(agent), shared_module, std::move(specifier), std::move(requests), cached_data_rejected};
+}
+
+auto host_module_handle::cached_data_rejected() const -> std::optional<bool> {
+	return cached_data_rejected_;
+}
+
+auto host_module_handle::create_cached_data(const environment::lock& lock) -> forward_promise_type {
+	// A snapshot creator's modules have no agent to run this in
+	if (!agent_) {
+		throw js::runtime_error{u"Object does not belong to an agent"};
+	}
+	auto [ promise, resolver ] = make_promise(lock, make_host_cached_data);
+	agent_.schedule(
+		[](
+			const agent_handle::lock& lock,
+			auto resolver,
+			const js::iv8::shared_remote<js::iv8::module_record>& module
+		) -> void {
+			auto module_record = module->deref(lock);
+			if (module_record->IsSourceTextModule()) {
+				resolver(module_record->create_code_cache(lock));
+			} else {
+				resolver.reject(js::error_value{js::type_error{u"Module has no source text"}});
+			}
+		},
+		std::move(resolver),
+		module_
+	);
+	return js::forward{promise};
 }
 
 auto host_module_handle::evaluate(const environment::lock& lock, realm_handle* realm, evaluate_module_options options) -> forward_promise_type {
@@ -159,11 +192,11 @@ auto host_module_handle::link(const environment::lock& lock, realm_handle* realm
 	return js::forward{promise};
 }
 
-auto host_module_handle::requests(const environment::lock& /*lock*/) -> std::vector<js::iv8::module_request> {
+auto host_module_handle::requests() -> std::vector<js::iv8::module_request> {
 	return requests_;
 }
 
-auto host_module_handle::specifier(const environment::lock& /*lock*/) -> std::optional<std::u16string> {
+auto host_module_handle::specifier() -> std::optional<std::u16string> {
 	return specifier_;
 }
 
@@ -174,6 +207,8 @@ auto host_module_handle::class_template(const environment::lock& lock) -> js::na
 		js::class_template{
 			js::class_constructor{util::str<"Module">},
 			js::class_method{util::str<"_link">, std::cw<&host_module_handle::link>},
+			js::class_getter{util::str<"cachedDataRejected">, std::cw<&host_module_handle::cached_data_rejected>},
+			js::class_method{util::str<"createCachedData">, std::cw<&host_module_handle::create_cached_data>},
 			js::class_getter{util::str<"requests">, std::cw<&host_module_handle::requests>},
 			js::class_getter{util::str<"specifier">, std::cw<&host_module_handle::specifier>},
 			js::class_method{util::str<"evaluate">, std::cw<&host_module_handle::evaluate>},

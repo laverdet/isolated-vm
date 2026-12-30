@@ -11,6 +11,7 @@ namespace backend_napi_v8 {
 // String literals used in this module
 constexpr auto string_literals = std::tuple{
 	"attributes"sv,
+	"cachedData"sv,
 	"capabilities"sv,
 	"clock"sv,
 	"column"sv,

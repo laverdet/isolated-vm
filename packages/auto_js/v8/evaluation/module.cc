@@ -1,5 +1,6 @@
 module;
 #include "auto_js/chunk_view.h"
+#include <cassert>
 module v8_js;
 
 namespace js::iv8 {
@@ -31,13 +32,19 @@ auto module_record::requests(context_lock_witness lock) -> std::vector<module_re
 	return {std::from_range, std::move(requests_view)};
 }
 
-auto module_record::compile(context_lock_witness lock, v8::Local<v8::String> source_text, iv8::source_origin origin) -> v8::MaybeLocal<module_record> {
+auto module_record::compile(
+	context_lock_witness lock,
+	v8::Local<v8::String> source_text,
+	iv8::source_origin origin,
+	std::span<const std::byte> code_cache,
+	std::optional<bool>& code_cache_rejected
+) -> v8::MaybeLocal<module_record> {
 	auto location = origin.location.value_or(source_location{});
 	auto maybe_resource_name = js::transfer_in_strict<v8::MaybeLocal<v8::String>>(std::move(origin).name, lock);
-	v8::Local<v8::String> resource_name{};
+	auto resource_name = v8::Local<v8::String>{};
 	// nb: Empty handle is ok for `v8::ScriptOrigin`
 	std::ignore = maybe_resource_name.ToLocal(&resource_name);
-	const auto script_origin = v8::ScriptOrigin{
+	auto script_origin = v8::ScriptOrigin{
 		resource_name,
 		location.line,
 		location.column,
@@ -48,8 +55,16 @@ auto module_record::compile(context_lock_witness lock, v8::Local<v8::String> sou
 		false,
 		true,
 	};
-	v8::ScriptCompiler::Source source{source_text, script_origin};
-	return v8::ScriptCompiler::CompileModule(lock.isolate(), &source).As<module_record>();
+	// nb: `v8::ScriptCompiler::Source` takes ownership of the `CachedData`
+	auto source = v8::ScriptCompiler::Source{source_text, script_origin, make_consumed_code_cache(code_cache).release()};
+	auto module = v8::ScriptCompiler::CompileModule(lock.isolate(), &source, make_code_cache_compile_options(code_cache));
+	code_cache_rejected = make_code_cache_rejected(code_cache, source);
+	return module.As<module_record>();
+}
+
+auto module_record::create_code_cache(isolate_lock_witness /*lock*/) -> js::array_buffer {
+	assert(IsSourceTextModule());
+	return acquire_code_cache(GetUnboundModuleScript());
 }
 
 auto module_record::create_synthetic(

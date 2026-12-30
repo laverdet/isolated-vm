@@ -3,9 +3,30 @@ import :transfer;
 
 namespace backend_napi_v8 {
 
-host_script_handle::host_script_handle(agent_handle agent, const js::iv8::remote_handle_lock& lock, v8::Local<js::iv8::script> script) :
+host_script_handle::host_script_handle(agent_handle agent, const js::iv8::remote_handle_lock& lock, v8::Local<js::iv8::script> script, std::optional<bool> cached_data_rejected) :
 		agent_{std::move(agent)},
-		script_{js::iv8::make_shared_remote(lock, script)} {}
+		script_{js::iv8::make_shared_remote(lock, script)},
+		cached_data_rejected_{cached_data_rejected} {}
+
+auto host_script_handle::cached_data_rejected() const -> std::optional<bool> {
+	return cached_data_rejected_;
+}
+
+auto host_script_handle::create_cached_data(const environment::lock& lock) -> forward_promise_type {
+	auto [ promise, resolver ] = make_promise(lock, make_host_cached_data);
+	agent_.schedule(
+		[](
+			const agent_handle::lock& lock,
+			auto resolver,
+			const js::iv8::shared_remote<js::iv8::script>& script
+		) -> void {
+			resolver(js::iv8::script::create_code_cache(lock, script->deref(lock)));
+		},
+		std::move(resolver),
+		script_
+	);
+	return js::forward{promise};
+}
 
 auto host_script_handle::deref_in(const realm_scope& lock) const -> v8::Local<js::iv8::script> {
 	check_agent(agent_, lock);
@@ -33,8 +54,9 @@ auto host_script_handle::compile_script(const environment::lock& lock, agent_han
 			auto origin = std::move(options).origin.value_or(js::iv8::source_origin{});
 			auto realm_lock = js::iv8::context_managed_lock{lock, lock->scratch_context()};
 			auto maybe_script = invoke_completion_scope(realm_lock, [ & ] -> host_script_handle {
-				auto script = iv8::unmaybe(js::iv8::script::compile(util::slice(realm_lock), std::move(code_string), std::move(origin)));
-				return host_script_handle{std::move(agent), realm_lock, script};
+				auto cached_data_rejected = std::optional<bool>{};
+				auto script = iv8::unmaybe(js::iv8::script::compile(util::slice(realm_lock), std::move(code_string), std::move(origin), consume_cached_data(options.cached_data), cached_data_rejected));
+				return host_script_handle{std::move(agent), realm_lock, script, cached_data_rejected};
 			});
 			if (maybe_script) {
 				resolver(std::move(*maybe_script));
@@ -85,6 +107,8 @@ auto host_script_handle::class_template(const environment::lock& lock) -> js::na
 		lock,
 		js::class_template{
 			js::class_constructor{util::str<"Script">},
+			js::class_getter{util::str<"cachedDataRejected">, std::cw<&host_script_handle::cached_data_rejected>},
+			js::class_method{util::str<"createCachedData">, std::cw<&host_script_handle::create_cached_data>},
 			js::class_method{util::str<"run">, std::cw<&host_script_handle::run>},
 		}
 	);

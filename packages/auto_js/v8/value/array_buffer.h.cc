@@ -7,14 +7,15 @@ import v8;
 
 namespace js::iv8 {
 
-// nb: This handles `v8::ArrayBuffer` and also `v8::SharedArrayBuffer`. They aren't related by
-// inheritance but v8 seem to allow it, and even encourage it.
-class value_for_data_block : public handle_without_lock<v8::ArrayBuffer> {
+// Handles `v8::ArrayBuffer` and `v8::SharedArrayBuffer`, which aren't related by inheritance.
+class value_for_data_block : public handle_without_lock<iv8::DataBlock> {
 	public:
-		using handle_without_lock<v8::ArrayBuffer>::handle_without_lock;
-		[[nodiscard]] auto byte_length() const -> std::size_t { return (*this)->ByteLength(); }
-		[[nodiscard]] auto data() const -> std::byte* { return static_cast<std::byte*>((*this)->Data()); }
-		explicit operator std::span<std::byte>() const { return {data(), byte_length()}; }
+		using handle_without_lock<iv8::DataBlock>::handle_without_lock;
+		[[nodiscard]] auto byte_length() const -> std::size_t;
+		[[nodiscard]] auto data() const -> std::byte*;
+		// Shares the data block
+		explicit operator js::data_block() const;
+		explicit operator std::span<std::byte>() const;
 };
 
 class value_for_array_buffer : public handle_without_lock<v8::ArrayBuffer> {
@@ -23,6 +24,7 @@ class value_for_array_buffer : public handle_without_lock<v8::ArrayBuffer> {
 		[[nodiscard]] auto byte_length() const -> std::size_t { return (*this)->ByteLength(); }
 		[[nodiscard]] auto data() const -> std::byte* { return static_cast<std::byte*>((*this)->Data()); }
 		explicit operator js::array_buffer() const { return js::array_buffer{std::span<std::byte>{*this}}; }
+		explicit operator js::data_block() const;
 		explicit operator std::span<std::byte>() const { return {data(), byte_length()}; }
 };
 
@@ -32,6 +34,7 @@ class value_for_shared_array_buffer : public handle_without_lock<v8::SharedArray
 		[[nodiscard]] auto byte_length() const -> std::size_t { return (*this)->ByteLength(); }
 		[[nodiscard]] auto data() const -> std::byte* { return static_cast<std::byte*>((*this)->Data()); }
 		explicit operator js::shared_array_buffer() const;
+		explicit operator js::data_block() const;
 		explicit operator std::span<std::byte>() const { return {data(), byte_length()}; }
 };
 

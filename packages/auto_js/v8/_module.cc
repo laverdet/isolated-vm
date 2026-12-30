@@ -28,6 +28,7 @@ export import :weak_map;
 export import :wrappable;
 export import v8;
 #ifdef INCLUDE_ISOLATED_V8
+export import :evaluation.code_cache;
 export import :evaluation.module_record;
 export import :evaluation.origin;
 export import :evaluation.script;

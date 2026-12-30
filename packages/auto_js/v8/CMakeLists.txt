@@ -74,6 +74,7 @@ if(v8_js STREQUAL isolated_v8_js)
 	target_compile_definitions(${v8_js} PRIVATE INCLUDE_ISOLATED_V8)
 	target_sources(${v8_js}
 		PRIVATE
+			evaluation/code_cache.cc
 			evaluation/module.cc
 			evaluation/script.cc
 			isolated/agent.cc
@@ -88,6 +89,7 @@ if(v8_js STREQUAL isolated_v8_js)
 			platform/foreground_runner.cc
 			platform/thread_cache.cc
 		PUBLIC FILE_SET CXX_MODULES FILES
+			evaluation/code_cache.h.cc
 			evaluation/module.h.cc
 			evaluation/origin.cc
 			evaluation/script.h.cc

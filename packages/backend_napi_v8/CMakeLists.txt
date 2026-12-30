@@ -50,6 +50,7 @@ target_sources(${backend_napi_v8}
 		agent_handle.h.cc
 		agent.h.cc
 		capability.h.cc
+		code_cache.h.cc
 		environment.h.cc
 		lock.cc
 		module/agent.h.cc

@@ -210,6 +210,17 @@ await test("runtime functions which need an agent are unavailable in a snapshot"
 		{ message: "Not available during snapshot creation" });
 });
 
+await test("scripts cannot be compiled in a snapshot", async () => {
+	const linker = makeRuntimeLinker({
+		"snapshot:runtime-script": `
+			import { agent } from "isolated-vm:runtime";
+			agent.compileScript("1");`,
+	});
+	await assert.rejects(
+		Agent.createSnapshot({ entrypoints: [ "snapshot:runtime-script" ], linker }),
+		{ message: "Not available during snapshot creation" });
+});
+
 await test("runtime objects cannot be snapshotted", async () => {
 	const linker = makeRuntimeLinker({
 		"snapshot:runtime-object": `

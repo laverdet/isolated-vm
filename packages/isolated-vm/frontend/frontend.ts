@@ -37,11 +37,23 @@ export namespace Compiler {
 		location?: Location;
 	}
 
-	export interface CompileModuleOptions extends backend.Compiler.CompileModuleOptions {
+	export interface CachedDataOptions extends backend.Compiler.CachedDataOptions {
+		/**
+		 * This option is dangerous when used without care! The code cache allows for arbitrary code
+		 * execution! Do not use untrusted input!
+		 *
+		 * This is the result of `createCachedData()` from a previous compilation. The source texts must
+		 * match exactly or the behavior is undefined. The exact same v8 version and exact same agent
+		 * snapshot must be used.
+		 */
+		cachedData?: Uint8Array | undefined;
+	}
+
+	export interface CompileModuleOptions extends CachedDataOptions, backend.Compiler.CompileModuleOptions {
 		origin?: SourceOrigin;
 	}
 
-	export interface CompileScriptOptions extends backend.Compiler.CompileScriptOptions {
+	export interface CompileScriptOptions extends CachedDataOptions, backend.Compiler.CompileScriptOptions {
 		origin?: SourceOrigin;
 	}
 }
@@ -395,11 +407,21 @@ export namespace Module {
  * Compiled source text module, from `agent.compileModule`. `link` it to a realm, then `evaluate` it.
  */
 export interface Module extends AbstractModule {
+	/** Whether `cachedData` was rejected */
+	readonly cachedDataRejected: boolean | undefined;
+
 	/** Static imports of this module, in source order. */
 	readonly requests: readonly Module.Request[];
 
 	/** The `origin.name` this module was compiled with. Linkers see it as `referrer`. */
 	readonly specifier: string | undefined;
+
+	/**
+	 * Serializes the module's code as it is now, for `cachedData` of a later compilation. Functions
+	 * are compiled the first time they run and the cache holds only what has been compiled, so invoke
+	 * this after the module has evaluated and done some work.
+	 */
+	createCachedData: () => Promise<Uint8Array<ArrayBuffer> | null>;
 
 	/**
 	 * Evaluates the module and its graph. It returns a completion record of `true` (synchronous
@@ -535,6 +557,16 @@ export namespace Script {
  * @transferrable
  */
 export interface Script extends backend.Script {
+	/** Whether `cachedData` was rejected */
+	readonly cachedDataRejected: boolean | undefined;
+
+	/**
+	 * Serializes the script's code as it is now, for `cachedData` of a later compilation. Functions
+	 * are compiled the first time they run and the cache holds only what has been compiled, so invoke
+	 * this after the script has evaluated and done some work.
+	 */
+	createCachedData: () => Promise<Uint8Array<ArrayBuffer> | null>;
+
 	/** Runs the script in `realm` and copies the value of its last statement back. */
 	run: (realm: Realm | null, options?: Script.RunScriptOptions) => Promise<MaybeCompletionOf<unknown>>;
 }

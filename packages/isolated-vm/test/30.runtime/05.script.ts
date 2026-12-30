@@ -79,3 +79,24 @@ await test("script does not enter another agent", async () => {
 	assert.ok(error instanceof Error);
 	assert.equal(error.name, "Error");
 });
+
+await test("script cached data", async () => {
+	await using vm = await TestAgent.create();
+	await using other = await TestAgent.create();
+	const source = "function add(left, right) { return left + right; } add(40, 2);";
+	const produce = await vm.defineFunction((source: string) => {
+		const script = rt.agent.compileScript(source);
+		assert.equal(script.cachedDataRejected, undefined);
+		script.run();
+		return script.createCachedData();
+	});
+	const cachedData = expectComplete(await produce.invoke([ source ]));
+	assert.ok(cachedData instanceof Uint8Array);
+
+	const consume = await other.defineFunction((source: string, cachedData: Uint8Array | undefined) => {
+		const script = rt.agent.compileScript(source, { cachedData });
+		return [ script.cachedDataRejected, script.run() ];
+	});
+	assert.deepEqual(expectComplete(await consume.invoke([ source, cachedData ])), [ false, 42 ]);
+	assert.deepEqual(expectComplete(await consume.invoke([ "'different'", cachedData ])), [ true, "different" ]);
+});

@@ -75,6 +75,9 @@ template <>
 struct value_specialization<list_tag> : std::type_identity<class value_for_object> {};
 
 template <>
+struct value_specialization<data_block_tag> : std::type_identity<class value_for_data_block> {};
+
+template <>
 struct value_specialization<array_buffer_tag> : std::type_identity<class value_for_array_buffer> {};
 
 template <>

@@ -2,6 +2,7 @@ module;
 #include "auto_js/gcc_abi_tag.h"
 export module v8_js:evaluation.module_record;
 import :error;
+import :evaluation.code_cache;
 import :evaluation.origin;
 import :fixed_array;
 import :lock;
@@ -51,6 +52,7 @@ export class module_record : public v8::Module {
 	public:
 		using expected_value_type = std::expected<undefined, js::error_value>;
 
+		auto create_code_cache(isolate_lock_witness lock) -> js::array_buffer;
 		auto evaluate(context_lock_witness lock) -> bool;
 		template <class Lock, class Callback>
 		auto evaluate(const Lock& lock, std::optional<Callback> callback) -> bool;
@@ -58,7 +60,13 @@ export class module_record : public v8::Module {
 		auto link(context_lock_witness lock) -> void;
 		auto requests(context_lock_witness lock) -> std::vector<module_request>;
 
-		static auto compile(context_lock_witness lock, auto source_text, iv8::source_origin origin) -> v8::MaybeLocal<module_record>;
+		static auto compile(
+			context_lock_witness lock,
+			auto source_text,
+			iv8::source_origin origin,
+			std::span<const std::byte> code_cache,
+			std::optional<bool>& code_cache_rejected
+		) -> v8::MaybeLocal<module_record>;
 
 		template <class Type>
 		static auto create_synthetic(isolate_lock_witness lock, auto origin, std::vector<Type> module_interface) -> v8::Local<module_record>;
@@ -81,7 +89,13 @@ export class module_record : public v8::Module {
 		static auto synthetic_evaluation_steps(v8::Local<v8::Context> context, v8::Local<v8::Module> module) noexcept -> v8::MaybeLocal<v8::Promise>;
 
 	private:
-		static auto compile(context_lock_witness lock, v8::Local<v8::String> source_text, iv8::source_origin origin) -> v8::MaybeLocal<module_record>;
+		static auto compile(
+			context_lock_witness lock,
+			v8::Local<v8::String> source_text,
+			iv8::source_origin origin,
+			std::span<const std::byte> code_cache,
+			std::optional<bool>& code_cache_rejected
+		) -> v8::MaybeLocal<module_record>;
 		static auto create_synthetic(
 			isolate_lock_witness lock,
 			v8::Local<v8::String> module_name,
@@ -156,9 +170,15 @@ auto module_record::evaluate(const Lock& lock, std::optional<Callback> callback)
 	}
 }
 
-auto module_record::compile(context_lock_witness lock, auto source_text, iv8::source_origin origin) -> v8::MaybeLocal<module_record> {
+auto module_record::compile(
+	context_lock_witness lock,
+	auto source_text,
+	iv8::source_origin origin,
+	std::span<const std::byte> code_cache,
+	std::optional<bool>& code_cache_rejected
+) -> v8::MaybeLocal<module_record> {
 	auto local_source_text = js::transfer_in_strict<v8::Local<v8::String>>(std::move(source_text), lock);
-	return compile(lock, local_source_text, std::move(origin));
+	return compile(lock, local_source_text, std::move(origin), code_cache, code_cache_rejected);
 }
 
 template <class Type>

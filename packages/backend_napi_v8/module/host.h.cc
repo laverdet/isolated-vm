@@ -1,6 +1,7 @@
 export module backend_napi_v8:module_;
 import :agent_handle;
 import :capability;
+import :code_cache;
 import :environment;
 import :lock;
 import :utility;
@@ -15,9 +16,11 @@ export class realm_handle;
 
 struct compile_module_options : js::optional_constructible {
 		using js::optional_constructible::optional_constructible;
+		cached_data_type cached_data;
 		std::optional<js::iv8::source_origin> origin;
 
 		constexpr static auto struct_template = js::struct_template{
+			js::struct_member{util::str<"cachedData">, &compile_module_options::cached_data},
 			js::struct_member{util::str<"origin">, &compile_module_options::origin},
 		};
 };
@@ -57,7 +60,8 @@ export class host_module_handle {
 			agent_handle agent,
 			js::iv8::shared_remote<js::iv8::module_record> module,
 			std::optional<std::u16string> specifier = {},
-			std::vector<js::iv8::module_request> requests = {}
+			std::vector<js::iv8::module_request> requests = {},
+			std::optional<bool> cached_data_rejected = {}
 		);
 		// From a module record transferred out of its agent
 		host_module_handle(agent_handle agent, const realm_scope& lock, v8::Local<js::iv8::module_record> module);
@@ -66,10 +70,12 @@ export class host_module_handle {
 		[[nodiscard]] auto deref_in(const realm_scope& lock) const -> v8::Local<js::iv8::module_record>;
 
 		[[nodiscard]] auto module_record() const -> auto& { return module_; }
+		[[nodiscard]] auto cached_data_rejected() const -> std::optional<bool>;
+		auto create_cached_data(const environment::lock& lock) -> forward_promise_type;
 		auto evaluate(const environment::lock& lock, realm_handle* realm, evaluate_module_options options) -> forward_promise_type;
 		auto link(const environment::lock& lock, realm_handle* realm, module_handle_link_record link_record) -> forward_promise_type;
-		auto requests(const environment::lock& lock) -> std::vector<js::iv8::module_request>;
-		auto specifier(const environment::lock& lock) -> std::optional<std::u16string>;
+		auto requests() -> std::vector<js::iv8::module_request>;
+		auto specifier() -> std::optional<std::u16string>;
 		static auto class_template(const environment::lock& lock) -> js::napi::local_of<class_tag_of<host_module_handle>>;
 		template <class Scheduler>
 		static auto compile(const environment::lock& lock, Scheduler& scheduler, agent_handle agent, js::string_t source_text, compile_module_options options) -> forward_promise_type;
@@ -81,6 +87,7 @@ export class host_module_handle {
 		js::iv8::shared_remote<js::iv8::module_record> module_;
 		std::optional<std::u16string> specifier_;
 		std::vector<js::iv8::module_request> requests_;
+		std::optional<bool> cached_data_rejected_;
 };
 
 // `[ name, module ]`, from `acquireModules()` of a realm or `snapshotModules()` of a snapshot creator

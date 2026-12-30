@@ -1,4 +1,5 @@
 export module backend_napi_v8:script;
+import :code_cache;
 import auto_js;
 import std;
 import util;
@@ -9,9 +10,11 @@ namespace backend_napi_v8 {
 // `Script` constructor & `agent.compileScript` options
 struct compile_script_options : js::optional_constructible {
 		using js::optional_constructible::optional_constructible;
+		cached_data_type cached_data;
 		std::optional<js::iv8::source_origin> origin;
 
 		constexpr static auto struct_template = js::struct_template{
+			js::struct_member{util::str<"cachedData">, &compile_script_options::cached_data},
 			js::struct_member{util::str<"origin">, &compile_script_options::origin},
 		};
 };

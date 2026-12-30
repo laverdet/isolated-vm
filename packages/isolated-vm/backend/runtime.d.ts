@@ -50,6 +50,7 @@ declare module "isolated-vm:runtime" {
 	}
 
 	export interface CompileScriptOptions {
+		cachedData?: Uint8Array | undefined;
 		origin?: SourceOrigin;
 	}
 
@@ -60,6 +61,12 @@ declare module "isolated-vm:runtime" {
 	export class Script {
 		readonly #private;
 		private constructor();
+
+		/** Whether the `cachedData` option was rejected */
+		readonly cachedDataRejected: boolean | undefined;
+
+		/** Produce `cachedData` payload */
+		createCachedData(): Uint8Array<ArrayBuffer>;
 
 		/** Runs the script in the current realm and returns the value of its last statement. */
 		run(): unknown;

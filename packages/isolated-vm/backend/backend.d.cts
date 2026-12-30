@@ -18,11 +18,15 @@ export namespace Compiler {
 		location?: Location;
 	}
 
-	export interface CompileModuleOptions {
+	export interface CachedDataOptions {
+		cachedData?: Uint8Array | undefined;
+	}
+
+	export interface CompileModuleOptions extends CachedDataOptions {
 		origin?: SourceOrigin;
 	}
 
-	export interface CompileScriptOptions {
+	export interface CompileScriptOptions extends CachedDataOptions {
 		origin?: SourceOrigin;
 	}
 }
@@ -147,11 +151,13 @@ export namespace Module {
 }
 
 export class Module {
+	readonly cachedDataRejected: boolean | undefined;
 	readonly requests: readonly Module.Request[];
 	readonly specifier: string | undefined;
 	readonly #private;
 	protected constructor(secret: Secret, ...args: unknown[]);
 	_link(realm: Realm | null, linker: Module.LinkRecord): Promise<void>;
+	createCachedData(): Promise<Uint8Array<ArrayBuffer> | null>;
 	evaluate(realm: Realm | null, options?: Module.EvaluateOptions): Promise<MaybeCompletionOf<true | undefined>>;
 }
 
@@ -203,8 +209,10 @@ export namespace Script {
 }
 
 export class Script {
+	readonly cachedDataRejected: boolean | undefined;
 	readonly #private;
 	protected constructor(secret: Secret, ...args: unknown[]);
+	createCachedData(): Promise<Uint8Array<ArrayBuffer> | null>;
 	run(realm: Realm | null, options?: Script.RunScriptOptions): Promise<MaybeCompletionOf<unknown>>;
 }
 

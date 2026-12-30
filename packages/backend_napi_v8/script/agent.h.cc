@@ -8,8 +8,10 @@ namespace backend_napi_v8 {
 export class agent_script_handle {
 	public:
 		using transfer_type = js::tagged_external<agent_script_handle>;
-		agent_script_handle(js::iv8::isolate_lock_witness lock, v8::Local<js::iv8::script> script);
+		agent_script_handle(js::iv8::isolate_lock_witness lock, v8::Local<js::iv8::script> script, std::optional<bool> cached_data_rejected = {});
 
+		[[nodiscard]] auto cached_data_rejected() const -> std::optional<bool>;
+		[[nodiscard]] auto create_cached_data(const realm_scope& lock) const -> js::forward<v8::Local<v8::Value>>;
 		[[nodiscard]] auto deref_out(js::iv8::isolate_lock_witness lock) const -> v8::Local<js::iv8::script>;
 		[[nodiscard]] auto run(const realm_scope& lock) const -> js::forward<v8::Local<v8::Value>>;
 		auto trace(cppgc::Visitor& visitor) const -> void;
@@ -23,12 +25,15 @@ export class agent_script_handle {
 			return js::class_template{
 				std::type_identity<agent_script_handle>{},
 				js::class_constructor{util::str<"Script">},
+				js::class_getter{util::str<"cachedDataRejected">, std::cw<&agent_script_handle::cached_data_rejected>},
+				js::class_method{util::str<"createCachedData">, std::cw<&agent_script_handle::create_cached_data>},
 				js::class_method{util::str<"run">, std::cw<&agent_script_handle::run>},
 			};
 		}
 
 	private:
 		v8::TracedReference<js::iv8::script> script_;
+		std::optional<bool> cached_data_rejected_;
 };
 
 } // namespace backend_napi_v8

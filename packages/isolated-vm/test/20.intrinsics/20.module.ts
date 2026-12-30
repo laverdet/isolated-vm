@@ -197,3 +197,52 @@ await test("module does not enter another agent", async () => {
 	const error = expectThrow(await check.invoke([ module ]));
 	assert.ok(error instanceof Error);
 });
+
+await test("module cached data", async () => {
+	await using vm = await TestAgent.create();
+	await using other = await TestAgent.create();
+	const source = `
+		import { right } from "right";
+		function greet(name) { return right() + " " + name; }
+		globalThis.result = greet("world");`;
+	const rightSource = 'export function right() { return "hello"; }';
+	const module = expectComplete(await vm.agent.compileModule(source));
+	assert.equal(module.cachedDataRejected, undefined);
+
+	// `greet` is compiled when it is first invoked, so only the cache from after evaluation includes
+	// it. A module can be serialized in any state.
+	const eager = await module.createCachedData();
+	assert.ok(eager instanceof Uint8Array);
+	assert.ok(eager.byteLength > 0);
+	const right = expectComplete(await vm.agent.compileModule(rightSource));
+	await module.link(vm.realm, () => right);
+	assert.equal((await module.createCachedData())?.byteLength, eager.byteLength);
+	await module.evaluate(vm.realm);
+	const cachedData = await module.createCachedData();
+	assert.ok(cachedData instanceof Uint8Array);
+	assert.ok(cachedData.byteLength > eager.byteLength);
+
+	const consumed = expectComplete(await other.agent.compileModule(source, { cachedData }));
+	assert.equal(consumed.cachedDataRejected, false);
+	assert.deepEqual(consumed.requests, [ { specifier: "right", attributes: undefined } ]);
+	const otherRight = expectComplete(await other.agent.compileModule(rightSource));
+	await consumed.link(other.realm, () => otherRight);
+	await consumed.evaluate(other.realm);
+	assert.equal(await other.copy("result"), "hello world");
+
+	const mismatched = expectComplete(await other.agent.compileModule("export {};", { cachedData }));
+	assert.equal(mismatched.cachedDataRejected, true);
+});
+
+await test("module cached data from unusual modules", async () => {
+	await using vm = await TestAgent.create();
+	// Evaluation threw
+	const errored = expectComplete(await vm.agent.compileModule("function fail() { throw new Error('wow'); } fail();"));
+	await errored.link(vm.realm, () => undefined);
+	expectThrow(await errored.evaluate(vm.realm));
+	assert.ok(await errored.createCachedData() instanceof Uint8Array);
+	// Synthetic modules have no code
+	const runtime = await vm.agent.instantiateRuntime();
+	assert.ok(runtime !== null);
+	await assert.rejects(async () => runtime.createCachedData(), TypeError);
+});
