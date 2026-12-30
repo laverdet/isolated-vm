@@ -433,11 +433,10 @@ jobs:
         id: musl
         run: |
           set -ux
-          echo https://dl-cdn.alpinelinux.org/alpine/edge/community/ >> /etc/apk/repositories
-          echo https://dl-cdn.alpinelinux.org/alpine/edge/testing/ >> /etc/apk/repositories
+          echo "@node24 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/" >> /etc/apk/repositories
           case "$NODE_VERSION" in
-            26) echo "package=nodejs-current" >> "$GITHUB_OUTPUT" ;;
-            24) echo "package=nodejs" >> "$GITHUB_OUTPUT" ;;
+            26) echo "package=nodejs" >> "$GITHUB_OUTPUT" ;;
+            24) echo "package=nodejs@node24" >> "$GITHUB_OUTPUT" ;;
             *)
               echo "Unknown node version: $NODE_VERSION" 1>&2
               exit 1
