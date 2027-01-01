@@ -78,8 +78,8 @@ class BytesSegment implements BlobSegment {
 }
 
 // Private state accessors, assigned from within the class body
-let getBlobInternal: (blob: Blob) => BlobInternal;
-let isBlob: (value: unknown) => value is Blob;
+/** @internal */ export let getBlobInternal: (blob: Blob) => BlobInternal;
+/** @internal */ export let isBlob: (value: unknown) => value is Blob;
 
 function isArrayBuffer(value: unknown): value is ArrayBuffer {
 	try {
@@ -218,6 +218,15 @@ export function createBlobInternal(parts: readonly unknown[], options: Required<
 		}
 	}
 	return { segments, size, type: options.type };
+}
+
+/**
+ * Makes the state of a blob over `bytes`, which are not copied and must not change afterwards.
+ * @internal
+ */
+export function createBlobInternalFromBytes(bytes: Uint8Array, type: string): BlobInternal {
+	const size = TypedArrayByteLength(bytes);
+	return { segments: size === 0 ? [] : [ new BytesSegment(bytes) ], size, type: normalizeType(type) };
 }
 
 /** Every byte of a blob. */
