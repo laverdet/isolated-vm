@@ -7,6 +7,8 @@ declare global {
 	}
 }
 
+export const Error: ErrorConstructor = globalThis.Error;
+export const ErrorPrototype: Error = Error.prototype;
 export const ErrorCaptureStackTrace: typeof Error.captureStackTrace = Error.captureStackTrace;
 export const ErrorIsError: typeof Error.isError = Error.isError;
 export const RangeError: RangeErrorConstructor = globalThis.RangeError;
