@@ -1,5 +1,7 @@
 // https://webidl.spec.whatwg.org/#js-type-mapping
-import { MathTrunc, NumberIsFinite, Number_MAX_SAFE_INTEGER, TypeError } from "@isolated-vm/intrinsics";
+import { FunctionCall, MathTrunc, NumberIsFinite, Number_MAX_SAFE_INTEGER, RegExpExec, SymbolIterator, TypeError } from "@isolated-vm/intrinsics";
+
+const kNotByteString = /[^\x00-\xff]/;
 
 /** @internal */
 export type Dictionary = Record<string, unknown>;
@@ -38,6 +40,29 @@ export function assertCallbackFunction(value: unknown): asserts value is Callbac
 	if (value !== undefined && typeof value !== "function") {
 		throw new TypeError("Provided value is not a function");
 	}
+}
+
+// https://webidl.spec.whatwg.org/#es-ByteString
+/** `ByteString`: a string of code units which are all at most 0xff, or a TypeError. */
+/** @internal */
+export function coerceByteString(value: unknown): string {
+	// eslint-disable-next-line @typescript-eslint/restrict-template-expressions
+	const string = `${value}`;
+	// v8 answers this without a scan for a string which is one-byte internally
+	if (RegExpExec(kNotByteString, string) !== null) {
+		throw new TypeError("Provided value is not a valid 'ByteString'");
+	}
+	return string;
+}
+
+// https://webidl.spec.whatwg.org/#create-sequence-from-iterable
+/**
+ * `sequence<T>`: iterates `value` through `method`, which the caller already read from it to pick
+ * this member of a union. `Symbol.iterator` must not be read a second time.
+ */
+/** @internal */
+export function iterableFromMethod(value: object, method: unknown): Iterable<unknown> {
+	return { [SymbolIterator]: () => FunctionCall(method as (this: object) => Iterator<unknown>, value) };
 }
 
 // https://webidl.spec.whatwg.org/#abstract-opdef-converttoint

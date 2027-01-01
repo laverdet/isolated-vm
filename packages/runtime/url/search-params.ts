@@ -4,7 +4,7 @@
 // https://url.spec.whatwg.org/#interface-urlsearchparams
 import { ArrayPush, ArraySort, FunctionCall, ObjectEntries, ReflectDeleteProperty, StringCharCodeAt, StringSlice, StringToWellFormed, SymbolIterator, SymbolToStringTag, TypeError, Uint8Array, WeakRef, WeakRefDeref } from "@isolated-vm/intrinsics";
 import { mappedComparator, primitiveComparator } from "@isolated-vm/runtime/utility/comparator";
-import { InternalParameter, defineInterface, requireArguments } from "@isolated-vm/runtime/webidl";
+import { InternalParameter, defineInterface, iterableFromMethod, requireArguments } from "@isolated-vm/runtime/webidl";
 import { StringReader, StringWriter } from "isolated-vm:runtime";
 import { inFormUrlencodedPercentEncodeSet, percentEncode } from "./percent-encode.js";
 
@@ -150,7 +150,8 @@ function serializeFormUrlencoded(list: readonly string[]): string {
 function parseInit(init: unknown): string[] {
 	if ((typeof init === "object" && init !== null) || typeof init === "function") {
 		const list: string[] = [];
-		if ((init as Record<symbol, unknown>)[SymbolIterator] == null) {
+		const method = (init as Record<symbol, unknown>)[SymbolIterator];
+		if (method == null) {
 			// `{ param: 'value', ... }`
 			const entries = ObjectEntries(init as Record<string, unknown>);
 			for (let ii = 0; ii < entries.length; ++ii) {
@@ -171,7 +172,7 @@ function parseInit(init: unknown): string[] {
 			}
 		} else {
 			// `[ [ 'param', 'value' ], ... }`
-			for (const pair of init as Iterable<unknown>) {
+			for (const pair of iterableFromMethod(init, method)) {
 				if ((typeof pair !== "object" || pair === null) && typeof pair !== "function") {
 					throw new TypeError("Provided value is not of type 'object'");
 				}
@@ -179,12 +180,11 @@ function parseInit(init: unknown): string[] {
 				let name = "";
 				let value = "";
 				for (const item of pair as Iterable<unknown>) {
-					if (count === 0) {
-						name = StringToWellFormed(`${item}`);
-					} else if (count === 1) {
-						value = StringToWellFormed(`${item}`);
+					switch (count++) {
+						case 0: name = StringToWellFormed(`${item}`); break;
+						case 1: value = StringToWellFormed(`${item}`); break;
+						default: throw new TypeError("Each query pair must be an iterable [name, value] tuple");
 					}
-					++count;
 				}
 				if (count !== 2) {
 					throw new TypeError("Each query pair must be an iterable [name, value] tuple");

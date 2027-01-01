@@ -4,7 +4,6 @@ import js from "@eslint/js";
 import stylisticPlugin from "@stylistic/eslint-plugin";
 import typeScriptPlugin from "@typescript-eslint/eslint-plugin";
 import typeScriptParser from "@typescript-eslint/parser";
-// @ts-expect-error
 import importPlugin from "eslint-plugin-import";
 
 // @ts-expect-error
@@ -157,10 +156,11 @@ const formattingRules = {
 	"@stylistic/computed-property-spacing": "warn",
 	"@stylistic/dot-location": [ "warn", "property" ],
 	"@stylistic/eol-last": "warn",
-	"@stylistic/func-call-spacing": "warn",
+	"@stylistic/function-call-spacing": "warn",
 	"@stylistic/generator-star-spacing": [ "warn", { anonymous: "neither", before: true, after: false } ],
 	"@stylistic/indent": [ "warn", "tab", {
 		SwitchCase: 1,
+		assignmentOperator: "off",
 		flatTernaryExpressions: true,
 		ignoredNodes: [
 			"CallExpression[typeParameters]",
@@ -206,7 +206,7 @@ const formattingRules = {
 	} ],
 	"@stylistic/padding-line-between-statements": "warn",
 	"@stylistic/quote-props": [ "warn", "as-needed" ],
-	"@stylistic/quotes": [ "warn", "double", { avoidEscape: true } ],
+	"@stylistic/quotes": [ "warn", "double", { avoidEscape: true, allowTemplateLiterals: "avoidEscape" } ],
 	"@stylistic/rest-spread-spacing": [ "warn", "never" ],
 	"@stylistic/semi": [ "warn", "always" ],
 	"@stylistic/semi-spacing": "warn",

@@ -37,6 +37,7 @@ export const StringPadStart: UnboundOf<string, "padStart"> = makeFreeFunction(St
 export const StringRepeat: UnboundOf<string, "repeat"> = makeFreeFunction(StringPrototype.repeat);
 export const StringSlice: UnboundOf<string, "slice"> = makeFreeFunction(StringPrototype.slice);
 export const StringStartsWith: UnboundOf<string, "startsWith"> = makeFreeFunction(StringPrototype.startsWith);
+export const StringToLowerCase: UnboundOf<string, "toLowerCase"> = makeFreeFunction(StringPrototype.toLowerCase);
 export const StringToWellFormed: UnboundOf<string, "toWellFormed"> = makeFreeFunction(StringPrototype.toWellFormed);
 export const StringValueOf: UnboundOf<string, "valueOf"> = makeFreeFunction(StringPrototype.valueOf);
 
