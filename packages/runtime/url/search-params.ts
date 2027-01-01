@@ -2,10 +2,10 @@
 /* eslint-disable @typescript-eslint/restrict-template-expressions */
 /* eslint-disable @typescript-eslint/prefer-for-of */
 // https://url.spec.whatwg.org/#interface-urlsearchparams
-import { ArrayPush, ArraySort, FunctionCall, ObjectEntries, ReflectDeleteProperty, StringCharCodeAt, StringSlice, StringToWellFormed, SymbolIterator, SymbolToStringTag, TypeError, Uint8Array, WeakRef, WeakRefDeref } from "@isolated-vm/intrinsics";
+import { ArrayPush, ArraySort, FunctionCall, ObjectEntries, ReflectDeleteProperty, StringCharCodeAt, StringSlice, StringToWellFormed, SymbolIterator, SymbolToStringTag, TypeError, Uint8Array } from "@isolated-vm/intrinsics";
+import { utf8DecodeWithoutBOM, utf8Encode } from "@isolated-vm/runtime/encoding/utf8";
 import { mappedComparator, primitiveComparator } from "@isolated-vm/runtime/utility/comparator";
 import { InternalParameter, defineInterface, iterableFromMethod, requireArguments } from "@isolated-vm/runtime/webidl";
-import { StringReader, StringWriter } from "isolated-vm:runtime";
 import { inFormUrlencodedPercentEncodeSet, percentEncode } from "./percent-encode.js";
 
 const kSpace = 0x20;
@@ -40,23 +40,6 @@ interface URLSearchParamsIteratorInternal<Type> {
 	index: number;
 }
 
-/** Returns a function which returns the result of `make`, held weakly between calls */
-function makeWeakSingleton<Type extends WeakKey>(make: () => Type): () => Type {
-	let ref: WeakRef<Type> | undefined;
-	return () => {
-		let value = ref && WeakRefDeref(ref);
-		if (value === undefined) {
-			value = make();
-			ref = new WeakRef(value);
-		}
-		return value;
-	};
-}
-
-// Percent-decoded bytes are UTF-8. Held weakly for snapshots, because they are host objects.
-const utf8Reader = makeWeakSingleton(() => new StringReader("utf-8", false, true));
-const utf8Writer = makeWeakSingleton(() => new StringWriter());
-
 function hexDigitValue(code: number): number {
 	if (code >= 0x30 && code <= 0x39) {
 		return code - 0x30;
@@ -87,7 +70,7 @@ function decodeFormUrlencoded(input: string): string {
 		return input;
 	}
 	// The UTF-8 encoding of the input is decoded in place, since decoding never grows it
-	const bytes = utf8Writer().write(input, true).destination;
+	const bytes = utf8Encode(input);
 	const decoded = new Uint8Array(bytes.length);
 	let length = 0;
 	for (let jj = 0; jj < bytes.length; ++jj) {
@@ -107,7 +90,7 @@ function decodeFormUrlencoded(input: string): string {
 			decoded[length++] = byte;
 		}
 	}
-	return utf8Reader().read(new Uint8Array(decoded.buffer, 0, length), true) ?? "";
+	return utf8DecodeWithoutBOM(new Uint8Array(decoded.buffer, 0, length));
 }
 
 // https://url.spec.whatwg.org/#concept-urlencoded-parser

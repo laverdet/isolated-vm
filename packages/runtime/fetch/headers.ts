@@ -3,11 +3,10 @@
 import { ArrayPush, ArraySort, FunctionCall, Map, MapDelete, MapGet, MapSet, ReflectDeleteProperty, ReflectGetOwnPropertyDescriptor, ReflectOwnKeys, StringCharCodeAt, StringSlice, StringToLowerCase, SymbolIterator, SymbolToStringTag, TypeError } from "@isolated-vm/intrinsics";
 import { mappedComparator, primitiveComparator } from "@isolated-vm/runtime/utility/comparator";
 import { InternalParameter, coerceByteString, defineInterface, iterableFromMethod, requireArguments } from "@isolated-vm/runtime/webidl";
+import { isHttpTokenCode, isHttpWhitespace } from "./http.js";
 
-const kTab = 0x09;
 const kLineFeed = 0x0a;
 const kCarriageReturn = 0x0d;
-const kSpace = 0x20;
 
 const kSetCookie = "set-cookie";
 
@@ -43,27 +42,6 @@ interface HeadersIteratorInternal<Type> {
 	index: number;
 }
 
-// https://httpwg.org/specs/rfc9110.html#tokens
-function isTokenCode(code: number): boolean {
-	return (
-		// "^", "_", "`", and lowercase letters
-		(code >= 0x5e && code <= 0x7a) ||
-		// Uppercase letters
-		(code >= 0x41 && code <= 0x5a) ||
-		// Digits
-		(code >= 0x30 && code <= 0x39) ||
-		// "!" through ".", except `"`, "(", ")", ","
-		(code >= 0x21 && code <= 0x2e && code !== 0x22 && code !== 0x28 && code !== 0x29 && code !== 0x2c) ||
-		// "|", "~"
-		code === 0x7c || code === 0x7e
-	);
-}
-
-// https://fetch.spec.whatwg.org/#http-whitespace
-function isHttpWhitespace(code: number): boolean {
-	return code === kSpace || code === kTab || code === kLineFeed || code === kCarriageReturn;
-}
-
 /** Validates a header name, and returns its key. */
 // https://fetch.spec.whatwg.org/#header-name
 function parseHeaderName(name: string): string {
@@ -71,7 +49,7 @@ function parseHeaderName(name: string): string {
 		throw new TypeError("Invalid header name");
 	}
 	for (let ii = 0; ii < name.length; ++ii) {
-		if (!isTokenCode(StringCharCodeAt(name, ii))) {
+		if (!isHttpTokenCode(StringCharCodeAt(name, ii))) {
 			throw new TypeError("Invalid header name");
 		}
 	}

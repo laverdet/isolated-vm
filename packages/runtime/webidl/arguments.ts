@@ -1,5 +1,5 @@
 // https://webidl.spec.whatwg.org/#js-type-mapping
-import { FunctionCall, MathTrunc, NumberIsFinite, Number_MAX_SAFE_INTEGER, RegExpExec, SymbolIterator, TypeError } from "@isolated-vm/intrinsics";
+import { FunctionCall, MathFloor, MathMax, MathMin, MathTrunc, NumberIsFinite, NumberIsNaN, Number_MAX_SAFE_INTEGER, RegExpExec, SymbolIterator, TypeError } from "@isolated-vm/intrinsics";
 
 const kNotByteString = /[^\x00-\xff]/;
 
@@ -71,6 +71,46 @@ export function iterableFromMethod(value: object, method: unknown): Iterable<unk
 export function coerceLong(value: unknown): number {
 	// `ToInt32`, after a `ToNumber` which rejects BigInt and Symbol where `Number()` would not
 	return (value as number) | 0;
+}
+
+// https://webidl.spec.whatwg.org/#abstract-opdef-converttoint
+/** `long long`: `NaN` and infinities are 0, and everything else truncates and wraps into `[-2^63, 2^63 - 1]`. */
+/** @internal */
+export function coerceLongLong(value: unknown): number {
+	// `Math.trunc` applies `ToNumber`, which rejects BigInt and Symbol where `Number()` would not
+	const number = MathTrunc(value as number);
+	if (!NumberIsFinite(number)) {
+		return 0;
+	}
+	const wrapped = number % (2 ** 64);
+	if (wrapped >= 2 ** 63) {
+		return wrapped - (2 ** 64);
+	} else if (wrapped < -(2 ** 63)) {
+		return wrapped + (2 ** 64);
+	} else {
+		return wrapped || 0;
+	}
+}
+
+// https://webidl.spec.whatwg.org/#abstract-opdef-converttoint
+/**
+ * `[Clamp] long long`: `NaN` is 0, and everything else clamps to `[-2^53 + 1, 2^53 - 1]` and rounds
+ * to the nearest integer, or the even one when halfway.
+ */
+/** @internal */
+export function coerceClampLongLong(value: unknown): number {
+	// `Math.max` applies `ToNumber`, which rejects BigInt and Symbol where `Number()` would not
+	const number = MathMin(MathMax(value as number, -Number_MAX_SAFE_INTEGER), Number_MAX_SAFE_INTEGER);
+	if (NumberIsNaN(number)) {
+		return 0;
+	}
+	const floor = MathFloor(number);
+	const fraction = number - floor;
+	if (fraction < 0.5 || (fraction === 0.5 && floor % 2 === 0)) {
+		return floor || 0;
+	} else {
+		return floor + 1 || 0;
+	}
 }
 
 // https://webidl.spec.whatwg.org/#abstract-opdef-converttoint

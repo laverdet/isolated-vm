@@ -1,3 +1,4 @@
 // https://webidl.spec.whatwg.org/
-export { type CallbackFunction, type Dictionary, assertCallbackFunction, assertDictionary, assertObject, coerceByteString, coerceEnforceRangeUnsignedLongLong, coerceLong, iterableFromMethod, requireArguments } from "./webidl/arguments.js";
+export type { CallbackFunction, Dictionary } from "./webidl/arguments.js";
+export { assertCallbackFunction, assertDictionary, assertObject, coerceByteString, coerceClampLongLong, coerceEnforceRangeUnsignedLongLong, coerceLong, coerceLongLong, iterableFromMethod, requireArguments } from "./webidl/arguments.js";
 export { InternalParameter, defineConstants, defineInterface, defineInternal, exposeInterface, exposeNamespace } from "./webidl/interface.js";
