@@ -27,6 +27,7 @@ class agent_host_of;
 export struct behavior_params {
 		using fatal_error_callback_type = std::move_only_function<auto(const fatal_error&) noexcept -> void>;
 
+		std::optional<std::u8string> name;
 		isolated::memory_policy::covariant memory_policy;
 		clock::any_clock clock;
 		std::optional<double> random_seed;
@@ -54,7 +55,7 @@ export struct agent_cpu_time {
 // Manages storage which must outlive the `agent_host`
 export class agent_storage {
 	public:
-		explicit agent_storage(isolated::cluster& cluster);
+		agent_storage(isolated::cluster& cluster, const util::thread::name_hint& thread_name);
 		[[nodiscard]] auto cpu_time() const -> auto& { return cpu_time_; }
 		auto cluster() -> isolated::cluster& { return cluster_; }
 		auto foreground_runner() -> platform::foreground_runner& { return foreground_runner_; }

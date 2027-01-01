@@ -61,6 +61,7 @@ export namespace Agent {
 	export interface CreateOptions {
 		clock?: CreateOptions.Clock | undefined;
 		memoryLimitBytes?: number | undefined;
+		name?: string | undefined;
 		onCatastrophicError?: ((message: string) => void) | undefined;
 		randomSeed?: number | undefined;
 		snapshot?: SnapshotOptions | undefined;

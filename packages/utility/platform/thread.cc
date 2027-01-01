@@ -1,5 +1,7 @@
 module;
-#ifndef _WIN32
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <limits.h>
 #include <pthread.h>
 #include <unistd.h>
@@ -92,5 +94,19 @@ auto thread::join() -> void {
 }
 
 #endif
+
+auto thread::set_current_name(const name_hint& name) noexcept -> void {
+#if defined(_WIN32)
+	// nb: UTF-16 never needs more code units than UTF-8
+	auto wide = std::array<wchar_t, name_hint::max_size + 1>{};
+	if (MultiByteToWideChar(CP_UTF8, 0, name.c_str(), -1, wide.data(), static_cast<int>(wide.size())) != 0) {
+		SetThreadDescription(GetCurrentThread(), wide.data());
+	}
+#elif defined(__APPLE__)
+	pthread_setname_np(name.c_str());
+#else
+	pthread_setname_np(pthread_self(), name.c_str());
+#endif
+}
 
 } // namespace util

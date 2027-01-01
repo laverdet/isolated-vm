@@ -32,9 +32,10 @@ class foreground_scheduler : public scheduler_of<Queue, foreground_storage<Queue
 		friend scheduler_type;
 
 	public:
-		foreground_scheduler(thread_cache& cache, util::cpu_time_accumulator& cpu_time) :
+		foreground_scheduler(thread_cache& cache, util::cpu_time_accumulator& cpu_time, const util::thread::name_hint& thread_name) :
 				scheduler_type{cache},
-				cpu_time_{cpu_time} {}
+				cpu_time_{cpu_time},
+				thread_name_{thread_name} {}
 		foreground_scheduler(const foreground_scheduler&) = delete;
 		~foreground_scheduler();
 		auto operator=(const foreground_scheduler&) -> foreground_scheduler& = delete;
@@ -47,12 +48,14 @@ class foreground_scheduler : public scheduler_of<Queue, foreground_storage<Queue
 		auto suspend(std::invocable auto operation) -> decltype(auto);
 
 	private:
+		[[nodiscard]] auto thread_name() const -> const util::thread::name_hint& { return thread_name_; }
 		static auto activate(storage_type& storage) -> bool;
 		auto spawn(storage_type& storage) -> void;
 		auto run(auto& lock, runner_thread& thread, util::inplace_stop_token stop_token) -> void;
 
 		std::reference_wrapper<util::cpu_time_accumulator> cpu_time_;
 		util::inplace_stop_token executor_stop_token_;
+		util::thread::name_hint thread_name_;
 };
 
 // ---

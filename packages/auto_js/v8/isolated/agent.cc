@@ -16,11 +16,11 @@ agent_collected_handle_lock::agent_collected_handle_lock(isolate_lock_witness lo
 		collected_handle_lock{agent.make_collected_handle_lock(lock)} {}
 
 // `agent_storage`
-agent_storage::agent_storage(isolated::cluster& cluster) :
+agent_storage::agent_storage(isolated::cluster& cluster, const util::thread::name_hint& thread_name) :
 		cluster_{cluster},
 		isolate_group_{v8::IsolateGroup::Create()},
 		cpu_time_{std::make_shared<agent_cpu_time>()},
-		foreground_runner_{cluster.foreground_thread_cache(), cpu_time_->foreground} {}
+		foreground_runner_{cluster.foreground_thread_cache(), cpu_time_->foreground, thread_name} {}
 
 // NOLINTNEXTLINE(performance-unnecessary-value-param)
 auto agent_storage::release(std::shared_ptr<agent_storage> storage) -> void {

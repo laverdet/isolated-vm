@@ -12,11 +12,43 @@ auto check_system_error(int error) -> void {
 	}
 }
 
-// Subset of `std::thread` which accepts a stack size hint.
+// Subset of `std::thread` which accepts a stack size hint and a name hint.
 export class thread {
 	public:
 		using id = std::thread::id;
 		using native_handle_type = std::thread::native_handle_type;
+
+		// Name shown in debuggers & profilers. A UTF-8 name longer than the platform supports is
+		// truncated: 15 bytes on Linux, 63 bytes elsewhere.
+		class name_hint {
+			public:
+#ifdef __linux__
+				constexpr static auto max_size = 15UZ;
+#else
+				constexpr static auto max_size = 63UZ;
+#endif
+
+				constexpr explicit name_hint(std::string_view name) noexcept {
+					auto size = std::min(name.size(), max_size);
+					if (size < name.size()) {
+						// Don't split a code point
+						// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+						while (size > 0 && (static_cast<unsigned char>(name[ size ]) & 0xc0) == 0x80) {
+							--size;
+						}
+					}
+					std::ranges::copy(name.substr(0, size), name_.begin());
+				}
+
+				// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+				explicit name_hint(std::u8string_view name) noexcept : name_hint{std::string_view{reinterpret_cast<const char*>(name.data()), name.size()}} {}
+
+				[[nodiscard]] constexpr auto operator==(const name_hint&) const -> bool = default;
+				[[nodiscard]] constexpr auto c_str() const noexcept -> const char* { return name_.data(); }
+
+			private:
+				std::array<char, max_size + 1> name_{};
+		};
 
 		struct stack_size_hint {
 				constexpr explicit stack_size_hint(std::size_t size) noexcept : size{size} {}
@@ -31,14 +63,20 @@ export class thread {
 		auto operator=(thread&& other) noexcept -> thread&;
 
 		template <class Function>
-		explicit thread(stack_size_hint hint, Function&& function);
+		explicit thread(stack_size_hint hint, name_hint name, Function&& function);
 
 		[[nodiscard]] auto get_id() const noexcept -> id;
 		[[nodiscard]] auto joinable() const noexcept -> bool;
 		[[nodiscard]] auto native_handle() -> native_handle_type;
 		auto join() -> void;
 
+		// Rename the calling thread. It's a hint, failure is ignored.
+		static auto set_current_name(const name_hint& name) noexcept -> void;
+
 	private:
+		template <class Function>
+		explicit thread(stack_size_hint hint, Function&& function);
+
 #ifdef _WIN32
 		std::thread thread_;
 #else
@@ -51,6 +89,16 @@ export class thread {
 };
 
 // ---
+
+template <class Function>
+thread::thread(stack_size_hint hint, name_hint name, Function&& function) :
+		thread{
+			hint,
+			[ name, function = std::forward<Function>(function) ] mutable -> void {
+				set_current_name(name);
+				std::move(function)();
+			},
+		} {}
 
 #ifdef _WIN32
 template <class Function>

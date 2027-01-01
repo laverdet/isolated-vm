@@ -50,7 +50,7 @@ auto scheduler_of<Queue, Storage>::join() -> void {
 
 template <class Queue, class Storage>
 auto scheduler_of<Queue, Storage>::request_thread(this auto& self, Storage& storage, thread_cache::request_kind kind) -> std::thread::id {
-	auto thread = self.cache().request(kind, [ &self ](runner_thread& thread) -> void {
+	auto thread = self.cache().request(kind, self.thread_name(), [ &self ](runner_thread& thread) -> void {
 		auto lock = self.storage().write_waitable(has_tasks);
 		self.run(lock, thread, self.termination_stop_token());
 		--lock->threads;

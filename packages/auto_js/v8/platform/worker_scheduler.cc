@@ -28,6 +28,8 @@ class worker_scheduler : public scheduler_of<Queue, worker_storage<Queue>> {
 		[[nodiscard]] auto thread_count() const -> unsigned { return this->cache().concurrency(); }
 
 	private:
+		constexpr static auto thread_name() -> util::thread::name_hint { return util::thread::name_hint{"v8: background"}; }
+
 		auto run(auto& lock, runner_thread& thread, util::inplace_stop_token stop_token) -> void;
 };
 

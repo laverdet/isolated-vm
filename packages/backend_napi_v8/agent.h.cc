@@ -101,6 +101,7 @@ struct agent_handle_value::create_options {
 
 		std::optional<clock_type> clock;
 		std::optional<double> memory_limit_bytes;
+		std::optional<std::u8string> name;
 		std::optional<forward_callback_type> on_catastrophic_error;
 		std::optional<double> random_seed;
 		std::optional<snapshot_options> snapshot;
@@ -108,6 +109,7 @@ struct agent_handle_value::create_options {
 		constexpr static auto struct_template = js::struct_template{
 			js::struct_member{util::str<"clock">, &create_options::clock},
 			js::struct_member{util::str<"memoryLimitBytes">, &create_options::memory_limit_bytes},
+			js::struct_member{util::str<"name">, &create_options::name},
 			js::struct_member{util::str<"onCatastrophicError">, &create_options::on_catastrophic_error},
 			js::struct_member{util::str<"randomSeed">, &create_options::random_seed},
 			js::struct_member{util::str<"snapshot">, &create_options::snapshot},

@@ -35,8 +35,9 @@ export class thread_suspension : util::non_moveable {
 export class runner_thread : util::non_moveable {
 	public:
 		using job_type = std::move_only_function<auto(runner_thread&)->void>;
+		using name_type = util::thread::name_hint;
 
-		explicit runner_thread(thread_cache& cache);
+		runner_thread(thread_cache& cache, const name_type& name);
 		~runner_thread();
 
 		[[nodiscard]] auto id() const -> std::thread::id { return thread_.get_id(); }
@@ -46,8 +47,8 @@ export class runner_thread : util::non_moveable {
 	private:
 		friend thread_cache;
 		friend thread_suspension;
-		auto assign(job_type work) -> void;
-		auto run() -> void;
+		auto assign(const name_type& name, job_type work) -> void;
+		auto run(name_type current_name) -> void;
 
 		using intrusive_safe_mode = boost::intrusive::link_mode<boost::intrusive::safe_link>;
 		using intrusive_list_hook = boost::intrusive::slist_member_hook<intrusive_safe_mode>;
@@ -57,6 +58,7 @@ export class runner_thread : util::non_moveable {
 		std::reference_wrapper<thread_cache> cache_;
 		std::binary_semaphore semaphore_{0};
 		std::atomic<bool> pending_;
+		name_type name_;
 		job_type work_;
 		util::thread thread_;
 
@@ -76,7 +78,7 @@ export class thread_cache : util::non_moveable {
 		~thread_cache();
 
 		[[nodiscard]] auto concurrency() const -> unsigned { return concurrency_; }
-		auto request(request_kind kind, runner_thread::job_type work) -> std::thread::id;
+		auto request(request_kind kind, const runner_thread::name_type& name, runner_thread::job_type work) -> std::thread::id;
 
 	private:
 		friend runner_thread;

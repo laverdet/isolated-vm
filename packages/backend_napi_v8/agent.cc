@@ -99,6 +99,7 @@ auto agent_handle_value::create(const environment::lock& lock, std::optional<cre
 	cluster.make_agent(
 		std::in_place_type<agent_environment>,
 		{
+			.name = std::move(options.name),
 			.memory_policy = memory_policy_(),
 			.clock = clock_(),
 			.random_seed = options.random_seed,

@@ -47,7 +47,7 @@ export class cluster : util::non_moveable {
 				// Storage released on its own foreground thread, which can't join itself
 				std::vector<std::shared_ptr<agent_storage>> orphans;
 		};
-		auto acquire_agent_storage() -> std::shared_ptr<agent_storage>;
+		auto acquire_agent_storage(const util::thread::name_hint& thread_name) -> std::shared_ptr<agent_storage>;
 
 		// Order matters
 		platform::platform_handle platform_;
@@ -58,7 +58,7 @@ export class cluster : util::non_moveable {
 
 template <class Environment>
 auto cluster::make_agent(std::in_place_type_t<Environment> /*environment*/, behavior_params params, auto callback) -> void {
-	auto storage = acquire_agent_storage();
+	auto storage = acquire_agent_storage(util::thread::name_hint{u8"v8: " + params.name.value_or(u8"foreground")});
 	auto& runner = storage->foreground_runner();
 	runner.schedule_client_task(
 		[](
@@ -88,6 +88,7 @@ auto cluster::make_snapshot_agent(
 ) -> void {
 	foreground_thread_cache().request(
 		platform::thread_cache::request_kind::hard,
+		util::thread::name_hint{"v8: snapshot"},
 		[ references = std::move(references),
 			cold = std::move(cold),
 			callback = std::move(callback) ](

@@ -74,7 +74,8 @@ export class foreground_runner : public foreground_runner_for_each_priority {
 		using scheduler_type = foreground_scheduler<foreground_task_queue>;
 
 	public:
-		foreground_runner(thread_cache& cache, util::cpu_time_accumulator& cpu_time) : scheduler_{cache, cpu_time} {}
+		foreground_runner(thread_cache& cache, util::cpu_time_accumulator& cpu_time, const util::thread::name_hint& thread_name) :
+				scheduler_{cache, cpu_time, thread_name} {}
 		auto scheduler() -> scheduler_type& { return scheduler_; }
 
 		// schedule non-nestable with `kUserVisible` priority

@@ -30,8 +30,8 @@ cluster::~cluster() {
 	lock.wait();
 }
 
-auto cluster::acquire_agent_storage() -> std::shared_ptr<agent_storage> {
-	auto storage = std::make_shared<agent_storage>(*this);
+auto cluster::acquire_agent_storage(const util::thread::name_hint& thread_name) -> std::shared_ptr<agent_storage> {
+	auto storage = std::make_shared<agent_storage>(*this, thread_name);
 	registry_.write()->agents.push_back(*storage);
 	return storage;
 }

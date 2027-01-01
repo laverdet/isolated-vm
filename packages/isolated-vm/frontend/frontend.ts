@@ -112,6 +112,11 @@ export namespace Agent {
 		memoryLimitBytes?: number | undefined;
 
 		/**
+		 * Names the agent's thread as `v8: ${name}` for debuggers and profilers.
+		 */
+		name?: string | undefined;
+
+		/**
 		 * Called when v8 has lost control of the agent and nothing in it can be recovered. Log the
 		 * message, stop taking requests, and exit the process.
 		 */
