@@ -11,6 +11,7 @@ export import :value.tag;
 
 namespace js {
 
+#if V8_EMBEDDED
 // `v8::HeapStatistics` as a plain object, in the shape of nodejs' `v8.getHeapStatistics()`
 template <>
 struct struct_properties<v8::HeapStatistics> {
@@ -31,5 +32,6 @@ struct struct_properties<v8::HeapStatistics> {
 			js::struct_accessor{util::str<"usedHeapSize">, util::cast_projection<double>(&heap_statistics::used_heap_size)},
 		};
 };
+#endif
 
 } // namespace js

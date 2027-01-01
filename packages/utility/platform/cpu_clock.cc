@@ -1,8 +1,6 @@
 module;
 #include <cassert>
 #ifdef _WIN32
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #elifdef __APPLE__
 #include <mach/mach.h>

@@ -69,7 +69,7 @@ class any_control::of<void> : public any_control {
 			return result;
 		}
 
-		constexpr static auto destroy(storage_type& storage) noexcept -> void {}
+		constexpr static auto destroy(storage_type& /*storage*/) noexcept -> void {}
 };
 
 // Constexpr trivially copyable small `any`
@@ -93,7 +93,7 @@ class any_control::of<Type> : public any_control {
 	private:
 		constexpr static auto copy(const storage_type& storage) -> storage_type { return storage; }
 		constexpr static auto move(storage_type& storage) noexcept -> storage_type { return storage; }
-		constexpr static auto destroy(storage_type& storage) noexcept -> void {}
+		constexpr static auto destroy(storage_type& /*storage*/) noexcept -> void {}
 };
 
 // Small `any` (non-trivial, non-constexpr)

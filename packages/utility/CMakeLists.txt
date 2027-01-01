@@ -2,6 +2,9 @@ add_library(utility_js OBJECT)
 find_package(Boost 1.83 REQUIRED)
 target_compile_features(utility_js PUBLIC cxx_std_23)
 target_link_libraries(utility_js PRIVATE Boost::boost)
+if(WIN32)
+	target_compile_definitions(utility_js PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
 
 # Setup `#include "auto_js/[..]"`
 target_include_directories(utility_js PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

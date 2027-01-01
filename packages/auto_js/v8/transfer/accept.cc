@@ -1,5 +1,6 @@
-module v8_js;
+module;
 #include <v8_js/version.h>
+module v8_js;
 import auto_js;
 import std;
 import v8;
