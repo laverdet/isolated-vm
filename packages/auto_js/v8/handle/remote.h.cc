@@ -112,6 +112,11 @@ auto make_unique_remote(const remote_handle_lock& lock, v8::Local<Type> local) -
 	return remote<Type>::make(lock, local);
 }
 
+// Callable which derefs any pointer to `remote<T>`, for range transforms
+export auto make_deref(isolate_lock_witness lock) {
+	return [ lock ](const auto& remote) -> auto { return remote->deref(lock); };
+}
+
 // ---
 
 // `remote_handle::expire`

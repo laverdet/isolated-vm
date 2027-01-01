@@ -61,6 +61,7 @@ struct snapshot_blob::recorded_modules {
 
 		std::vector<entrypoint> entrypoints;
 		std::vector<capability> capabilities;
+		std::vector<v8::Local<module_record>> warmups;
 };
 
 // `isolate_lock_witness_of` adapter
@@ -94,6 +95,8 @@ export class snapshot_agent final : util::non_moveable, public isolated_platform
 		static auto revive(isolate_lock_witness lock) -> snapshot_agent&;
 
 	private:
+		auto evaluate_entrypoints(context_lock_witness lock, finish_params params) -> void;
+		auto evaluate_warmups(context_lock_witness lock) -> void;
 		auto finish(finish_params params) -> std::expected<snapshot_blob, js::error_value>;
 		auto reset_class_templates() -> void { class_templates_.clear(); }
 		[[nodiscard]] auto witness() const -> isolate_lock_witness { return isolate_lock_witness::make_witness(isolate_.get()); }
@@ -121,6 +124,7 @@ struct snapshot_agent::finish_params {
 		// `[ specifier, module ]`, evaluated and captured in order
 		std::vector<std::pair<std::u16string, shared_remote<module_record>>> entrypoints;
 		std::vector<capability> capabilities;
+		std::vector<shared_remote<module_record>> warmups;
 		// Link record covering every module reachable from the roots, see `module_link_record`
 		std::vector<shared_remote<module_record>> modules;
 		std::vector<unsigned> payload;

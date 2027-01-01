@@ -70,9 +70,10 @@ snapshot_blob::snapshot_blob(v8::StartupData data, const isolated::external_refe
 		} {}
 
 // Data: [
-//   entrypoint_count, capability_count,
+//   entrypoint_count, capability_count, warmup_count,
 //   entrypoints: [ name, module_record ]...,
-//   capabilities: [ name, module_record, interface_shape ]...
+//   capabilities: [ name, module_record, interface_shape ]...,
+//   warmups: [ module_record ]...
 // ]
 auto snapshot_blob::add_modules(context_lock_witness lock, v8::SnapshotCreator& creator, const recorded_modules& modules) -> void {
 	auto context = lock.context();
@@ -81,6 +82,7 @@ auto snapshot_blob::add_modules(context_lock_witness lock, v8::SnapshotCreator& 
 	};
 	add_count(modules.entrypoints.size());
 	add_count(modules.capabilities.size());
+	add_count(modules.warmups.size());
 	for (auto [ name, module ] : modules.entrypoints) {
 		creator.AddData(context, name);
 		creator.AddData(context, module);
@@ -89,6 +91,9 @@ auto snapshot_blob::add_modules(context_lock_witness lock, v8::SnapshotCreator& 
 		creator.AddData(context, name);
 		creator.AddData(context, module);
 		creator.AddData(context, shape);
+	}
+	for (auto module : modules.warmups) {
+		creator.AddData(context, module);
 	}
 }
 
@@ -101,10 +106,15 @@ auto snapshot_blob::claim_modules(context_lock_witness lock) -> std::optional<re
 	auto count_of = [ & ](v8::Local<v8::Primitive> value) -> std::size_t {
 		return static_cast<std::size_t>(js::transfer_out<std::int32_t>(value, lock));
 	};
+	auto module_at = [ & ](std::size_t offset) -> v8::Local<module_record> {
+		return unmaybe(context->GetDataFromSnapshotOnce<v8::Module>(offset)).As<module_record>();
+	};
 	auto entrypoint_count = count_of(entrypoint_count_value);
 	auto capability_count = count_of(unmaybe(context->GetDataFromSnapshotOnce<v8::Primitive>(1)));
-	constexpr auto header_size = 2UZ;
+	auto warmup_count = count_of(unmaybe(context->GetDataFromSnapshotOnce<v8::Primitive>(2)));
+	constexpr auto header_size = 3UZ;
 	auto capabilities_offset = header_size + (entrypoint_count * 2);
+	auto warmups_offset = capabilities_offset + (capability_count * 3);
 	auto entrypoints = std::vector{
 		std::from_range,
 		std::views::iota(0UZ, entrypoint_count) |
@@ -112,7 +122,7 @@ auto snapshot_blob::claim_modules(context_lock_witness lock) -> std::optional<re
 				auto offset = header_size + (index * 2);
 				return {
 					.name = unmaybe(context->GetDataFromSnapshotOnce<v8::String>(offset)),
-					.module = unmaybe(context->GetDataFromSnapshotOnce<v8::Module>(offset + 1)).As<module_record>(),
+					.module = module_at(offset + 1),
 				};
 			}),
 	};
@@ -123,14 +133,19 @@ auto snapshot_blob::claim_modules(context_lock_witness lock) -> std::optional<re
 				auto offset = capabilities_offset + (index * 3);
 				return {
 					.name = unmaybe(context->GetDataFromSnapshotOnce<v8::String>(offset)),
-					.module = unmaybe(context->GetDataFromSnapshotOnce<v8::Module>(offset + 1)).As<module_record>(),
+					.module = module_at(offset + 1),
 					.shape = unmaybe(context->GetDataFromSnapshotOnce<v8::Value>(offset + 2)),
 				};
 			}),
 	};
+	auto warmups = std::vector{
+		std::from_range,
+		std::views::iota(warmups_offset, warmups_offset + warmup_count) | std::views::transform(module_at),
+	};
 	return recorded_modules{
 		.entrypoints = std::move(entrypoints),
 		.capabilities = std::move(capabilities),
+		.warmups = std::move(warmups),
 	};
 }
 
@@ -219,6 +234,59 @@ auto snapshot_agent::revive(isolate_lock_witness lock) -> snapshot_agent& {
 	return *agent;
 }
 
+// Cold creator: links every root, evaluates the entrypoints, and records the modules in the context
+auto snapshot_agent::evaluate_entrypoints(context_lock_witness lock, finish_params params) -> void {
+	auto link_record = module_link_record{
+		.modules = std::vector<v8::Local<v8::Module>>{std::from_range, params.modules | std::views::transform(make_deref(lock))},
+		.payload = std::move(params.payload),
+	};
+	auto modules = snapshot_blob::recorded_modules{
+		.entrypoints = std::vector{
+			std::from_range,
+			params.entrypoints | std::views::transform([ & ](const auto& entry) -> snapshot_blob::recorded_modules::entrypoint {
+				return {
+					.name = js::transfer_in_strict<v8::Local<v8::String>>(entry.first, lock),
+					.module = entry.second->deref(lock),
+				};
+			}),
+		},
+		.capabilities = std::vector{
+			std::from_range,
+			params.capabilities | std::views::transform([ & ](const finish_params::capability& capability) -> snapshot_blob::recorded_modules::capability {
+				return {
+					.name = js::transfer_in_strict<v8::Local<v8::String>>(capability.name, lock),
+					.module = capability.module->deref(lock),
+					.shape = capability.shape->deref(lock),
+				};
+			}),
+		},
+		.warmups = std::vector{std::from_range, params.warmups | std::views::transform(make_deref(lock))},
+	};
+	auto entrypoints = modules.entrypoints | std::views::transform(&snapshot_blob::recorded_modules::entrypoint::module);
+	for (auto module : entrypoints) {
+		module->link(lock, link_record);
+	}
+	for (auto module : modules.warmups) {
+		module->link(lock, link_record);
+	}
+	for (auto module : entrypoints) {
+		if (!module->evaluate(lock)) {
+			throw js::type_error{u"Snapshot module is async"};
+		}
+	}
+	snapshot_blob::add_modules(lock, *creator_, modules);
+}
+
+// Warm creator: evaluates the warmup modules which the cold creator linked
+auto snapshot_agent::evaluate_warmups(context_lock_witness lock) -> void {
+	auto modules = snapshot_blob::claim_modules(lock).value();
+	for (auto module : modules.warmups) {
+		if (!module->evaluate(lock)) {
+			throw js::type_error{u"Snapshot module is async"};
+		}
+	}
+}
+
 auto snapshot_agent::finish(snapshot_agent::finish_params params) -> std::expected<snapshot_blob, js::error_value> {
 	using expected_type = std::expected<void, js::error_value>;
 	using serialize_api_callback = auto(v8::Local<v8::Object>, void*, util::c_function_data)->v8::StartupData;
@@ -241,49 +309,11 @@ auto snapshot_agent::finish(snapshot_agent::finish_params params) -> std::expect
 		auto context = scratch_context();
 		auto result = [ & ] -> auto {
 			auto realm_lock = context_managed_lock{lock, context};
-			auto deref = [ & ](const shared_remote<module_record>& module) -> v8::Local<module_record> { return module->deref(lock); };
-			auto link_record = module_link_record{
-				.modules = std::vector<v8::Local<v8::Module>>{std::from_range, params.modules | std::views::transform(deref)},
-				.payload = std::move(params.payload),
-			};
-			auto roots = std::vector{std::from_range, params.entrypoints | std::views::values | std::views::transform(deref)};
 			auto result = invoke_externalized_error_scope(realm_lock, [ & ] -> void {
-				for (auto module : roots) {
-					module->link(realm_lock, link_record);
-				}
-				for (auto module : roots) {
-					if (!module->evaluate(realm_lock)) {
-						throw js::type_error{u"Snapshot module is async"};
-					}
-				}
-				if (!cold_) {
-					auto transfer_name = [ & ](const std::u16string& name) -> v8::Local<v8::String> {
-						return js::transfer_in_strict<v8::Local<v8::String>>(name, realm_lock);
-					};
-					auto modules = snapshot_blob::recorded_modules{
-						.entrypoints = std::vector{
-							std::from_range,
-							std::views::zip(params.entrypoints | std::views::keys, roots) |
-								std::views::transform([ & ](const auto& entry) -> snapshot_blob::recorded_modules::entrypoint {
-									auto [ specifier, module ] = entry;
-									return {
-										.name = transfer_name(specifier),
-										.module = module,
-									};
-								}),
-						},
-						.capabilities = std::vector{
-							std::from_range,
-							params.capabilities | std::views::transform([ & ](const snapshot_agent::finish_params::capability& capability) -> snapshot_blob::recorded_modules::capability {
-								return {
-									.name = transfer_name(capability.name),
-									.module = deref(capability.module),
-									.shape = capability.shape->deref(realm_lock),
-								};
-							}),
-						},
-					};
-					snapshot_blob::add_modules(realm_lock, *creator_, modules);
+				if (cold_) {
+					evaluate_warmups(realm_lock);
+				} else {
+					evaluate_entrypoints(realm_lock, std::move(params));
 				}
 			});
 			return std::move(result).value();
@@ -297,7 +327,9 @@ auto snapshot_agent::finish(snapshot_agent::finish_params params) -> std::expect
 				lock.isolate()->ContextDisposedNotification(v8::ContextDependants::kNoDependants);
 				context = v8::Context::New(lock.isolate());
 				auto context_lock = context_lock_witness::make_witness(lock, context);
-				snapshot_blob::add_modules(context_lock, *creator_, snapshot_blob::claim_modules(context_lock).value_or(snapshot_blob::recorded_modules{}));
+				auto modules = snapshot_blob::claim_modules(context_lock).value();
+				modules.warmups.clear();
+				snapshot_blob::add_modules(context_lock, *creator_, modules);
 			}
 			creator_->SetDefaultContext(context, {}, {}, api_wrapper_serializer);
 		}

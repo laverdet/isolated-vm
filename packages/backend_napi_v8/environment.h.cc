@@ -57,6 +57,7 @@ constexpr auto string_literals = std::tuple{
 	"type"sv,
 	"usedGlobalHandlesSize"sv,
 	"usedHeapSize"sv,
+	"warmup"sv,
 };
 
 // Storage for class templates

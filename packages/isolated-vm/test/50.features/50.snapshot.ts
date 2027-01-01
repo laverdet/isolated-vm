@@ -293,20 +293,50 @@ await test("warmup keeps compiled functions and discards everything else", async
 	});
 });
 
-await test("warmups may only import entrypoints", async () => {
+await test("warmups may import any module", async () => {
 	const linker = makeLinker({
 		"snapshot:install": `
 			import { fibonacci } from "snapshot:lazy";
 			globalThis.fibonacci = fibonacci;`,
+		"warmup:helper": `
+			globalThis.helperEvaluations = (globalThis.helperEvaluations ?? 0) + 1;
+			export const repeat = (count, fn) => { for (let ii = 0; ii < count; ++ii) fn(); };`,
+		"warmup:idle": 'import "warmup:helper";',
 		"warmup:lazy": `
 			import { fibonacci } from "snapshot:lazy";
-			fibonacci(10);`,
+			import { repeat } from "warmup:helper";
+			if (fibonacci !== globalThis.fibonacci) {
+				throw new Error("warmup imported another instance");
+			}
+			repeat(100, () => fibonacci(10));`,
 	});
-	// `snapshot:lazy` is in the snapshot, but only through `snapshot:install`
-	await assert.rejects(
-		Agent.createSnapshot({ entrypoints: [ "snapshot:install" ], linker, warmup: [ "warmup:lazy" ] }),
-		{ message: "Module 'snapshot:lazy' imported from warmup:lazy is not a snapshot entrypoint" });
-	await Agent.createSnapshot({ entrypoints: [ "snapshot:install", "snapshot:lazy" ], linker, warmup: [ "warmup:lazy" ] });
+	// `snapshot:lazy` is in the snapshot only through `snapshot:install`, and `warmup:helper` is
+	// imported only by the warmups
+	const entrypoints = [ "snapshot:install" ];
+	const idle = await Agent.createSnapshot({ entrypoints, linker, warmup: [ "warmup:idle" ] });
+	const warm = await Agent.createSnapshot({ entrypoints, linker, warmup: [ "warmup:lazy", "warmup:idle" ] });
+	// `fibonacci` was compiled by the warmup
+	assert.ok(warm.byteLength > idle.byteLength + 256);
+
+	// Neither the warmups nor the module they alone import are in the snapshot
+	await using agent = await Agent.create({ snapshot: { payload: warm } });
+	const realm = expect(await agent.createRealm());
+	assert.deepEqual(realm.acquireModules().map(([ name ]) => name), entrypoints);
+	assert.deepEqual(await evaluateResult(agent, realm, `
+		globalThis.result = { helper: globalThis.helperEvaluations, fibonacci: globalThis.fibonacci(10) };`),
+	{ helper: undefined, fibonacci: 55 });
+});
+
+await test("warmup which is also an entrypoint", async () => {
+	const entrypoints = [ "snapshot:counter" ];
+	const payload = await Agent.createSnapshot({ entrypoints, linker, warmup: entrypoints });
+	await using agent = await Agent.create({ snapshot: { payload } });
+	const realm = expect(await agent.createRealm());
+	assert.deepEqual(realm.acquireModules().map(([ name ]) => name), entrypoints);
+	assert.deepEqual(await evaluateResult(agent, realm, `
+		import { count } from "snapshot:counter";
+		globalThis.result = { count, evaluations: globalThis.evaluations };`),
+	{ count: 1, evaluations: 1 });
 });
 
 await test("warmup may use runtime objects", async () => {
@@ -319,11 +349,11 @@ await test("warmup may use runtime objects", async () => {
 			new StringReader("utf-8", false, false).read(destination, true);
 			now();`,
 	});
-	const entrypoints = [ "snapshot:runtime", "isolated-vm:runtime" ];
+	const entrypoints = [ "snapshot:runtime" ];
 	const snapshot = await Agent.createSnapshot({ entrypoints, linker, warmup: [ "warmup:runtime" ] });
 	await using agent = await Agent.create({ snapshot: { payload: snapshot } });
 	const realm = expect(await agent.createRealm());
-	assert.equal(realm.acquireModules().length, 2);
+	assert.equal(realm.acquireModules().length, 1);
 });
 
 await test("warmup errors", async () => {
@@ -342,7 +372,7 @@ await test("warmup errors", async () => {
 });
 
 await test("capabilities in a snapshot", async () => {
-	// A warmup may import the capability module, like any entrypoint
+	// A warmup may import the capability module, like an entrypoint
 	const linker = makeLinker({
 		"warmup:capability": `
 			import { notify } from "test:capability";

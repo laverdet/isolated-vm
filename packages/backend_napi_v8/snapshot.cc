@@ -36,6 +36,23 @@ auto declare_capability(
 	return {module, std::move(recorded)};
 }
 
+// Promise for the `Uint8Array` of a snapshot, and the completion which settles it
+auto make_snapshot_promise(const environment::lock& lock) {
+	auto [ promise, resolver ] = make_promise(lock, [](const environment::lock& lock, snapshot_blob blob) -> auto {
+		auto size = blob.bytes().size();
+		auto buffer = js::transfer_in_strict<js::napi::local_of<js::array_buffer_tag>>(std::move(blob).acquire_ownership(), lock);
+		return js::forward{js::napi::local_of<js::typed_array_tag_of<std::uint8_t>>::make(lock, buffer, 0, size)};
+	});
+	auto completion = [ resolver = std::move(resolver) ](std::expected<snapshot_blob, js::error_value> result) mutable -> void {
+		if (result) {
+			resolver(*std::move(result));
+		} else {
+			resolver.reject(std::move(result).error());
+		}
+	};
+	return std::pair{promise, std::move(completion)};
+}
+
 // snapshot_handle_value
 snapshot_handle_value::snapshot_handle_value(
 	std::shared_ptr<js::iv8::isolated::snapshot_agent_storage> snapshot,
@@ -53,18 +70,8 @@ snapshot_handle_value::~snapshot_handle_value() {
 }
 
 auto snapshot_handle_value::create(const environment::lock& lock, create_snapshot_creator_options options) -> forward_promise_type {
-	// A warmup snapshot will inherit references from the cold snapshot
-	if (options.snapshot && (options.capabilities || options.native_modules)) {
-		throw js::type_error{u"Capabilities and native modules cannot be declared in a warm snapshot"};
-	}
-	auto& maybe_native_modules = options.snapshot ? options.snapshot->native_modules : options.native_modules;
-	auto& native_modules = maybe_native_modules ? *maybe_native_modules : maybe_native_modules.emplace();
-	auto references = options.snapshot
-		? options.snapshot->external_references()
-		: snapshot_external_references(native_modules);
-	auto cold_blob = std::move(options.snapshot).transform([ & ](snapshot_options&& snapshot) -> auto {
-		return std::move(snapshot).acquire_blob(references);
-	});
+	auto& native_modules = options.native_modules ? *options.native_modules : options.native_modules.emplace();
+	auto references = snapshot_external_references(native_modules);
 
 	// Collect native module interfaces
 	constexpr auto select_interface = [](const auto& module) -> auto& { return module->interface(); };
@@ -97,7 +104,7 @@ auto snapshot_handle_value::create(const environment::lock& lock, create_snapsho
 	);
 	lock->cluster().make_snapshot_agent(
 		std::move(references),
-		std::move(cold_blob),
+		std::nullopt,
 		[ resolver = std::move(resolver),
 			shapes = std::move(shapes),
 			native_interfaces = std::move(native_interfaces) ](
@@ -154,11 +161,7 @@ auto snapshot_handle_value::compile_module(const environment::lock& lock, js::st
 }
 
 auto snapshot_handle_value::create_snapshot(const environment::lock& lock, create_snapshot_options options) -> forward_promise_type {
-	auto [ promise, resolver ] = make_promise(lock, [](const environment::lock& lock, snapshot_blob blob) -> auto {
-		auto size = blob.bytes().size();
-		auto buffer = js::transfer_in_strict<js::napi::local_of<js::array_buffer_tag>>(std::move(blob).acquire_ownership(), lock);
-		return js::forward{js::napi::local_of<js::typed_array_tag_of<std::uint8_t>>::make(lock, buffer, 0, size)};
-	});
+	auto [ promise, completion ] = make_snapshot_promise(lock);
 	auto remote_of = [](const js::tagged_external<host_module_handle>& module) -> auto { return module->module_record(); };
 	auto params = js::iv8::isolated::snapshot_agent::finish_params{
 		.entrypoints = std::vector{
@@ -170,20 +173,12 @@ auto snapshot_handle_value::create_snapshot(const environment::lock& lock, creat
 				}),
 		},
 		.capabilities = std::exchange(capabilities_, {}),
+		.warmups = std::vector{std::from_range, options.warmup | std::views::transform(remote_of)},
 		.modules = std::vector{std::from_range, options.link_record.modules | std::views::transform(remote_of)},
 		.payload = std::move(options.link_record.payload),
 	};
 	auto storage = std::exchange(storage_, nullptr);
-	open(storage).finish(
-		std::move(params),
-		[ resolver = std::move(resolver) ](std::expected<snapshot_blob, js::error_value> result) mutable -> void {
-			if (result) {
-				resolver(*std::move(result));
-			} else {
-				resolver.reject(std::move(result).error());
-			}
-		}
-	);
+	open(storage).finish(std::move(params), std::move(completion));
 	return js::forward{promise};
 }
 
@@ -217,11 +212,8 @@ auto snapshot_handle_value::instantiate_runtime(const environment::lock& lock) -
 	return js::forward{promise};
 }
 
-auto snapshot_handle_value::snapshot_modules(const environment::lock& lock) -> forward_promise_type {
-	auto& storage = open(storage_);
-	auto [ promise, resolver ] = make_promise(lock, [](const environment::lock& lock, std::vector<named_module_type> records) -> auto {
-		return named_modules_result(lock, agent_handle{nullptr}, std::move(records));
-	});
+auto snapshot_handle_value::acquire_modules(const environment::lock& lock) const {
+	open(storage_);
 	auto declared = std::vector<named_module_type>{};
 	declared.reserve(capabilities_.size() + native_modules_.size());
 	declared.append_range(
@@ -230,18 +222,22 @@ auto snapshot_handle_value::snapshot_modules(const environment::lock& lock) -> f
 		})
 	);
 	declared.append_range(native_modules_);
-	storage.schedule(
-		[](const snapshot_agent_storage::lock& lock, auto resolver, auto declared) -> void {
-			// Collect entrypoint & snapshot modules
-			auto context_lock = js::iv8::context_managed_lock{lock, lock->scratch_context()};
-			auto snapshot = acquire_snapshot_modules(context_lock);
-			auto modules = std::move(snapshot ? *snapshot : snapshot.emplace()).modules;
-			// Append declared modules
-			modules.append_range(std::views::as_rvalue(declared));
-			resolver(std::move(modules));
-		},
-		std::move(resolver),
-		std::move(declared)
+	return named_modules_result(lock, agent_handle{nullptr}, std::move(declared));
+}
+
+auto snapshot_handle_value::warmup(const environment::lock& lock, snapshot_options snapshot) -> forward_promise_type {
+	auto references = snapshot.external_references();
+	auto cold_blob = std::move(snapshot).acquire_blob(references);
+	auto [ promise, completion ] = make_snapshot_promise(lock);
+	lock->cluster().make_snapshot_agent(
+		std::move(references),
+		std::move(cold_blob),
+		[ completion = std::move(completion) ](std::shared_ptr<snapshot_agent_storage> storage) mutable -> void {
+			storage->schedule([](const snapshot_agent_storage::lock& lock) -> void {
+				js::iv8::context_embedder_data_slot<>::allocate(lock, context_embedder_data_slots, lock->scratch_context());
+			});
+			storage->finish({}, std::move(completion));
+		}
 	);
 	return js::forward{promise};
 }
@@ -252,12 +248,13 @@ auto snapshot_handle_value::class_template(const environment::lock& lock) -> js:
 		lock,
 		js::class_template{
 			js::class_constructor{util::str<"SnapshotCreator">},
+			js::class_method{util::str<"acquireModules">, std::cw<&snapshot_handle_value::acquire_modules>},
 			js::class_method{util::str<"compileModule">, std::cw<&snapshot_handle_value::compile_module>},
 			js::class_method{util::str<"createSnapshot">, std::cw<&snapshot_handle_value::create_snapshot>},
 			js::class_method{util::str<"disposeAsync">, std::cw<&snapshot_handle_value::dispose_async>},
 			js::class_method{util::str<"instantiateRuntime">, std::cw<&snapshot_handle_value::instantiate_runtime>},
-			js::class_method{util::str<"snapshotModules">, std::cw<&snapshot_handle_value::snapshot_modules>},
 			js::class_static{util::str<"create">, &create},
+			js::class_static{util::str<"warmup">, &warmup},
 		}
 	);
 }

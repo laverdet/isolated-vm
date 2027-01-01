@@ -128,13 +128,7 @@ auto host_module_handle::evaluate(const environment::lock& lock, realm_handle* r
 // Deref `remote<v8::Module>` into `v8::Module`
 auto deref_remote_link_record(js::iv8::isolate_lock_witness lock, remote_module_link_record&& link_record) -> js::iv8::module_link_record {
 	return {
-		.modules = std::vector{
-			std::from_range,
-			link_record.modules |
-				std::views::transform([ & ](auto& remote_module) -> v8::Local<v8::Module> {
-					return remote_module->deref(lock);
-				}),
-		},
+		.modules = {std::from_range, link_record.modules | std::views::transform(js::iv8::make_deref(lock))},
 		.payload = std::move(link_record).payload,
 	};
 };

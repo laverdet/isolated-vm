@@ -14,7 +14,7 @@ namespace backend_napi_v8 {
 // External references for the runtime, trampolines, and modules
 auto snapshot_external_references(std::span<const native_module_handle::transfer_type> native_modules) -> js::iv8::isolated::external_references;
 
-// `SnapshotOptions`, passed to `Agent.create` or `SnapshotCreator.create`.
+// `SnapshotOptions`, passed to `Agent.create` or `SnapshotCreator.warmup`.
 export struct snapshot_options {
 		js::shared_span<std::uint8_t> payload;
 		std::optional<native_modules_type> native_modules;

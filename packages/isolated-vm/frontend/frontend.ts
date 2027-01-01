@@ -202,10 +202,12 @@ export namespace Agent {
 		nativeModules?: readonly NativeModule[] | undefined;
 
 		/**
-		 * Specifiers which warm up the snapshot, resolved by `linker`. They are evaluated against the
-		 * finished snapshot, and then everything they did is discarded except for the functions they
-		 * compiled, which are kept for every agent made from the snapshot. A warmup may only import
-		 * `entrypoints` and `capabilities`.
+		 * Specifiers of modules which warm up the snapshot.
+		 *
+		 * Warmup modules run after the entrypoints, and nothing they do is kept: not their side
+		 * effects, not the warmup modules themselves, and not any module which only a warmup imports.
+		 * What remains is the compiled code of the snapshot's functions they called, so agents made
+		 * from the snapshot don't compile those functions again.
 		 */
 		warmup?: readonly string[] | undefined;
 	}

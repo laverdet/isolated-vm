@@ -43,7 +43,7 @@ export class native_module_handle {
 		native_module_interface interface_;
 };
 
-// `nativeModules` option of `Agent.create` and `SnapshotCreator.create`
+// `nativeModules` option of `Agent.create`, `SnapshotCreator.create`, and `SnapshotCreator.warmup`
 using native_modules_type = std::vector<native_module_handle::transfer_type>;
 
 } // namespace backend_napi_v8

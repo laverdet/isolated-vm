@@ -147,6 +147,7 @@ export namespace Module {
 		entrypoints: readonly Module[];
 		linkRecord: LinkRecord;
 		names: readonly string[];
+		warmup: readonly Module[];
 	}
 }
 
@@ -219,17 +220,17 @@ export class Script {
 export class SnapshotCreator {
 	readonly #private;
 	protected constructor(secret: Secret, ...args: unknown[]);
+	acquireModules(): [ name: string, module: Module ][];
 	compileModule(code: string, options?: Compiler.CompileModuleOptions): Promise<MaybeCompletionOf<Module>>;
 	createSnapshot(record: Module.SnapshotRecord): Promise<Uint8Array<ArrayBuffer>>;
 	disposeAsync(): Promise<void>;
 	instantiateRuntime(): Promise<Module>;
-	snapshotModules(): Promise<[ name: string, module: Module ][]>;
 	static create(options?: SnapshotCreator.CreateOptions): Promise<SnapshotCreator>;
+	static warmup(snapshot: Agent.SnapshotOptions): Promise<Uint8Array<ArrayBuffer>>;
 }
 
 export namespace SnapshotCreator {
 	export interface CreateOptions {
-		snapshot?: Agent.SnapshotOptions | undefined;
 		capabilities?: Record<string, Capability> | undefined;
 		nativeModules?: readonly NativeModule[] | undefined;
 	}
