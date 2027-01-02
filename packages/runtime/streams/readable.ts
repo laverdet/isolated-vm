@@ -5,7 +5,7 @@ import type { QueuingStrategy, SizeAlgorithm } from "./queuing-strategy.js";
 import type { WritableStream, WritableStreamInternal } from "./writable.js";
 import type { AbortSignal } from "@isolated-vm/runtime/dom/abort";
 import type { Dictionary } from "@isolated-vm/runtime/webidl";
-import { ArrayPush, ArrayShift, AsyncIteratorPrototype, Boolean, ObjectSetPrototypeOf, Promise, PromiseAll, PromiseResolve, PromiseWithResolvers, ReflectApply, ReflectDeleteProperty, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, TypeError, kEmptyObject } from "@isolated-vm/intrinsics";
+import { ArrayPush, ArrayShift, AsyncIteratorPrototype, Boolean, ObjectSetPrototypeOf, Promise, PromiseAll, PromiseResolve, PromiseWithResolvers, ReflectApply, ReflectDeleteProperty, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, TypeError, TypedArrayToStringTag, kEmptyObject } from "@isolated-vm/intrinsics";
 import { addAbortAlgorithm, getAbortReason, isAbortSignal, isAborted, removeAbortAlgorithm } from "@isolated-vm/runtime/dom/abort/brand";
 import { InternalParameter, assertCallbackFunction, assertDictionary, assertObject, defineInterface, defineInternal, requireArguments } from "@isolated-vm/runtime/webidl";
 import { agent } from "isolated-vm:runtime";
@@ -104,6 +104,46 @@ export function createReadableStream(
 	const controller: ControllerFactory = stream =>
 		new ReadableStreamDefaultControllerInternal(stream, startAlgorithm, pullAlgorithm, cancelAlgorithm, highWaterMark, sizeAlgorithm);
 	return new ReadableStream(new InternalParameter(controller));
+}
+
+/**
+ * A chunk of bytes which the runtime read for itself. Boxed to avoid thenable injection of
+ * internals.
+ * @internal
+ */
+export interface ByteChunk<Buffer extends ArrayBufferLike = ArrayBufferLike> {
+	readonly chunk: Uint8Array<Buffer>;
+}
+
+/**
+ * Reads the next chunk, which is `null` at the end.
+ * @internal
+ */
+export type ByteReader<Buffer extends ArrayBufferLike = ArrayBufferLike> = () => Promise<ByteChunk<Buffer> | null>;
+
+/**
+ * Locks `stream` to read it. A read rejects for a chunk which isn't a `Uint8Array`.
+ * @internal
+ */
+export function makeByteReader(stream: ReadableStreamInternal): ByteReader {
+	const reader = stream.acquireDefaultReader();
+	let settled: PromiseWithResolvers<ByteChunk | null>;
+	const readRequest = {
+		chunk: (chunk: unknown) => {
+			if (TypedArrayToStringTag(chunk) === "Uint8Array") {
+				settled.resolve({ __proto__: null, chunk } as ByteChunk);
+			} else {
+				settled.reject(new TypeError("Stream chunk is not a 'Uint8Array'"));
+			}
+		},
+		close: () => settled.resolve(null),
+		error: (error: unknown) => settled.reject(error),
+	};
+	return () => {
+		settled = PromiseWithResolvers();
+		reader.read(readRequest);
+		return settled.promise;
+	};
 }
 
 /** @internal */

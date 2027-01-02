@@ -5,12 +5,13 @@ import type { HeadersInternal } from "./headers.js";
 import type { BlobInternal } from "@isolated-vm/runtime/fileapi/blob";
 import type { MimeType } from "@isolated-vm/runtime/mimesniff";
 import type { ReadableStream } from "@isolated-vm/runtime/streams";
+import type { ByteReader } from "@isolated-vm/runtime/streams/readable";
 import type { URLSearchParams } from "@isolated-vm/runtime/url";
 import { ArrayBufferIsView, ArrayPush, ArraySlice, JSONParse, PromiseWithResolvers, StringCharCodeAt, StringSlice, StringToWellFormed, TypeError, TypedArrayBuffer, TypedArrayByteLength, TypedArraySet, TypedArrayToStringTag, Uint8Array } from "@isolated-vm/intrinsics";
 import { utf8Decode, utf8DecodeWithoutBOM, utf8Encode } from "@isolated-vm/runtime/encoding/utf8";
 import { Blob, createBlobInternalFromBytes, createBlobStream, getBlobInternal, isBlob } from "@isolated-vm/runtime/fileapi/blob";
 import { mimeTypeEssence, mimeTypeParameter, parseMimeType, serializeMimeType } from "@isolated-vm/runtime/mimesniff";
-import { createReadableStream, getReadableStreamInternal, isReadableStream } from "@isolated-vm/runtime/streams/readable";
+import { createReadableStream, getReadableStreamInternal, isReadableStream, makeByteReader } from "@isolated-vm/runtime/streams/readable";
 import { isURLSearchParams, parseFormUrlencoded, serializeURLSearchParams } from "@isolated-vm/runtime/url/search-params";
 import { InternalParameter, copyBufferSource, isArrayBuffer } from "@isolated-vm/runtime/webidl";
 import { FormData, getFormDataEntryList, isFormData } from "@isolated-vm/runtime/xhr/form-data";
@@ -251,44 +252,12 @@ export function extractMimeType(headers: HeadersInternal): MimeType | undefined 
 	return mimeType;
 }
 
-/** Reads a body a chunk at a time. */
-interface ChunkReader {
-	/** What the last `next()` read */
-	chunk: Uint8Array | undefined;
-	/** Reads a chunk, and resolves to whether there was one. It rejects for one which isn't bytes. */
-	next: () => Promise<boolean>;
-}
-
-/**
- * Locks and disturbs the stream of `body`. No promise in here is resolved with a chunk, which would
- * look for a `then` on it that `Object.prototype` may have been given.
- */
-function makeChunkReader(body: BodyInternal): ChunkReader {
+/** Locks and disturbs the stream of `body`, to read it a chunk at a time. */
+function makeChunkReader(body: BodyInternal): ByteReader {
 	const stream = getReadableStreamInternal(body.stream);
-	const reader = stream.acquireDefaultReader();
+	const reader = makeByteReader(stream);
 	stream.disturbed = true;
-	let settled: PromiseWithResolvers<boolean>;
-	const readRequest = {
-		chunk: (chunk: unknown) => {
-			if (TypedArrayToStringTag(chunk) === "Uint8Array") {
-				chunkReader.chunk = chunk as Uint8Array;
-				settled.resolve(true);
-			} else {
-				settled.reject(new TypeError("Body chunk is not a 'Uint8Array'"));
-			}
-		},
-		close: () => settled.resolve(false),
-		error: (error: unknown) => settled.reject(error),
-	};
-	const chunkReader: ChunkReader = {
-		chunk: undefined,
-		next: () => {
-			settled = PromiseWithResolvers();
-			reader.read(readRequest);
-			return settled.promise;
-		},
-	};
-	return chunkReader;
+	return reader;
 }
 
 // https://fetch.spec.whatwg.org/#dom-body-textstream
@@ -301,13 +270,13 @@ export function consumeTextStream(owner: BodyOwner): ReadableStream {
 	if (isBodyUnusable(body)) {
 		throw new TypeError("Body is unusable");
 	}
-	const reader = body === null ? undefined : makeChunkReader(body);
+	const read = body === null ? undefined : makeChunkReader(body);
 	const decoder = new StringReader("utf-8", false, false);
 	const stream = createReadableStream(() => undefined, async () => {
 		// A pull has to enqueue or close, and a chunk which ends inside a character decodes to nothing
 		while (true) {
-			const more = reader !== undefined && await reader.next();
-			const text = decoder.read(more ? reader.chunk! : kEmptyBytes, !more) ?? "";
+			const result = read === undefined ? null : await read();
+			const text = decoder.read(result === null ? kEmptyBytes : result.chunk, result === null) ?? "";
 			const { controller } = getReadableStreamInternal(stream);
 			if (!controller.canCloseOrEnqueue) {
 				return;
@@ -315,10 +284,10 @@ export function consumeTextStream(owner: BodyOwner): ReadableStream {
 			if (text !== "") {
 				controller.enqueue(text);
 			}
-			if (!more) {
+			if (result === null) {
 				controller.close();
 			}
-			if (text !== "" || !more) {
+			if (text !== "" || result === null) {
 				return;
 			}
 		}
@@ -344,9 +313,9 @@ async function consumeBody<Type>(owner: BodyOwner, convert: (bytes: Uint8Array<A
 	const chunks: Uint8Array[] = [];
 	if (body !== null) {
 		// https://streams.spec.whatwg.org/#readablestreamdefaultreader-read-all-bytes
-		const reader = makeChunkReader(body);
-		while (await reader.next()) {
-			ArrayPush(chunks, reader.chunk!);
+		const read = makeChunkReader(body);
+		for (let result = await read(); result !== null; result = await read()) {
+			ArrayPush(chunks, result.chunk);
 		}
 	}
 	// The chunks are measured now, since whoever enqueued one may have resized or detached it since

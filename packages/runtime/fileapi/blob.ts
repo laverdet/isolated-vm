@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/prefer-for-of */
 // https://w3c.github.io/FileAPI/#blob-section
 import type { ReadableStream } from "@isolated-vm/runtime/streams";
+import type { ByteReader } from "@isolated-vm/runtime/streams/readable";
 import { ArrayBufferIsView, ArrayPush, MathMax, MathMin, StringCharCodeAt, StringSlice, StringToLowerCase, StringToWellFormed, SymbolIterator, TypeError, TypedArrayBuffer, TypedArrayByteLength, TypedArrayByteOffset, TypedArraySet, Uint8Array, kEmptyObject } from "@isolated-vm/intrinsics";
 import { utf8Decode, utf8Encode } from "@isolated-vm/runtime/encoding/utf8";
 import { createReadableStream, getReadableStreamInternal } from "@isolated-vm/runtime/streams/readable";
@@ -207,53 +208,40 @@ async function readBlob<Type>(internal: BlobInternal, convert: (bytes: Uint8Arra
 }
 
 /** Reads a blob a chunk at a time. */
-interface ChunkReader {
-	/** What the last `next()` read, or `undefined` past the end */
-	chunk: Uint8Array<ArrayBuffer> | undefined;
-	/** Reads a chunk into `chunk`. The promise isn't resolved with it, for the reason `readBlob` gives. */
-	next: () => Promise<void>;
-}
-
-function makeChunkReader(internal: BlobInternal): ChunkReader {
+function makeChunkReader(internal: BlobInternal): ByteReader<ArrayBuffer> {
 	const { segments } = internal;
 	let index = 0;
 	let offset = 0;
-	const reader: ChunkReader = {
-		chunk: undefined,
-		next: async () => {
-			reader.chunk = undefined;
-			if (index === segments.length) {
-				return;
-			}
-			const segment = segments[index]!;
-			const length = MathMin(kStreamChunkSize, segment.size - offset);
-			const chunk = new Uint8Array(length);
-			await (length === segment.size ? segment : segment.slice(offset, offset + length)).read(chunk);
-			offset += length;
-			if (offset === segment.size) {
-				++index;
-				offset = 0;
-			}
-			reader.chunk = chunk;
-		},
+	return async () => {
+		if (index === segments.length) {
+			return null;
+		}
+		const segment = segments[index]!;
+		const length = MathMin(kStreamChunkSize, segment.size - offset);
+		const chunk = new Uint8Array(length);
+		await (length === segment.size ? segment : segment.slice(offset, offset + length)).read(chunk);
+		offset += length;
+		if (offset === segment.size) {
+			++index;
+			offset = 0;
+		}
+		return { __proto__: null, chunk };
 	};
-	return reader;
 }
 
 // https://w3c.github.io/FileAPI/#blob-get-stream
 /** @internal */
 export function createBlobStream(internal: BlobInternal): ReadableStream {
-	const reader = makeChunkReader(internal);
+	const read = makeChunkReader(internal);
 	const stream = createReadableStream(() => undefined, async () => {
-		await reader.next();
-		const { chunk } = reader;
+		const result = await read();
 		// The stream may have been canceled during the read
 		const { controller } = getReadableStreamInternal(stream);
 		if (controller.canCloseOrEnqueue) {
-			if (chunk === undefined) {
+			if (result === null) {
 				controller.close();
 			} else {
-				controller.enqueue(chunk);
+				controller.enqueue(result.chunk);
 			}
 		}
 	}, async () => {}, 0);
@@ -330,14 +318,13 @@ export class Blob {
 	// https://w3c.github.io/FileAPI/#dom-blob-textstream
 	/** The bytes decoded as UTF-8, whatever `type` says. */
 	textStream(): ReadableStream {
-		const reader = makeChunkReader(this.#internal);
+		const read = makeChunkReader(this.#internal);
 		const decoder = new StringReader("utf-8", false, false);
 		const stream = createReadableStream(() => undefined, async () => {
 			// A pull has to enqueue or close, and a chunk which ends inside a character decodes to nothing
 			while (true) {
-				await reader.next();
-				const { chunk } = reader;
-				const text = decoder.read(chunk ?? kEmptyBytes, chunk === undefined) ?? "";
+				const result = await read();
+				const text = decoder.read(result === null ? kEmptyBytes : result.chunk, result === null) ?? "";
 				const { controller } = getReadableStreamInternal(stream);
 				if (!controller.canCloseOrEnqueue) {
 					return;
@@ -345,10 +332,10 @@ export class Blob {
 				if (text !== "") {
 					controller.enqueue(text);
 				}
-				if (chunk === undefined) {
+				if (result === null) {
 					controller.close();
 				}
-				if (text !== "" || chunk === undefined) {
+				if (text !== "" || result === null) {
 					return;
 				}
 			}

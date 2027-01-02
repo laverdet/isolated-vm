@@ -201,6 +201,34 @@ export class TestAgent implements AsyncDisposable {
 		return expect(await this.#global.get(name));
 	}
 
+	/**
+	 * Allocates garbage in the realm until a full collection has run. Nothing can force one there,
+	 * so this watches an object of its own through a `WeakRef` until it is gone.
+	 * TODO: collect garbage for testing
+	 */
+	async collectGarbage(): Promise<void> {
+		// A `WeakRef` holds its target for the rest of the job which made or read it, so each look is
+		// its own invocation
+		const makeProbe = () => {
+			const weak = new WeakRef({});
+			return () => {
+				const garbage: unknown[] = [];
+				for (let ii = 0; ii < 20; ++ii) {
+					garbage.push(new Array(50_000).fill(ii));
+				}
+				return weak.deref() === undefined;
+			};
+		};
+		const script = expectComplete(await this.agent.compileScript(`new rt.Reference((${String(makeProbe)})())`));
+		const isCollected = expectComplete(await script.run(this.realm)) as Reference<() => boolean>;
+		for (let round = 0; round < 1000; ++round) {
+			if (expectComplete(await isCollected.invoke([]))) {
+				return;
+			}
+		}
+		throw new Error("Garbage was not collected");
+	}
+
 	/** Copies `globalThis[name]` */
 	async copy(name: string): Promise<unknown> {
 		const reference = await this.get(name);
