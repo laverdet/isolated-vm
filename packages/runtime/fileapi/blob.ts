@@ -2,12 +2,11 @@
 /* eslint-disable @typescript-eslint/restrict-template-expressions */
 /* eslint-disable @typescript-eslint/prefer-for-of */
 // https://w3c.github.io/FileAPI/#blob-section
-import type { TypedArray } from "@isolated-vm/intrinsics/array-buffer";
 import type { ReadableStream } from "@isolated-vm/runtime/streams";
-import { ArrayBufferByteLength, ArrayBufferDetached, ArrayBufferIsView, ArrayPush, DataViewBuffer, DataViewByteLength, DataViewByteOffset, MathMax, MathMin, StringCharCodeAt, StringSlice, StringToLowerCase, StringToWellFormed, SymbolIterator, TypeError, TypedArrayBuffer, TypedArrayByteLength, TypedArrayByteOffset, TypedArraySet, TypedArrayToStringTag, Uint8Array, kEmptyObject } from "@isolated-vm/intrinsics";
+import { ArrayBufferIsView, ArrayPush, MathMax, MathMin, StringCharCodeAt, StringSlice, StringToLowerCase, StringToWellFormed, SymbolIterator, TypeError, TypedArrayBuffer, TypedArrayByteLength, TypedArrayByteOffset, TypedArraySet, Uint8Array, kEmptyObject } from "@isolated-vm/intrinsics";
 import { utf8Decode, utf8Encode } from "@isolated-vm/runtime/encoding/utf8";
 import { createReadableStream, getReadableStreamInternal } from "@isolated-vm/runtime/streams/readable";
-import { InternalParameter, assertDictionary, coerceClampLongLong, defineInterface, defineInternal, iterableFromMethod } from "@isolated-vm/runtime/webidl";
+import { InternalParameter, assertDictionary, coerceClampLongLong, coerceEnum, copyBufferSource, defineInterface, defineInternal, isArrayBuffer, iterableFromMethod } from "@isolated-vm/runtime/webidl";
 import { StringReader } from "isolated-vm:runtime";
 
 const kLineFeed = 0x0a;
@@ -22,7 +21,8 @@ const kEmptyBytes = new Uint8Array(0);
 export type BlobPart = ArrayBuffer | ArrayBufferView<ArrayBuffer> | Blob | string;
 
 // https://w3c.github.io/FileAPI/#enumdef-endingtype
-export type EndingType = "native" | "transparent";
+const kEndingTypes = [ "transparent", "native" ] as const;
+export type EndingType = typeof kEndingTypes[number];
 
 // https://w3c.github.io/FileAPI/#dictdef-blobpropertybag
 export interface BlobPropertyBag {
@@ -80,43 +80,6 @@ class BytesSegment implements BlobSegment {
 // Private state accessors, assigned from within the class body
 /** @internal */ export let getBlobInternal: (blob: Blob) => BlobInternal;
 /** @internal */ export let isBlob: (value: unknown) => value is Blob;
-
-function isArrayBuffer(value: unknown): value is ArrayBuffer {
-	try {
-		ArrayBufferByteLength(value as ArrayBuffer);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-// https://webidl.spec.whatwg.org/#dfn-get-buffer-source-copy
-/** A copy of the bytes which `source` holds right now, which is none when its buffer is detached. */
-function copyBufferSource(source: ArrayBuffer | ArrayBufferView): Uint8Array {
-	let buffer: ArrayBufferLike;
-	let offset = 0;
-	let length: number;
-	if (!ArrayBufferIsView(source)) {
-		buffer = source;
-		length = ArrayBufferByteLength(source);
-	} else if (TypedArrayToStringTag(source) === undefined) {
-		const view = source as DataView;
-		buffer = DataViewBuffer(view);
-		// The other accessors of a `DataView` throw when its buffer is detached
-		if (isArrayBuffer(buffer) && ArrayBufferDetached(buffer)) {
-			return kEmptyBytes;
-		}
-		offset = DataViewByteOffset(view);
-		length = DataViewByteLength(view);
-	} else {
-		const view = source as TypedArray;
-		buffer = TypedArrayBuffer(view);
-		offset = TypedArrayByteOffset(view);
-		length = TypedArrayByteLength(view);
-	}
-	// A detached buffer, and a typed array over one, are zero long, and can't be viewed
-	return length === 0 ? kEmptyBytes : new Uint8Array(new Uint8Array(buffer, offset, length));
-}
 
 // https://w3c.github.io/FileAPI/#convert-line-endings-to-native
 /** The native line ending is a line feed. */
@@ -179,14 +142,11 @@ export function convertBlobParts(blobParts: unknown): unknown[] {
  */
 export function convertBlobPropertyBag(options: unknown): Required<BlobPropertyBag> {
 	assertDictionary(options);
-	const bag = options ?? kEmptyObject;
-	const { endings } = bag;
-	const endingsString = endings === undefined ? "transparent" : `${endings}`;
-	if (endingsString !== "transparent" && endingsString !== "native") {
-		throw new TypeError("Provided value is not a valid enum value of type 'EndingType'");
-	}
-	const { type } = bag;
-	return { endings: endingsString, type: type === undefined ? "" : normalizeType(`${type}`) };
+	const { endings, type } = options ?? kEmptyObject;
+	return {
+		endings: endings === undefined ? "transparent" : coerceEnum(endings, kEndingTypes),
+		type: type === undefined ? "" : normalizeType(`${type}`),
+	};
 }
 
 // https://w3c.github.io/FileAPI/#process-blob-parts
@@ -229,8 +189,11 @@ export function createBlobInternalFromBytes(bytes: Uint8Array, type: string): Bl
 	return { segments: size === 0 ? [] : [ new BytesSegment(bytes) ], size, type: normalizeType(type) };
 }
 
-/** Every byte of a blob. */
-async function readBlob(internal: BlobInternal): Promise<Uint8Array<ArrayBuffer>> {
+/**
+ * Every byte of a blob, through `convert`. No promise in here is resolved with the bytes, which would
+ * look for a `then` on them that `Object.prototype` may have been given.
+ */
+async function readBlob<Type>(internal: BlobInternal, convert: (bytes: Uint8Array<ArrayBuffer>) => Type): Promise<Type> {
 	const { segments } = internal;
 	const bytes = new Uint8Array(internal.size);
 	const buffer = TypedArrayBuffer(bytes);
@@ -240,29 +203,61 @@ async function readBlob(internal: BlobInternal): Promise<Uint8Array<ArrayBuffer>
 		await segment.read(new Uint8Array(buffer, offset, segment.size));
 		offset += segment.size;
 	}
-	return bytes;
+	return convert(bytes);
 }
 
-/** Returns a function which reads the next chunk of a blob, or `undefined` past its end. */
-function makeChunkReader(internal: BlobInternal): () => Promise<Uint8Array<ArrayBuffer> | undefined> {
+/** Reads a blob a chunk at a time. */
+interface ChunkReader {
+	/** What the last `next()` read, or `undefined` past the end */
+	chunk: Uint8Array<ArrayBuffer> | undefined;
+	/** Reads a chunk into `chunk`. The promise isn't resolved with it, for the reason `readBlob` gives. */
+	next: () => Promise<void>;
+}
+
+function makeChunkReader(internal: BlobInternal): ChunkReader {
 	const { segments } = internal;
 	let index = 0;
 	let offset = 0;
-	return async () => {
-		if (index === segments.length) {
-			return undefined;
-		}
-		const segment = segments[index]!;
-		const length = MathMin(kStreamChunkSize, segment.size - offset);
-		const chunk = new Uint8Array(length);
-		await (length === segment.size ? segment : segment.slice(offset, offset + length)).read(chunk);
-		offset += length;
-		if (offset === segment.size) {
-			++index;
-			offset = 0;
-		}
-		return chunk;
+	const reader: ChunkReader = {
+		chunk: undefined,
+		next: async () => {
+			reader.chunk = undefined;
+			if (index === segments.length) {
+				return;
+			}
+			const segment = segments[index]!;
+			const length = MathMin(kStreamChunkSize, segment.size - offset);
+			const chunk = new Uint8Array(length);
+			await (length === segment.size ? segment : segment.slice(offset, offset + length)).read(chunk);
+			offset += length;
+			if (offset === segment.size) {
+				++index;
+				offset = 0;
+			}
+			reader.chunk = chunk;
+		},
 	};
+	return reader;
+}
+
+// https://w3c.github.io/FileAPI/#blob-get-stream
+/** @internal */
+export function createBlobStream(internal: BlobInternal): ReadableStream {
+	const reader = makeChunkReader(internal);
+	const stream = createReadableStream(() => undefined, async () => {
+		await reader.next();
+		const { chunk } = reader;
+		// The stream may have been canceled during the read
+		const { controller } = getReadableStreamInternal(stream);
+		if (controller.canCloseOrEnqueue) {
+			if (chunk === undefined) {
+				controller.close();
+			} else {
+				controller.enqueue(chunk);
+			}
+		}
+	}, async () => {}, 0);
+	return stream;
 }
 
 // https://w3c.github.io/FileAPI/#dfn-slice
@@ -329,32 +324,20 @@ export class Blob {
 
 	// https://w3c.github.io/FileAPI/#dom-blob-stream
 	stream(): ReadableStream {
-		const next = makeChunkReader(this.#internal);
-		const stream = createReadableStream(() => undefined, async () => {
-			const chunk = await next();
-			// The stream may have been canceled during the read
-			const { controller } = getReadableStreamInternal(stream);
-			if (controller.canCloseOrEnqueue) {
-				if (chunk === undefined) {
-					controller.close();
-				} else {
-					controller.enqueue(chunk);
-				}
-			}
-		}, async () => {}, 0);
-		return stream;
+		return createBlobStream(this.#internal);
 	}
 
 	// https://w3c.github.io/FileAPI/#dom-blob-textstream
 	/** The bytes decoded as UTF-8, whatever `type` says. */
 	textStream(): ReadableStream {
-		const next = makeChunkReader(this.#internal);
-		const reader = new StringReader("utf-8", false, false);
+		const reader = makeChunkReader(this.#internal);
+		const decoder = new StringReader("utf-8", false, false);
 		const stream = createReadableStream(() => undefined, async () => {
 			// A pull has to enqueue or close, and a chunk which ends inside a character decodes to nothing
 			while (true) {
-				const chunk = await next();
-				const text = reader.read(chunk ?? kEmptyBytes, chunk === undefined) ?? "";
+				await reader.next();
+				const { chunk } = reader;
+				const text = decoder.read(chunk ?? kEmptyBytes, chunk === undefined) ?? "";
 				const { controller } = getReadableStreamInternal(stream);
 				if (!controller.canCloseOrEnqueue) {
 					return;
@@ -375,16 +358,16 @@ export class Blob {
 
 	// https://w3c.github.io/FileAPI/#dom-blob-text
 	async text(): Promise<string> {
-		return utf8Decode(await readBlob(this.#internal));
+		return readBlob(this.#internal, utf8Decode);
 	}
 
 	// https://w3c.github.io/FileAPI/#dom-blob-arraybuffer
 	async arrayBuffer(): Promise<ArrayBuffer> {
-		return TypedArrayBuffer(await readBlob(this.#internal)) as ArrayBuffer;
+		return readBlob(this.#internal, bytes => TypedArrayBuffer(bytes) as ArrayBuffer);
 	}
 
 	// https://w3c.github.io/FileAPI/#dom-blob-bytes
 	async bytes(): Promise<Uint8Array<ArrayBuffer>> {
-		return readBlob(this.#internal);
+		return readBlob(this.#internal, bytes => bytes);
 	}
 }

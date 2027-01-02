@@ -46,6 +46,28 @@ await describe("blob", async () => {
 			assert.throws(() => new Blob("string" as never), TypeError);
 			assert.throws(() => new Blob({} as never), TypeError);
 			assert.throws(() => new Blob([], { endings: "other" as never }), TypeError);
+			// Resolving a promise with an object reads the object's `then`, and calls it if it is a
+			// function, which lets whoever put one on `Object.prototype` replace the value. So a read
+			// must not pass its bytes through a promise on the way to decoding or enqueuing them. This
+			// `then` counts the times it is read from bytes.
+			let reads = 0;
+			// eslint-disable-next-line no-extend-native
+			Object.defineProperty(Object.prototype, "then", {
+				configurable: true,
+				get() {
+					reads += Number(this instanceof Uint8Array);
+					return undefined;
+				},
+			});
+			try {
+				const { textStream } = Blob.prototype as unknown as { textStream: (this: Blob) => ReadableStream<string> };
+				assert.equal(await new Blob([ "a" ]).text(), "a");
+				assert.deepEqual(await Array.fromAsync(textStream.call(new Blob([ "a" ]))), [ "a" ]);
+				assert.equal((await new Blob([ "a" ]).stream().getReader().read()).value?.length, 1);
+				assert.equal(reads, 0);
+			} finally {
+				delete (Object.prototype as { then?: unknown }).then;
+			}
 		});
 	});
 

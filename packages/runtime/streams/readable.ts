@@ -87,7 +87,7 @@ export interface StreamPipeOptions {
 }
 
 // Private state accessors, assigned from within the class bodies
-let isReadableStream: (value: unknown) => value is ReadableStream;
+/** @internal */ export let isReadableStream: (value: unknown) => value is ReadableStream;
 /** @internal */ export let getReadableStreamInternal: (stream: ReadableStream) => ReadableStreamInternal;
 
 const endOfIteration = Symbol("endOfIteration");
@@ -316,7 +316,11 @@ export class ReadableStreamInternal {
 	}
 
 	// https://streams.spec.whatwg.org/#abstract-opdef-readablestreamdefaulttee
-	tee(): ReadableStream[] {
+	/**
+	 * Both branches get the same chunk object, unless `cloneForBranch2` is given. Then the first branch
+	 * gets each chunk and the second gets what `cloneForBranch2` returns for it.
+	 */
+	tee(cloneForBranch2?: (chunk: unknown) => unknown): ReadableStream[] {
 		const reader = this.acquireDefaultReader();
 		let reading = false;
 		let readAgain = false;
@@ -345,7 +349,7 @@ export class ReadableStreamInternal {
 						branch1.controller.enqueue(chunk);
 					}
 					if (!canceled2) {
-						branch2.controller.enqueue(chunk);
+						branch2.controller.enqueue(cloneForBranch2 === undefined ? chunk : cloneForBranch2(chunk));
 					}
 					finishRead();
 				}),

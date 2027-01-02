@@ -32,6 +32,97 @@ await describe("headers", async () => {
 	});
 });
 
+// Requests and responses, along with everything a body can be made from. `wireHeaders` gives the
+// headers of a request as they would be sent, which nothing in the realm can see.
+const bodyOptions = {
+	packages: import.meta,
+	install: `
+		import "@isolated-vm/runtime/dom/install/abort";
+		import "@isolated-vm/runtime/fetch/install";
+		import "@isolated-vm/runtime/fileapi/install";
+		import "@isolated-vm/runtime/streams/install";
+		import "@isolated-vm/runtime/url/install";
+		import "@isolated-vm/runtime/xhr/install";
+		import { getRequestInternal } from "@isolated-vm/runtime/fetch/request";
+		globalThis.wireHeaders = request => {
+			const { list, names } = getRequestInternal(request).headers;
+			return list.map((value, index) => index % 2 === 0 ? names.get(value) : value);
+		};`,
+};
+
+declare const wireHeaders: (request: Request) => string[];
+
+await describe("request & response", async () => {
+	await test("differences from a browser", async () => {
+		await using vm = await TestAgent.create(bodyOptions);
+		await vm.unsafeModule(async () => {
+			// There is no base URL
+			assert.throws(() => new Request("/path"), TypeError);
+			assert.throws(() => Response.redirect("/path"), TypeError);
+			assert.equal(new Request(new URL("https://example.com/a#b")).url, "https://example.com/a#b");
+			assert.equal(Response.redirect("https://example.com/a b").headers.get("location"), "https://example.com/a%20b");
+			// No header is forbidden
+			const request = new Request("https://example.com", { headers: { Cookie: "a=b", Host: "other" } });
+			assert.equal(request.headers.get("cookie"), "a=b");
+			request.headers.set("Referer", "https://example.com");
+			assert.equal(request.headers.get("referer"), "https://example.com");
+			const response = new Response(null, { headers: { "Set-Cookie": "a=b" } });
+			response.headers.append("Set-Cookie", "c=d");
+			assert.deepEqual(response.headers.getSetCookie(), [ "a=b", "c=d" ]);
+			// A form with nothing in it is still a form
+			const empty = new Response(new FormData());
+			assert.deepEqual([ ...await empty.clone().formData() ], []);
+			assert.ok((await empty.text()).endsWith("--\r\n"));
+		});
+	});
+
+	await test("conversion", async () => {
+		await using vm = await TestAgent.create(bodyOptions);
+		await vm.unsafeModule(async () => {
+			assert.equal(Object.prototype.toString.call(new Request("https://example.com")), "[object Request]");
+			assert.equal(Object.prototype.toString.call(new Response()), "[object Response]");
+			// The casing of a header is kept through a `Headers`, a request, and a clone
+			const headers = new Headers({ "X-Custom": "1", "content-TYPE": "a/b" });
+			headers.append("x-custom", "2");
+			const request = new Request("https://example.com", { method: "post", headers, body: "text" });
+			const wire = [ "X-Custom", "1", "content-TYPE", "a/b", "X-Custom", "2" ];
+			assert.deepEqual(wireHeaders(request), wire);
+			assert.deepEqual(wireHeaders(request.clone()), wire);
+			assert.deepEqual(wireHeaders(new Request(request.clone(), { headers: [ [ "X-Other", "3" ] ] })), [ "X-Other", "3" ]);
+			assert.deepEqual(wireHeaders(new Request(request)), wire);
+			// The members of `RequestInit` are read in order, before anything is made of them
+			const order: string[] = [];
+			const init = new Proxy({ method: "POST", body: "text", duplex: "half" }, {
+				get(target, key, receiver) {
+					order.push(key as string);
+					return Reflect.get(target, key, receiver) as unknown;
+				},
+			});
+			assert.equal(await new Request("https://example.com", init).text(), "text");
+			assert.deepEqual(order, [
+				"body", "cache", "credentials", "duplex", "headers", "integrity", "keepalive", "method", "mode", "priority", "redirect", "referrer",
+				"referrerPolicy", "signal", "window",
+			]);
+			assert.throws(() => new Request("not a url", { mode: "other" as never }), TypeError);
+			// A body which was a stream needs `duplex`, and one which wasn't doesn't
+			const stream = () => new ReadableStream({
+				start(controller) {
+					controller.enqueue(new Uint8Array([ 0x61 ]));
+					controller.close();
+				},
+			});
+			assert.throws(() => new Request("https://example.com", { method: "POST", body: stream() }), TypeError);
+			assert.equal(await new Request("https://example.com", { method: "POST", body: stream(), duplex: "half" } as RequestInit).text(), "a");
+			// Each clone has its own copy of a chunk
+			const original = new Response(stream());
+			const clone = original.clone();
+			const chunk = await original.bytes();
+			chunk[0] = 0x62;
+			assert.equal(await clone.text(), "a");
+		});
+	});
+});
+
 // The encoder and parser have no global of their own until there are bodies
 const multipartOptions = {
 	packages: import.meta,

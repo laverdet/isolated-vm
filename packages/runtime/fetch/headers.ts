@@ -77,15 +77,30 @@ function parseHeaderValue(value: string): string {
 	return StringSlice(value, start, end);
 }
 
-/** Converts the constructor's `init` union into a flat list of unvalidated names and values */
+// Private state accessors, assigned from within the class body
+let getHeadersInternal: (headers: Headers) => HeadersInternal;
+let isHeaders: (value: unknown) => value is Headers;
+let headersEntries: unknown;
+
+/**
+ * Converts a `HeadersInit` into a flat list of unvalidated names and values.
+ * @internal
+ */
 // https://webidl.spec.whatwg.org/#es-union
-function parseInit(init: unknown): string[] {
+export function convertHeadersInit(init: unknown): string[] {
 	if ((typeof init !== "object" || init === null) && typeof init !== "function") {
 		throw new TypeError("Provided value is not of type 'HeadersInit'");
 	}
 	const list: string[] = [];
 	const method = (init as Record<symbol, unknown>)[SymbolIterator];
-	if (method == null) {
+	if (method === headersEntries && isHeaders(init)) {
+		// Iterating a `Headers` gives the names in lowercase, with the values of each name joined. This
+		// reads its list instead, which is the same headers with the casing they were given.
+		const internal = getHeadersInternal(init);
+		for (let ii = 0; ii < internal.list.length; ii += 2) {
+			ArrayPush(list, MapGet(internal.names, internal.list[ii]!)!, internal.list[ii + 1]!);
+		}
+	} else if (method == null) {
 		// `{ name: 'value', ... }`
 		// https://webidl.spec.whatwg.org/#es-record
 		const keys = ReflectOwnKeys(init);
@@ -153,8 +168,58 @@ function sortAndCombine(internal: HeadersInternal): string[] {
 	return sorted;
 }
 
+/** @internal */
+export function createHeadersInternal(): HeadersInternal {
+	return { list: [], names: new Map(), sorted: undefined, immutable: false };
+}
+
+/**
+ * A copy of a header list, which is not immutable.
+ * @internal
+ */
+export function cloneHeadersInternal(internal: HeadersInternal): HeadersInternal {
+	const clone = createHeadersInternal();
+	const { list, names } = internal;
+	for (let ii = 0; ii < list.length; ii += 2) {
+		const key = list[ii]!;
+		if (MapGet(clone.names, key) === undefined) {
+			MapSet(clone.names, key, MapGet(names, key)!);
+		}
+		ArrayPush(clone.list, key, list[ii + 1]!);
+	}
+	return clone;
+}
+
+// https://fetch.spec.whatwg.org/#concept-header-list-get
+/**
+ * The values of the header whose name in lowercase is `key`, joined, or `null` with no such header.
+ * @internal
+ */
+export function getHeader(internal: HeadersInternal, key: string): string | null {
+	const { list } = internal;
+	let combined: string | null = null;
+	for (let ii = 0; ii < list.length; ii += 2) {
+		if (list[ii] === key) {
+			combined = combined === null ? list[ii + 1]! : `${combined}, ${list[ii + 1]!}`;
+		}
+	}
+	return combined;
+}
+
+// https://fetch.spec.whatwg.org/#concept-headers-fill
+/**
+ * Appends each header of a list from `convertHeadersInit`.
+ * @internal
+ */
+export function fillHeaders(internal: HeadersInternal, list: readonly string[]): void {
+	for (let ii = 0; ii < list.length; ii += 2) {
+		appendHeader(internal, list[ii]!, list[ii + 1]!);
+	}
+}
+
 // https://fetch.spec.whatwg.org/#concept-headers-append
-function appendHeader(internal: HeadersInternal, name: string, value: string) {
+/** @internal */
+export function appendHeader(internal: HeadersInternal, name: string, value: string): void {
 	const key = parseHeaderName(name);
 	const valueString = parseHeaderValue(value);
 	if (internal.immutable) {
@@ -175,6 +240,17 @@ export class Headers {
 		// https://webidl.spec.whatwg.org/#es-iterable
 		// eslint-disable-next-line @typescript-eslint/unbound-method -- `@@iterator` is the same function object as `entries`
 		defineInterface(this, { [SymbolIterator]: { value: this.prototype.entries, writable: true, configurable: true } });
+		// eslint-disable-next-line @typescript-eslint/unbound-method
+		headersEntries = this.prototype.entries;
+		getHeadersInternal = headers => headers.#internal;
+		isHeaders = (value: unknown): value is Headers => {
+			try {
+				// @ts-expect-error
+				return #internal in value;
+			} catch {
+				return false;
+			}
+		};
 	}
 
 	// https://fetch.spec.whatwg.org/#dom-headers
@@ -184,13 +260,9 @@ export class Headers {
 	constructor(init: unknown = undefined) {
 		const internal = InternalParameter.unwrap<HeadersInternal>(init);
 		if (internal === undefined) {
-			this.#internal = { list: [], names: new Map(), sorted: undefined, immutable: false };
+			this.#internal = createHeadersInternal();
 			if (init !== undefined) {
-				// https://fetch.spec.whatwg.org/#concept-headers-fill
-				const list = parseInit(init);
-				for (let ii = 0; ii < list.length; ii += 2) {
-					appendHeader(this.#internal, list[ii]!, list[ii + 1]!);
-				}
+				fillHeaders(this.#internal, convertHeadersInit(init));
 			}
 		} else {
 			this.#internal = internal;
@@ -231,17 +303,9 @@ export class Headers {
 	// https://fetch.spec.whatwg.org/#dom-headers-get
 	get(name: string): string | null;
 	get(name: unknown): string | null {
-		const { list } = this.#internal;
+		const internal = this.#internal;
 		requireArguments(arguments.length, 1);
-		const key = parseHeaderName(coerceByteString(name));
-		// https://fetch.spec.whatwg.org/#concept-header-list-get
-		let combined: string | null = null;
-		for (let ii = 0; ii < list.length; ii += 2) {
-			if (list[ii] === key) {
-				combined = combined === null ? list[ii + 1]! : `${combined}, ${list[ii + 1]!}`;
-			}
-		}
-		return combined;
+		return getHeader(internal, parseHeaderName(coerceByteString(name)));
 	}
 
 	// https://fetch.spec.whatwg.org/#dom-headers-getsetcookie

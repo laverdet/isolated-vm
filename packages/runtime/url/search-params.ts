@@ -183,6 +183,10 @@ function parseInit(init: unknown): string[] {
 	}
 }
 
+// Private state accessors, assigned from within the class body
+/** @internal */ export let isURLSearchParams: (value: unknown) => value is URLSearchParams;
+/** @internal */ export let serializeURLSearchParams: (searchParams: URLSearchParams) => string;
+
 const compareNames = mappedComparator(primitiveComparator, (pair: readonly [ string, string ]) => pair[0]);
 
 export class URLSearchParams {
@@ -192,6 +196,18 @@ export class URLSearchParams {
 		// https://webidl.spec.whatwg.org/#es-iterable
 		// eslint-disable-next-line @typescript-eslint/unbound-method -- `@@iterator` is the same function object as `entries`
 		defineInterface(this, { [SymbolIterator]: { value: this.prototype.entries, writable: true, configurable: true } });
+		isURLSearchParams = (value: unknown): value is URLSearchParams => {
+			try {
+				// @ts-expect-error
+				return #internal in value;
+			} catch {
+				return false;
+			}
+		};
+		serializeURLSearchParams = searchParams => {
+			const internal = searchParams.#internal;
+			return internal.serialization ??= serializeFormUrlencoded(internal.list);
+		};
 	}
 
 	// https://url.spec.whatwg.org/#dom-urlsearchparams-urlsearchparams
@@ -359,8 +375,7 @@ export class URLSearchParams {
 
 	// https://url.spec.whatwg.org/#urlsearchparams-stringification-behavior
 	toString(): string {
-		const internal = this.#internal;
-		return internal.serialization ??= serializeFormUrlencoded(internal.list);
+		return serializeURLSearchParams(this);
 	}
 
 	// https://url.spec.whatwg.org/#concept-urlsearchparams-update

@@ -107,7 +107,8 @@ function linkSignals(dependent: AbortSignal, dependentInternal: AbortSignalInter
 }
 
 // https://dom.spec.whatwg.org/#create-a-dependent-abort-signal
-function createDependentAbortSignal(signals: AbortSignal[]) {
+/** @internal */
+export function createDependentAbortSignal(signals: AbortSignal[]): AbortSignal {
 	const result = createAbortSignal();
 	const resultInternal = getAbortSignalInternal(result);
 	for (let ii = 0; ii < signals.length; ++ii) {

@@ -53,8 +53,8 @@ export class File extends Blob {
 			// The members of the inherited dictionary are read first
 			const bag = convertBlobPropertyBag(options);
 			const { lastModified } = (options ?? kEmptyObject) as FilePropertyBag;
-			const modified = lastModified === undefined ? undefined : coerceLongLong(lastModified);
-			internal = { blob: createBlobInternal(parts, bag), name, lastModified: modified ?? DateNow() };
+			const modified = lastModified === undefined ? DateNow() : coerceLongLong(lastModified);
+			internal = { blob: createBlobInternal(parts, bag), name, lastModified: modified };
 		}
 		super(new InternalParameter(internal.blob));
 		this.#internal = internal;

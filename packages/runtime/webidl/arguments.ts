@@ -1,5 +1,5 @@
 // https://webidl.spec.whatwg.org/#js-type-mapping
-import { FunctionCall, MathFloor, MathMax, MathMin, MathTrunc, NumberIsFinite, NumberIsNaN, Number_MAX_SAFE_INTEGER, RegExpExec, SymbolIterator, TypeError } from "@isolated-vm/intrinsics";
+import { ArrayIncludes, FunctionCall, MathFloor, MathMax, MathMin, MathTrunc, NumberIsFinite, NumberIsNaN, Number_MAX_SAFE_INTEGER, RegExpExec, SymbolIterator, TypeError } from "@isolated-vm/intrinsics";
 
 const kNotByteString = /[^\x00-\xff]/;
 
@@ -71,6 +71,26 @@ export function iterableFromMethod(value: object, method: unknown): Iterable<unk
 export function coerceLong(value: unknown): number {
 	// `ToInt32`, after a `ToNumber` which rejects BigInt and Symbol where `Number()` would not
 	return (value as number) | 0;
+}
+
+// https://webidl.spec.whatwg.org/#abstract-opdef-converttoint
+/** `unsigned short`: `NaN` and infinities are 0, and everything else wraps into `[0, 2^16 - 1]`. */
+/** @internal */
+export function coerceUnsignedShort(value: unknown): number {
+	// `ToUint32`, after a `ToNumber` which rejects BigInt and Symbol where `Number()` would not
+	return ((value as number) >>> 0) & 0xffff;
+}
+
+// https://webidl.spec.whatwg.org/#es-enumeration
+/** The string of `value`, which must be one of `values`. */
+/** @internal */
+export function coerceEnum<Type extends string>(value: unknown, values: readonly Type[]): Type {
+	// eslint-disable-next-line @typescript-eslint/restrict-template-expressions
+	const string = `${value}`;
+	if (!ArrayIncludes(values, string as Type)) {
+		throw new TypeError("Provided value is not a valid enum value");
+	}
+	return string as Type;
 }
 
 // https://webidl.spec.whatwg.org/#abstract-opdef-converttoint
